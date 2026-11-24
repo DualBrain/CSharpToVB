@@ -129,6 +129,81 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return False
             End Function
 
+            ''' <summary>
+            ''' A switch expression whose arms are relational, type, not or parenthesized patterns can't use Select Case on the value,
+            ''' so it becomes Select Case True with one condition per arm. Returns Nothing when the arms can't all be expressed that way.
+            ''' </summary>
+            Private Function TryConvertSwitchExpressionToConditions(node As CSS.SwitchExpressionSyntax) As VBS.ExpressionSyntax
+                Dim needsConditions As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax)
+                                                                    Return a.Pattern.DescendantNodesAndSelf.Any(Function(n As SyntaxNode) TypeOf n Is CSS.RelationalPatternSyntax OrElse TypeOf n Is CSS.TypePatternSyntax OrElse
+                                                                                                                  TypeOf n Is CSS.UnaryPatternSyntax OrElse TypeOf n Is CSS.ParenthesizedPatternSyntax)
+                                                                End Function)
+                If Not needsConditions Then
+                    Return Nothing
+                End If
+                Dim governing As VBS.ExpressionSyntax = CType(node.GoverningExpression.Accept(Me), VBS.ExpressionSyntax)
+                Dim subject As String = governing.WithoutTrivia.ToString
+                Dim subjectName As String = Nothing
+                If Not IsRepeatableSubject(governing) Then
+                    subjectName = Me.GetUniqueVariableNameInScope(node, "patternSubject", _usedIdentifiers)
+                    subject = subjectName
+                End If
+                Dim conditions As New List(Of String)
+                For Each arm As CSS.SwitchExpressionArmSyntax In node.Arms
+                    Dim condition As String = Nothing
+                    If Not Me.TryGetPatternCondition(subject, arm.Pattern, condition) Then
+                        Return Nothing
+                    End If
+                    If arm.WhenClause IsNot Nothing Then
+                        Dim whenText As String = arm.WhenClause.Accept(Me).WithoutTrivia.ToString
+                        condition = If(condition = "True", whenText, $"{condition} AndAlso {whenText}")
+                    End If
+                    conditions.Add(condition)
+                Next
+
+                Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                Dim resultNameToken As SyntaxToken = Factory.Identifier(Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers))
+                Dim resultIdentifier As VBS.IdentifierNameSyntax = Factory.IdentifierName(resultNameToken)
+                Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(node.Arms(0).Expression)
+                Dim asClause As VBS.AsClauseSyntax = Nothing
+                If typeInf.Type IsNot Nothing AndAlso Not typeInf.Type.IsErrorType Then
+                    If TypeOf typeInf.Type Is INamedTypeSymbol AndAlso typeInf.Type.IsTupleType Then
+                        asClause = Factory.SimpleAsClause(typeInf.Type.ToString.ConvertCsStringToName.WithLeadingTrivia(SpaceTrivia))
+                    Else
+                        asClause = Factory.SimpleAsClause(typeInf.Type.ConvertToType.WithLeadingTrivia(SpaceTrivia))
+                    End If
+                End If
+
+                Dim blocks As New SyntaxList(Of VBS.CaseBlockSyntax)
+                For Each e As IndexClass(Of CSS.SwitchExpressionArmSyntax) In node.Arms.WithIndex
+                    Dim statements As SyntaxList(Of VBS.StatementSyntax)
+                    Dim vbNode As VB.VisualBasicSyntaxNode = e.Value.Expression.Accept(Me)
+                    If vbNode.IsKind(VB.SyntaxKind.ThrowStatement) Then
+                        statements = Factory.SingletonList(DirectCast(vbNode, VBS.StatementSyntax))
+                    Else
+                        Dim expr As VBS.ExpressionSyntax = CType(vbNode, VBS.ExpressionSyntax)
+                        Dim savedLeadingTrivia As SyntaxTriviaList = expr.GetLeadingTrivia
+                        statements = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(resultIdentifier,
+                                                                                                                     expr.WithLeadingTrivia(SpaceTrivia).WithTrailingEol
+                                                                                                                    ).WithLeadingTrivia(savedLeadingTrivia))
+                    End If
+                    If e.IsLast AndAlso conditions(e.Index) = "True" Then
+                        blocks = blocks.Add(Factory.CaseElseBlock(Factory.CaseElseStatement(Factory.ElseCaseClause).WithConvertedLeadingTriviaFrom(e.Value).WithTrailingEol, statements))
+                    Else
+                        Dim caseStatement As VBS.CaseStatementSyntax = Factory.CaseStatement(Factory.SimpleCaseClause(Factory.ParseExpression(conditions(e.Index)).WithLeadingTrivia(SpaceTrivia)))
+                        blocks = blocks.Add(Factory.CaseBlock(caseStatement.WithTrailingEol, statements))
+                    End If
+                Next
+                Dim selectCaseStatement As VBS.SelectStatementSyntax = Factory.SelectStatement(SelectKeyword, CaseKeyword.WithTrailingTrivia(SpaceTrivia), Factory.TrueLiteralExpression(TrueKeyword))
+                Dim endSelectStmt As VBS.EndBlockStatementSyntax = Factory.EndBlockStatement(VB.SyntaxKind.EndSelectStatement, EndKeyword, SelectKeyword).WithConvertedTriviaFrom(node.CloseBraceToken)
+                If subjectName IsNot Nothing Then
+                    statementWithIssue.AddMarker(FactoryDimStatement(subjectName, asClause:=Nothing, Factory.EqualsValue(governing)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                End If
+                statementWithIssue.AddMarker(FactoryDimStatement(resultNameToken, asClause, initializer:=Nothing).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                statementWithIssue.AddMarker(Factory.SelectBlock(selectCaseStatement, blocks, endSelectStmt), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Return resultIdentifier
+            End Function
+
             Private Function TryGetListPatternCondition(subject As String, pattern As CSS.ListPatternSyntax, ByRef condition As String) As Boolean
                 If pattern.Designation IsNot Nothing Then
                     Return False

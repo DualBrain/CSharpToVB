@@ -617,6 +617,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitSwitchExpression(node As CSS.SwitchExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim conditionSwitch As VBS.ExpressionSyntax = Me.TryConvertSwitchExpressionToConditions(node)
+                If conditionSwitch IsNot Nothing Then
+                    Return conditionSwitch
+                End If
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 Dim governingExpression As VBS.ExpressionSyntax = CType(node.GoverningExpression.Accept(Me), VBS.ExpressionSyntax)
                 Dim selectCaseStatement As VBS.SelectStatementSyntax = Factory.SelectStatement(governingExpression.WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(governingExpression.GetLeadingTrivia)

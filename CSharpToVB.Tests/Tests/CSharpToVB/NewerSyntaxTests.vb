@@ -1032,6 +1032,60 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpressionWithRelationalAndTypePatterns()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    static string Size(int n) => n switch { < 10 => ""small"", < 100 => ""medium"", _ => ""large"" };
+    static string Kind(object o) => o switch { string => ""text"", int or long => ""integer"", _ => ""other"" };
+    static string Edge(int n) => n switch { not (> 0 and < 10) => ""out"", > 5 when n % 2 == 0 => ""even"", _ => ""in"" };
+}",
+"Public Class C
+
+    Private Shared Function Size(n As Integer) As String
+        Dim tempVar As String
+        Select Case True
+            Case n < 10
+                tempVar = ""small""
+            Case n < 100
+                tempVar = ""medium""
+            Case Else
+                tempVar = ""large""
+        End Select
+
+        Return tempVar
+    End Function
+
+    Private Shared Function Kind(o As Object) As String
+        Dim tempVar1 As String
+        Select Case True
+            Case TypeOf o Is String
+                tempVar1 = ""text""
+            Case TypeOf o Is Integer OrElse TypeOf o Is Long
+                tempVar1 = ""integer""
+            Case Else
+                tempVar1 = ""other""
+        End Select
+
+        Return tempVar1
+    End Function
+
+    Private Shared Function Edge(n As Integer) As String
+        Dim tempVar2 As String
+        Select Case True
+            Case Not (n > 0 AndAlso n < 10)
+                tempVar2 = ""out""
+            Case n > 5 AndAlso n Mod 2 = 0
+                tempVar2 = ""even""
+            Case Else
+                tempVar2 = ""in""
+        End Select
+
+        Return tempVar2
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
