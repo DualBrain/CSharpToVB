@@ -45,6 +45,13 @@ Namespace My
             ' My.Application.Log.WriteException(e.Exception, TraceEventType.Critical, "Unhandled Exception.")
         End Sub
 
+        ''' <summary>
+        ''' Opt in to WinForms' built-in dark mode (experimental API, WFO5001): follow the Windows app color setting.
+        ''' </summary>
+        Private Sub MyApplication_ApplyApplicationDefaults(sender As Object, e As ApplyApplicationDefaultsEventArgs) Handles Me.ApplyApplicationDefaults
+            e.ColorMode = SystemColorMode.System
+        End Sub
+
 #If NET5_0 And Not NET6_0 Then
 
         Private Sub MyApplication_ApplyHighDpiMode(sender As Object, e As ApplyHighDpiModeEventArgs) Handles Me.ApplyHighDpiMode

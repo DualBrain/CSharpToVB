@@ -336,7 +336,8 @@ Partial Public Class Form1
         Me.TSFindMatchWholeWordCheckBox.Checked = My.Settings.TSFindMatchWholeWord
         Application.DoEvents()
         UpdateColorDictionariesFromFile()
-        Me.CurrentThemeDictionary = _lightModeColorDictionary
+        Me.CurrentThemeDictionary = If(IsDarkMode, _darkModeColorDictionary, _lightModeColorDictionary)
+        If IsDarkMode Then Me.UseDarkMenuIcons()
         _loading = False
         CheckForUpdatesAsync(Me, reportResults:=False)
         Me.SplitContainer1.SplitterIncrement = Me.FileListListBox.ItemHeight + 2
@@ -1011,6 +1012,26 @@ namespace Application
 #End Region
 
 #Region "Form Support Routines"
+
+    ''' <summary>
+    ''' The default menu icons are drawn for a light background; swap in the light-on-dark set.
+    ''' </summary>
+    Private Sub UseDarkMenuIcons()
+        Me.MenuEditCopy.Image = Global.CSharpToVBApp.My.Resources.Resources.CopyDark
+        Me.MenuEditCut.Image = Global.CSharpToVBApp.My.Resources.Resources.CutDark
+        Me.MenuEditFind.Image = Global.CSharpToVBApp.My.Resources.Resources.FindNextDark
+        Me.MenuEditPaste.Image = Global.CSharpToVBApp.My.Resources.Resources.PasteDark
+        Me.MenuEditRedo.Image = Global.CSharpToVBApp.My.Resources.Resources.RedoDark
+        Me.MenuEditSelectAll.Image = Global.CSharpToVBApp.My.Resources.Resources.SelectAllDark
+        Me.MenuEditUndo.Image = Global.CSharpToVBApp.My.Resources.Resources.UndoDark
+        Me.MenuFileConvertProject.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenProjectFolderDark
+        Me.MenuFileExit.Image = Global.CSharpToVBApp.My.Resources.Resources.ExitDark
+        Me.MenuFileLoadLastSnippet.Image = Global.CSharpToVBApp.My.Resources.Resources.SnippetDark
+        Me.MenuFileOpen.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenFileDark
+        Me.MenuHelpAboutMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.AboutBoxDark
+        Me.MenuHelpReportIssueMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.FeedbackSmile_16xDark
+        Me.MenuOptionsAdvanced.Image = Global.CSharpToVBApp.My.Resources.Resources.AdvancedViewDark
+    End Sub
 
     ''' <summary>
     ''' This will be used at runtime to add this Event to all items on MenuFileMRU list

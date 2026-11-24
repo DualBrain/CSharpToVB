@@ -9,6 +9,19 @@ Partial Public Module ColorSelector
 
     Public ReadOnly Property DarkModeDictionaryFileName As String = "DarkModeColorDictionary.csv"
     Public ReadOnly Property LightModeDictionaryFileName As String = "LightModeColorDictionary.csv"
+    ''' <summary>True when WinForms is rendering in dark mode (see ApplyApplicationDefaults).</summary>
+    Friend ReadOnly Property IsDarkMode As Boolean
+        Get
+            Return Application.IsDarkModeEnabled
+        End Get
+    End Property
+
+    Friend ReadOnly Property ColorDictionaryFileName As String
+        Get
+            Return If(IsDarkMode, DarkModeDictionaryFileName, LightModeDictionaryFileName)
+        End Get
+    End Property
+
     Friend Property DefaultColor As New ColorDescriptor(Color.Black, Color.White)
 
     <Extension>
@@ -97,8 +110,7 @@ Partial Public Module ColorSelector
     End Sub
 
     Public Sub WriteColorDictionaryToFile()
-        Dim saveFilePath As String = Path.Combine(FileIO.SpecialDirectories.MyDocuments,
-                                            LightModeDictionaryFileName)
+        Dim saveFilePath As String = Path.Combine(FileIO.SpecialDirectories.MyDocuments, ColorDictionaryFileName)
         If File.Exists(saveFilePath) Then
             WriteColorDictionaryToFile(saveFilePath, My.Forms.Form1.CurrentThemeDictionary)
         End If

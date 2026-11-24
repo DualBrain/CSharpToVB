@@ -111,9 +111,14 @@ Public Class OptionsDialog
         End If
         Dim executableDirectoryPath As String = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Assets")
 
-        Dim userColorFile As String = Path.Combine(FileIO.SpecialDirectories.MyDocuments, LightModeDictionaryFileName)
-        LoadColorDictionaryFromFile(Path.Combine(executableDirectoryPath, LightModeDictionaryFileName), _lightModeColorDictionary)
-        Me.MainForm.CurrentThemeDictionary = _lightModeColorDictionary
+        Dim userColorFile As String = Path.Combine(FileIO.SpecialDirectories.MyDocuments, ColorDictionaryFileName)
+        If IsDarkMode Then
+            LoadColorDictionaryFromFile(Path.Combine(executableDirectoryPath, DarkModeDictionaryFileName), _darkModeColorDictionary)
+            Me.MainForm.CurrentThemeDictionary = _darkModeColorDictionary
+        Else
+            LoadColorDictionaryFromFile(Path.Combine(executableDirectoryPath, LightModeDictionaryFileName), _lightModeColorDictionary)
+            Me.MainForm.CurrentThemeDictionary = _lightModeColorDictionary
+        End If
         If File.Exists(userColorFile) Then
             File.Delete(userColorFile)
         End If

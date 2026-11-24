@@ -633,7 +633,7 @@ Partial Class Form1
         Me.TSFindToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.TSFindFindWhatComboBox, Me.TSFindSeparator1, Me.TSFindLookInLabel, Me.TSFindLookInComboBox, Me.TSFindSeparator2, Me.TSFindFindPreviousButton, Me.TSFindFindNextButton, Me.TSFindSeparator3, Me.TSFindMatchCaseCheckBox, Me.TSFindMatchWholeWordCheckBox, Me.TSFindSeparator4, Me.TSFindClearHighlightsButton})
         Me.TSFindToolStrip.Location = New System.Drawing.Point(0, 24)
         Me.TSFindToolStrip.Name = "TSFindToolStrip"
-        Me.TSFindToolStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.Professional
+        Me.TSFindToolStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.System
         Me.TSFindToolStrip.Size = New System.Drawing.Size(1923, 25)
         Me.TSFindToolStrip.TabIndex = 2
         Me.TSFindToolStrip.Text = "ToolStrip1"
@@ -849,8 +849,9 @@ Partial Class Form1
         Me.ConversionInputPanelEx.Location = New System.Drawing.Point(0, 0)
         Me.ConversionInputPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.ConversionInputPanelEx.Name = "ConversionInputPanelEx"
-        Me.ConversionInputPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
-        Me.ConversionInputPanelEx.Padding = New System.Windows.Forms.Padding(0)
+        Me.ConversionInputPanelEx.BackColor = System.Drawing.SystemColors.ControlDark
+        Me.ConversionInputPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.None
+        Me.ConversionInputPanelEx.Padding = New System.Windows.Forms.Padding(1)
         Me.ConversionInputPanelEx.Size = New System.Drawing.Size(950, 710)
         Me.ConversionInputPanelEx.TabIndex = 24
         '
@@ -892,8 +893,9 @@ Partial Class Form1
         Me.ConversionOutputPanelEx.Location = New System.Drawing.Point(966, 0)
         Me.ConversionOutputPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.ConversionOutputPanelEx.Name = "ConversionOutputPanelEx"
-        Me.ConversionOutputPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
-        Me.ConversionOutputPanelEx.Padding = New System.Windows.Forms.Padding(0)
+        Me.ConversionOutputPanelEx.BackColor = System.Drawing.SystemColors.ControlDark
+        Me.ConversionOutputPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.None
+        Me.ConversionOutputPanelEx.Padding = New System.Windows.Forms.Padding(1)
         Me.ConversionOutputPanelEx.Size = New System.Drawing.Size(957, 710)
         Me.ConversionOutputPanelEx.TabIndex = 26
         '
@@ -934,8 +936,9 @@ Partial Class Form1
         Me.FileListPanelEx.Location = New System.Drawing.Point(0, 0)
         Me.FileListPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.FileListPanelEx.Name = "FileListPanelEx"
-        Me.FileListPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
-        Me.FileListPanelEx.Padding = New System.Windows.Forms.Padding(0)
+        Me.FileListPanelEx.BackColor = System.Drawing.SystemColors.ControlDark
+        Me.FileListPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.None
+        Me.FileListPanelEx.Padding = New System.Windows.Forms.Padding(1)
         Me.FileListPanelEx.Size = New System.Drawing.Size(950, 39)
         Me.FileListPanelEx.TabIndex = 2
         '
@@ -958,8 +961,9 @@ Partial Class Form1
         Me.ErrorListPanelEx.Location = New System.Drawing.Point(969, 0)
         Me.ErrorListPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.ErrorListPanelEx.Name = "ErrorListPanelEx"
-        Me.ErrorListPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
-        Me.ErrorListPanelEx.Padding = New System.Windows.Forms.Padding(0)
+        Me.ErrorListPanelEx.BackColor = System.Drawing.SystemColors.ControlDark
+        Me.ErrorListPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.None
+        Me.ErrorListPanelEx.Padding = New System.Windows.Forms.Padding(1)
         Me.ErrorListPanelEx.Size = New System.Drawing.Size(954, 39)
         Me.ErrorListPanelEx.TabIndex = 3
         '
@@ -980,7 +984,7 @@ Partial Class Form1
         Me.StatusStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.StatusStripElapasedTimeLabel, Me.StatusStripCurrentFileName, Me.StatusStripSpacer, Me.StatusStripConversionProgressBar, Me.StatusStripConversionFileProgressLabel, Me.StatusStripUpdateAvailable, Me.StatusStripUpdateNotAvailable})
         Me.StatusStrip1.Location = New System.Drawing.Point(0, 800)
         Me.StatusStrip1.Name = "StatusStrip1"
-        Me.StatusStrip1.RenderMode = System.Windows.Forms.ToolStripRenderMode.Professional
+        Me.StatusStrip1.RenderMode = System.Windows.Forms.ToolStripRenderMode.System
         Me.StatusStrip1.ShowItemToolTips = True
         Me.StatusStrip1.Size = New System.Drawing.Size(1923, 22)
         Me.StatusStrip1.TabIndex = 6
@@ -989,21 +993,18 @@ Partial Class Form1
         'StatusStripElapasedTimeLabel
         '
         Me.StatusStripElapasedTimeLabel.AutoSize = False
-        Me.StatusStripElapasedTimeLabel.BorderSides = System.Windows.Forms.ToolStripStatusLabelBorderSides.Right
         Me.StatusStripElapasedTimeLabel.Name = "StatusStripElapasedTimeLabel"
         Me.StatusStripElapasedTimeLabel.Size = New System.Drawing.Size(150, 17)
         '
         'StatusStripCurrentFileName
         '
         Me.StatusStripCurrentFileName.AutoSize = False
-        Me.StatusStripCurrentFileName.BorderSides = System.Windows.Forms.ToolStripStatusLabelBorderSides.Right
         Me.StatusStripCurrentFileName.Name = "StatusStripCurrentFileName"
         Me.StatusStripCurrentFileName.Size = New System.Drawing.Size(500, 17)
         Me.StatusStripCurrentFileName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
         '
         'StatusStripSpacer
         '
-        Me.StatusStripSpacer.BorderSides = System.Windows.Forms.ToolStripStatusLabelBorderSides.Right
         Me.StatusStripSpacer.Name = "StatusStripSpacer"
         Me.StatusStripSpacer.Size = New System.Drawing.Size(840, 17)
         Me.StatusStripSpacer.Spring = True
@@ -1022,7 +1023,6 @@ Partial Class Form1
         'StatusStripConversionFileProgressLabel
         '
         Me.StatusStripConversionFileProgressLabel.AutoSize = False
-        Me.StatusStripConversionFileProgressLabel.BorderSides = System.Windows.Forms.ToolStripStatusLabelBorderSides.Left
         Me.StatusStripConversionFileProgressLabel.Name = "StatusStripConversionFileProgressLabel"
         Me.StatusStripConversionFileProgressLabel.Size = New System.Drawing.Size(200, 17)
         '
