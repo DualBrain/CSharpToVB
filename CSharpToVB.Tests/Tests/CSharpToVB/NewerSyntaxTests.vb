@@ -1228,6 +1228,24 @@ End Structure")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbFieldKeyword()
+            TestConversionCSharpToVisualBasic("public class C { public string Message { get; set => field = value ?? throw new System.ArgumentNullException(nameof(value)); } }",
+"Public Class C
+
+    Public Property Message As String
+        Get
+        End Get
+
+        Set(value As String)
+            ' TODO: Visual Basic does not support the field keyword in a property accessor.
+            ' Original statement:
+            ' => field = value ?? throw new System.ArgumentNullException(nameof(value))
+        End Set
+    End Property
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

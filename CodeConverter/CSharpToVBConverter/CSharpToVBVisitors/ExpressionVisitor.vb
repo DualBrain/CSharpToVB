@@ -1715,6 +1715,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.InterpolationFormatClause(ColonToken, formatStringToken)
             End Function
 
+            Public Overrides Function VisitFieldExpression(node As CSS.FieldExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "the field keyword in a property accessor", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                Return Factory.IdentifierName("field")
+            End Function
+
             Public Overrides Function VisitInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If Me.IsNameOfExpression(node) Then
                     Try
