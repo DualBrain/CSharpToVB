@@ -1721,6 +1721,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode
                 ' now this looks somehow like a hack... is there a better way?
                 If node.IsKind(CS.SyntaxKind.StringLiteralExpression) Then
+                    ' C# 11 raw string literals ("""text""") have no escapes at all, so the value only needs its quotes doubled.
+                    If node.Token.IsKind(CS.SyntaxKind.SingleLineRawStringLiteralToken) OrElse node.Token.IsKind(CS.SyntaxKind.MultiLineRawStringLiteralToken) Then
+                        Dim rawText As String = node.Token.ValueText.
+                                                    Replace(Quote, DoubleQuote, StringComparison.Ordinal).
+                                                    Replace(UnicodeOpenQuote, UnicodeDoubleOpenQuote, StringComparison.Ordinal).
+                                                    Replace(UnicodeCloseQuote, UnicodeDoubleCloseQuote, StringComparison.Ordinal).
+                                                    NormalizeLineEndings
+                        Return Factory.StringLiteralExpression(Factory.StringLiteralToken(text:=$"{Quote}{rawText}{Quote}", value:=rawText)).WithConvertedTriviaFrom(node.Token)
+                    End If
                     ' @"" have no escapes except quotes (ASCII and Unicode)
                     If node.Token.Text.StartsWith("@", StringComparison.Ordinal) Then
                         Return Factory.StringLiteralExpression(

@@ -547,6 +547,28 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRawStringLiterals()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public string OneLine() => """"""hello ""world"" """""";
+    public string Multi() => """"""
+        first
+        ""second""
+        """""";
+}",
+"Public Class C
+
+    Public Function OneLine() As String
+        Return ""hello """"world"""" ""
+    End Function
+
+    Public Function Multi() As String
+        Return ""first
+""""second""""""
+    End Function
+End Class")
+        End Sub
 
     End Class
 
