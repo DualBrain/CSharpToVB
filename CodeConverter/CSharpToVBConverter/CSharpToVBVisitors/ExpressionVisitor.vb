@@ -1760,7 +1760,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End Select
                 End If
                 Dim methodInfo As TypeInfo = _semanticModel.GetTypeInfo(node.Expression)
-                If methodInfo.Type?.Name = "Func" Then
+                ' VB reads Prop(x) as an indexer call, so a property that returns a delegate needs an empty argument list first
+                If methodInfo.Type?.Name = "Func" AndAlso TypeOf _semanticModel.GetSymbolInfo(node.Expression).Symbol Is IPropertySymbol Then
                     Return Factory.InvocationExpression(invocationExpression.WithoutTrailingTrivia, Factory.ArgumentList()).WithTrailingTrivia(newTrailingTrivia)
                 End If
                 Return invocationExpression.WithTrailingTrivia(newTrailingTrivia)

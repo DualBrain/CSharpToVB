@@ -444,7 +444,7 @@ End Class")
                                                     Return a * 2
                                                 End Function
 
-        test(3)()
+        test(3)
     End Sub
 End Class")
         End Sub
@@ -472,7 +472,7 @@ End Class")
                                                     Return a * 2
                                                 End Function
 
-        test(3)()
+        test(3)
     End Sub
 End Class")
         End Sub
@@ -1116,7 +1116,7 @@ public class TestClass {
                                                 End Function
 
     Public Sub New()
-        Dim str As String = create(Me)()
+        Dim str As String = create(Me)
     End Sub
 End Class")
         End Sub

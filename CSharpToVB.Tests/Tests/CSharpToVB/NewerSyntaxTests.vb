@@ -989,6 +989,17 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCallingADelegateVariable()
+            TestConversionCSharpToVisualBasic("public class C { int M(System.Func<int,int> f) { return f(1); } }",
+"Public Class C
+
+    Private Function M(f As Func(Of Integer, Integer)) As Integer
+        Return f(1)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
