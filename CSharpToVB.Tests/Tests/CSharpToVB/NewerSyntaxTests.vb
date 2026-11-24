@@ -1363,6 +1363,74 @@ End Class")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbPartialMembersVbCannotExpress()
+            TestConversionCSharpToVisualBasic("public partial class C
+{
+    private partial int Value();
+    partial void Log(string s);
+    public partial string Name { get; set; }
+    public partial C(int hours);
+    public partial event System.EventHandler Tick;
+}
+public partial class C
+{
+    private partial int Value() => 42;
+    partial void Log(string s) { }
+    private string _name = """";
+    public partial string Name { get => _name; set => _name = value; }
+    public partial C(int hours) { }
+    public partial event System.EventHandler Tick { add { } remove { } }
+}",
+"Public Partial Class C
+
+    ' TODO: Visual Basic does not support partial methods that return a value or aren't private.
+    ' Original statement:
+    ' private partial int Value();
+
+    Private Partial Sub Log(s As String)
+    End Sub
+
+    ' TODO: Visual Basic does not support partial properties.
+    ' Original statement:
+    ' public partial string Name { get; set; }
+
+    ' TODO: Visual Basic does not support partial constructors.
+    ' Original statement:
+    ' public partial C(int hours);
+
+    ' TODO: Visual Basic does not support partial events.
+    ' Original statement:
+    ' public partial event System.EventHandler Tick;
+
+End Class
+
+Public Partial Class C
+
+    ' TODO: Visual Basic does not support partial methods that return a value or aren't private.
+    ' Original statement:
+    ' private partial int Value() => 42;
+
+    Private Partial Sub Log(s As String)
+    End Sub
+
+    Private _name As String = """"
+
+    ' TODO: Visual Basic does not support partial properties.
+    ' Original statement:
+    ' public partial string Name { get => _name; set => _name = value; }
+
+    ' TODO: Visual Basic does not support partial constructors.
+    ' Original statement:
+    ' public partial C(int hours) { }
+
+    ' TODO: Visual Basic does not support partial events.
+    ' Original statement:
+    ' public partial event System.EventHandler Tick { add { } remove { } }
+
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

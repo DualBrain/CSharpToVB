@@ -332,6 +332,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration)) Then
                     Return FlagUnsupportedStatements(node, "parameterless structure constructors", commentOutOriginalStatements:=True)
                 End If
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
+                    Return FlagUnsupportedStatements(node, "partial constructors", commentOutOriginalStatements:=True)
+                End If
                 Dim attrs As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(
                                         node?.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim initializer As VBS.ExpressionStatementSyntax = Nothing
@@ -460,6 +463,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitEventDeclaration(node As CSS.EventDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
+                    Return FlagUnsupportedStatements(node, "partial events", commentOutOriginalStatements:=True)
+                End If
                 Dim returnAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
                 Dim finalTrailingDirective As New SyntaxTriviaList
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Member).ToList
@@ -527,6 +533,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitEventFieldDeclaration(node As CSS.EventFieldDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
+                    Return FlagUnsupportedStatements(node, "partial events", commentOutOriginalStatements:=True)
+                End If
                 Dim id As SyntaxToken = Factory.Identifier(MakeVbSafeName(node.Declaration.Variables.Single().Identifier.ValueText))
                 Dim decl As CSS.VariableDeclaratorSyntax = node.Declaration.Variables.Single()
                 Dim declaredSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(decl)
@@ -623,6 +632,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitIndexerDeclaration(node As CSS.IndexerDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
+                    Return FlagUnsupportedStatements(node, "partial indexers", commentOutOriginalStatements:=True)
+                End If
                 Dim declaredSymbol As IPropertySymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IPropertySymbol)
                 Dim id As SyntaxToken = Factory.Identifier("item")
                 Dim returnAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
@@ -722,6 +734,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.Modifiers.Contains(CS.SyntaxKind.UnsafeKeyword) Then
                     Return FlagUnsupportedStatements(node, "unsafe Functions", commentOutOriginalStatements:=True)
+                End If
+
+                ' VB partial methods have to be private Subs
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) AndAlso
+                   (Not (TypeOf node.ReturnType Is CSS.PredefinedTypeSyntax AndAlso node.ReturnType.IsKind(CS.SyntaxKind.PredefinedType) AndAlso DirectCast(node.ReturnType, CSS.PredefinedTypeSyntax).Keyword.IsKind(CS.SyntaxKind.VoidKeyword)) OrElse
+                    node.Modifiers.Any(CS.SyntaxKind.PublicKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.InternalKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.ProtectedKeyword)) Then
+                    Return FlagUnsupportedStatements(node, "partial methods that return a value or aren't private", commentOutOriginalStatements:=True)
                 End If
 
                 If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax Then
@@ -1139,6 +1158,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitPropertyDeclaration(node As CSS.PropertyDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
+                    Return FlagUnsupportedStatements(node, "partial properties", commentOutOriginalStatements:=True)
+                End If
                 Dim savedNeedEndUsingCount As Integer = _neededEndUsingCount
                 Try
 
