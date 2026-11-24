@@ -45,7 +45,6 @@ Partial Class OptionsDialog
         Me.Label3 = New Label()
         Me.SelectEditorFontButton = New Button()
         Me.FontDialog1 = New FontDialog()
-        Me.ModeTextBox = New TextBox()
         Me.SampleTextBox = New TextBox()
         Me.UpdateBackground_Button = New Button()
         Me.ResetThemeButton = New Button()
@@ -272,15 +271,6 @@ Partial Class OptionsDialog
         'FontDialog1
         '
         '
-        'ModeTextBox
-        '
-        Me.ModeTextBox.Location = New Point(193, 209)
-        Me.ModeTextBox.Name = "ModeTextBox"
-        Me.ModeTextBox.ReadOnly = True
-        Me.ModeTextBox.Size = New Size(100, 23)
-        Me.ModeTextBox.TabIndex = 21
-        Me.ModeTextBox.TextAlign = HorizontalAlignment.Center
-        '
         'SampleTextBox
         '
         Me.SampleTextBox.Location = New Point(13, 251)
@@ -332,7 +322,6 @@ Partial Class OptionsDialog
         Me.Controls.Add(Me.ResetThemeButton)
         Me.Controls.Add(Me.UpdateBackground_Button)
         Me.Controls.Add(Me.SampleTextBox)
-        Me.Controls.Add(Me.ModeTextBox)
         Me.Controls.Add(Me.SelectEditorFontButton)
         Me.Controls.Add(Me.Label3)
         Me.Controls.Add(Me.ComboBoxStrict)
@@ -388,7 +377,6 @@ Partial Class OptionsDialog
     Friend WithEvents Label3 As Label
     Friend WithEvents SelectEditorFontButton As Button
     Friend WithEvents FontDialog1 As FontDialog
-    Friend WithEvents ModeTextBox As TextBox
     Friend WithEvents SampleTextBox As TextBox
     Friend WithEvents UpdateBackground_Button As Button
     Friend WithEvents ResetThemeButton As Button

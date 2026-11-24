@@ -76,7 +76,6 @@ Public Class OptionsDialog
     End Sub
 
     Private Sub OptionsDialog_Load(sender As Object, e As EventArgs) Handles Me.Load
-        DarkMode.ToggleImmersiveDarkMode(CType(Me.Controls(0).Parent, Form).Handle, True)
         Me.FontDialog1.Font = My.Settings.EditorFont
 
         Me.ProjectDirectoryList.Items.Add(New MyListItem("Projects", GetLatestVisualStudioProjectPath))
@@ -88,7 +87,6 @@ Public Class OptionsDialog
                 Exit For
             End If
         Next
-        Me.ModeTextBox.Text = My.Forms.Form1.TSThemeButton.Text
         For Each colorName As String In GetColorNameList()
             Me.ItemColor_ComboBox.Items.Add(colorName)
         Next colorName
@@ -108,21 +106,14 @@ Public Class OptionsDialog
     End Sub
 
     Private Sub ResetThemeButton_Click(sender As Object, e As EventArgs) Handles ResetThemeButton.Click
-        If MessageBox.Show($"You are about to reset the '{My.Forms.Form1.TSThemeButton.Text}' theme any customizations will be lost, are you sure?", $"Confirm Theme Reset", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then
+        If MessageBox.Show($"You are about to reset the theme colors, any customizations will be lost, are you sure?", $"Confirm Theme Reset", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then
             Exit Sub
         End If
         Dim executableDirectoryPath As String = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Assets")
 
-        Dim userColorFile As String
-        If My.Settings.ColorMode.IsLightMode Then
-            userColorFile = Path.Combine(FileIO.SpecialDirectories.MyDocuments, LightModeDictionaryFileName)
-            LoadColorDictionaryFromFile(Path.Combine(executableDirectoryPath, LightModeDictionaryFileName), _lightModeColorDictionary)
-            Me.MainForm.CurrentThemeDictionary = _lightModeColorDictionary
-        Else
-            userColorFile = Path.Combine(FileIO.SpecialDirectories.MyDocuments, DarkModeDictionaryFileName)
-            LoadColorDictionaryFromFile(Path.Combine(executableDirectoryPath, DarkModeDictionaryFileName), _darkModeColorDictionary)
-            Me.MainForm.CurrentThemeDictionary = _darkModeColorDictionary
-        End If
+        Dim userColorFile As String = Path.Combine(FileIO.SpecialDirectories.MyDocuments, LightModeDictionaryFileName)
+        LoadColorDictionaryFromFile(Path.Combine(executableDirectoryPath, LightModeDictionaryFileName), _lightModeColorDictionary)
+        Me.MainForm.CurrentThemeDictionary = _lightModeColorDictionary
         If File.Exists(userColorFile) Then
             File.Delete(userColorFile)
         End If

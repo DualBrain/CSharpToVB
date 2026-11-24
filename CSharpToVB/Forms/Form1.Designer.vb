@@ -104,8 +104,6 @@ Partial Class Form1
         Me.TSFindMatchWholeWordCheckBox = New CSharpToVBApp.ToolStripCheckBox()
         Me.TSFindSeparator4 = New System.Windows.Forms.ToolStripSeparator()
         Me.TSFindClearHighlightsButton = New System.Windows.Forms.ToolStripButton()
-        Me.TSFindSeparator5 = New System.Windows.Forms.ToolStripSeparator()
-        Me.TSThemeButton = New System.Windows.Forms.ToolStripButton()
         Me.SaveFileDialog1 = New System.Windows.Forms.SaveFileDialog()
         Me.ContextMenuStrip1 = New System.Windows.Forms.ContextMenuStrip(Me.components)
         Me.ContextMenuUndo = New System.Windows.Forms.ToolStripMenuItem()
@@ -119,15 +117,15 @@ Partial Class Form1
         Me.ButtonStopConversion = New System.Windows.Forms.Button()
         Me.LabelErrorCount = New System.Windows.Forms.Label()
         Me.SplitContainer1 = New System.Windows.Forms.SplitContainer()
-        Me.ConversionInputPanelEx = New CSharpToVBApp.PanelEx()
+        Me.ConversionInputPanelEx = New System.Windows.Forms.Panel()
         Me.ConversionInput = New System.Windows.Forms.RichTextBox()
         Me.LineNumbersForConversionInput = New CSharpToVBApp.LineNumbersForRichTextBox()
-        Me.ConversionOutputPanelEx = New CSharpToVBApp.PanelEx()
+        Me.ConversionOutputPanelEx = New System.Windows.Forms.Panel()
         Me.ConversionOutput = New System.Windows.Forms.RichTextBox()
         Me.LineNumbersForConversionOutput = New CSharpToVBApp.LineNumbersForRichTextBox()
-        Me.FileListPanelEx = New CSharpToVBApp.PanelEx()
+        Me.FileListPanelEx = New System.Windows.Forms.Panel()
         Me.FileListListBox = New System.Windows.Forms.ListBox()
-        Me.ErrorListPanelEx = New CSharpToVBApp.PanelEx()
+        Me.ErrorListPanelEx = New System.Windows.Forms.Panel()
         Me.ErrorListListBox = New System.Windows.Forms.ListBox()
         Me.StatusStrip1 = New System.Windows.Forms.StatusStrip()
         Me.StatusStripElapasedTimeLabel = New System.Windows.Forms.ToolStripStatusLabel()
@@ -632,7 +630,7 @@ Partial Class Form1
         '
         'TSFindToolStrip
         '
-        Me.TSFindToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.TSFindFindWhatComboBox, Me.TSFindSeparator1, Me.TSFindLookInLabel, Me.TSFindLookInComboBox, Me.TSFindSeparator2, Me.TSFindFindPreviousButton, Me.TSFindFindNextButton, Me.TSFindSeparator3, Me.TSFindMatchCaseCheckBox, Me.TSFindMatchWholeWordCheckBox, Me.TSFindSeparator4, Me.TSFindClearHighlightsButton, Me.TSFindSeparator5, Me.TSThemeButton})
+        Me.TSFindToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.TSFindFindWhatComboBox, Me.TSFindSeparator1, Me.TSFindLookInLabel, Me.TSFindLookInComboBox, Me.TSFindSeparator2, Me.TSFindFindPreviousButton, Me.TSFindFindNextButton, Me.TSFindSeparator3, Me.TSFindMatchCaseCheckBox, Me.TSFindMatchWholeWordCheckBox, Me.TSFindSeparator4, Me.TSFindClearHighlightsButton})
         Me.TSFindToolStrip.Location = New System.Drawing.Point(0, 24)
         Me.TSFindToolStrip.Name = "TSFindToolStrip"
         Me.TSFindToolStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.Professional
@@ -730,21 +728,6 @@ Partial Class Form1
         Me.TSFindClearHighlightsButton.Name = "TSFindClearHighlightsButton"
         Me.TSFindClearHighlightsButton.Size = New System.Drawing.Size(96, 25)
         Me.TSFindClearHighlightsButton.Text = "Clear Highlights"
-        '
-        'TSFindSeparator5
-        '
-        Me.TSFindSeparator5.Margin = New System.Windows.Forms.Padding(5, 0, 5, 0)
-        Me.TSFindSeparator5.Name = "TSFindSeparator5"
-        Me.TSFindSeparator5.Size = New System.Drawing.Size(6, 25)
-        '
-        'TSThemeButton
-        '
-        Me.TSThemeButton.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text
-        Me.TSThemeButton.ImageTransparentColor = System.Drawing.Color.Magenta
-        Me.TSThemeButton.Margin = New System.Windows.Forms.Padding(1, 0, 1, 0)
-        Me.TSThemeButton.Name = "TSThemeButton"
-        Me.TSThemeButton.Size = New System.Drawing.Size(72, 25)
-        Me.TSThemeButton.Text = "Light Mode"
         '
         'ContextMenuStrip1
         '
@@ -860,14 +843,14 @@ Partial Class Form1
         '
         'ConversionInputPanelEx
         '
-        Me.ConversionInputPanelEx.BackColor = System.Drawing.Color.Transparent
         Me.ConversionInputPanelEx.Controls.Add(Me.ConversionInput)
         Me.ConversionInputPanelEx.Controls.Add(Me.LineNumbersForConversionInput)
         Me.ConversionInputPanelEx.Dock = System.Windows.Forms.DockStyle.Left
         Me.ConversionInputPanelEx.Location = New System.Drawing.Point(0, 0)
         Me.ConversionInputPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.ConversionInputPanelEx.Name = "ConversionInputPanelEx"
-        Me.ConversionInputPanelEx.Padding = New System.Windows.Forms.Padding(1)
+        Me.ConversionInputPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
+        Me.ConversionInputPanelEx.Padding = New System.Windows.Forms.Padding(0)
         Me.ConversionInputPanelEx.Size = New System.Drawing.Size(950, 710)
         Me.ConversionInputPanelEx.TabIndex = 24
         '
@@ -903,14 +886,14 @@ Partial Class Form1
         '
         'ConversionOutputPanelEx
         '
-        Me.ConversionOutputPanelEx.BackColor = System.Drawing.Color.Transparent
         Me.ConversionOutputPanelEx.Controls.Add(Me.ConversionOutput)
         Me.ConversionOutputPanelEx.Controls.Add(Me.LineNumbersForConversionOutput)
         Me.ConversionOutputPanelEx.Dock = System.Windows.Forms.DockStyle.Right
         Me.ConversionOutputPanelEx.Location = New System.Drawing.Point(966, 0)
         Me.ConversionOutputPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.ConversionOutputPanelEx.Name = "ConversionOutputPanelEx"
-        Me.ConversionOutputPanelEx.Padding = New System.Windows.Forms.Padding(1)
+        Me.ConversionOutputPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
+        Me.ConversionOutputPanelEx.Padding = New System.Windows.Forms.Padding(0)
         Me.ConversionOutputPanelEx.Size = New System.Drawing.Size(957, 710)
         Me.ConversionOutputPanelEx.TabIndex = 26
         '
@@ -946,13 +929,13 @@ Partial Class Form1
         '
         'FileListPanelEx
         '
-        Me.FileListPanelEx.BackColor = System.Drawing.Color.Transparent
         Me.FileListPanelEx.Controls.Add(Me.FileListListBox)
         Me.FileListPanelEx.Dock = System.Windows.Forms.DockStyle.Left
         Me.FileListPanelEx.Location = New System.Drawing.Point(0, 0)
         Me.FileListPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.FileListPanelEx.Name = "FileListPanelEx"
-        Me.FileListPanelEx.Padding = New System.Windows.Forms.Padding(1)
+        Me.FileListPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
+        Me.FileListPanelEx.Padding = New System.Windows.Forms.Padding(0)
         Me.FileListPanelEx.Size = New System.Drawing.Size(950, 39)
         Me.FileListPanelEx.TabIndex = 2
         '
@@ -970,13 +953,13 @@ Partial Class Form1
         '
         'ErrorListPanelEx
         '
-        Me.ErrorListPanelEx.BackColor = System.Drawing.Color.Transparent
         Me.ErrorListPanelEx.Controls.Add(Me.ErrorListListBox)
         Me.ErrorListPanelEx.Dock = System.Windows.Forms.DockStyle.Right
         Me.ErrorListPanelEx.Location = New System.Drawing.Point(969, 0)
         Me.ErrorListPanelEx.Margin = New System.Windows.Forms.Padding(0)
         Me.ErrorListPanelEx.Name = "ErrorListPanelEx"
-        Me.ErrorListPanelEx.Padding = New System.Windows.Forms.Padding(1)
+        Me.ErrorListPanelEx.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle
+        Me.ErrorListPanelEx.Padding = New System.Windows.Forms.Padding(0)
         Me.ErrorListPanelEx.Size = New System.Drawing.Size(954, 39)
         Me.ErrorListPanelEx.TabIndex = 3
         '
@@ -1142,9 +1125,9 @@ Partial Class Form1
     Friend WithEvents ContextMenuStrip1 As ContextMenuStrip
     Friend WithEvents ContextMenuUndo As ToolStripMenuItem
     Friend WithEvents ConversionInput As RichTextBox
-    Friend WithEvents ConversionInputPanelEx As PanelEx
+    Friend WithEvents ConversionInputPanelEx As Panel
     Friend WithEvents ConversionOutput As RichTextBox
-    Friend WithEvents ConversionOutputPanelEx As PanelEx
+    Friend WithEvents ConversionOutputPanelEx As Panel
     Friend WithEvents ErrorListListBox As ListBox
     Friend WithEvents FileListListBox As ListBox
     Friend WithEvents InputFolderBrowserDialog1 As FolderBrowserDialog
@@ -1237,10 +1220,8 @@ Partial Class Form1
     Friend WithEvents TSFindSeparator2 As ToolStripSeparator
     Friend WithEvents TSFindSeparator3 As ToolStripSeparator
     Friend WithEvents TSFindSeparator4 As ToolStripSeparator
-    Friend WithEvents TSFindSeparator5 As ToolStripSeparator
     Friend WithEvents TSFindToolStrip As ToolStrip
-    Friend WithEvents TSThemeButton As ToolStripButton
-    Friend WithEvents FileListPanelEx As PanelEx
-    Friend WithEvents ErrorListPanelEx As PanelEx
+    Friend WithEvents FileListPanelEx As Panel
+    Friend WithEvents ErrorListPanelEx As Panel
     Friend WithEvents StatusStripUpdateNotAvailable As ToolStripStatusLabel
 End Class

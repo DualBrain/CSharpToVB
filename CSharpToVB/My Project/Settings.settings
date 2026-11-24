@@ -8,9 +8,6 @@
     <Setting Name="ColorizeOutput" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>
-    <Setting Name="ColorMode" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Light Mode</Value>
-    </Setting>
     <Setting Name="ConversionDelay" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">0</Value>
     </Setting>

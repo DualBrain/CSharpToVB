@@ -7,9 +7,6 @@ Imports System.Runtime.CompilerServices
 
 Partial Public Module ColorSelector
 
-    Public Const DarkModeStr As String = "Dark Mode"
-
-    Public Const LightModeStr As String = "Light Mode"
     Public ReadOnly Property DarkModeDictionaryFileName As String = "DarkModeColorDictionary.csv"
     Public ReadOnly Property LightModeDictionaryFileName As String = "LightModeColorDictionary.csv"
     Friend Property DefaultColor As New ColorDescriptor(Color.Black, Color.White)
@@ -49,11 +46,6 @@ Partial Public Module ColorSelector
         End If
         Debug.Print($"GetColorFromName missing({name})")
         Return My.Forms.Form1.CurrentThemeDictionary("error")
-    End Function
-
-    <Extension>
-    Friend Function IsLightMode(text As String) As Boolean
-        Return text = LightModeStr
     End Function
 
     Public Function GetColorNameList() As Dictionary(Of String, ColorDescriptor).KeyCollection
@@ -106,7 +98,7 @@ Partial Public Module ColorSelector
 
     Public Sub WriteColorDictionaryToFile()
         Dim saveFilePath As String = Path.Combine(FileIO.SpecialDirectories.MyDocuments,
-                                            $"{If(My.Forms.Form1.TSThemeButton.Text.IsLightMode(), "LightMode", "DarkMode")}ColorDictionary.csv")
+                                            LightModeDictionaryFileName)
         If File.Exists(saveFilePath) Then
             WriteColorDictionaryToFile(saveFilePath, My.Forms.Form1.CurrentThemeDictionary)
         End If

@@ -15,7 +15,6 @@ Partial Public Class Form1
     Private Shared _loading As Boolean = True
     Private ReadOnly _frameworkTypeList As New List(Of ToolStripMenuItem)
     Private ReadOnly _frameworkVersionList As New Dictionary(Of String, (item As ToolStripMenuItem, Parent As ToolStripMenuItem))
-    Private _mCapturedRenderer As ToolStripRenderer
     Private _topLevelStatementConversionEnable As Boolean
     Friend ReadOnly _client As New HttpClient()
     Friend _cancellationTokenSource As CancellationTokenSource
@@ -337,9 +336,7 @@ Partial Public Class Form1
         Me.TSFindMatchWholeWordCheckBox.Checked = My.Settings.TSFindMatchWholeWord
         Application.DoEvents()
         UpdateColorDictionariesFromFile()
-        Dim isDarkMode As Boolean = Not My.Settings.ColorMode.IsLightMode
-        DarkMode.ToggleImmersiveDarkMode(Me.Handle, isDarkMode)
-        Me.ToggleColorMode(Me, isDarkMode)
+        Me.CurrentThemeDictionary = _lightModeColorDictionary
         _loading = False
         CheckForUpdatesAsync(Me, reportResults:=False)
         Me.SplitContainer1.SplitterIncrement = Me.FileListListBox.ItemHeight + 2
@@ -767,10 +764,7 @@ namespace Application
     End Sub
 
     Private Sub MenuHelpAboutMenuItem_Click(sender As Object, e As EventArgs) Handles MenuHelpAboutMenuItem.Click
-        Dim lightMode As Boolean = Me.TSThemeButton.Text.IsLightMode
-        Using about As New AboutBox1(lightMode)
-            DarkMode.ToggleImmersiveDarkMode(about.Handle, Not lightMode)
-            Me.SetColorMode(about, Me.TSThemeButton.Text.IsLightMode)
+        Using about As New AboutBox1()
             about.ShowDialog()
         End Using
     End Sub
@@ -819,11 +813,8 @@ namespace Application
     End Sub
 
     Private Sub MenuOptionsAdvanced_Click(sender As Object, e As EventArgs) Handles MenuOptionsAdvanced.Click
-        Dim isLightMode As Boolean = Me.TSThemeButton.Text.IsLightMode
         Using o As New OptionsDialog()
             o.MainForm = Me
-            DarkMode.ToggleImmersiveDarkMode(o.Handle, Not isLightMode)
-            Me.SetColorMode(o, isLightMode)
             o.ShowDialog(Me)
         End Using
     End Sub
@@ -862,10 +853,7 @@ namespace Application
     End Sub
 
     Private Sub MenuOptionsEditIgnoreFilesWithErrorsList_Click(sender As Object, e As EventArgs) Handles MenuOptionsEditIgnoreFilesWithErrorsList.Click
-        Dim lightMode As Boolean = Me.TSThemeButton.Text.IsLightMode
         Using ignoreFilesDialog As New IgnoreFilesWithErrorsListDialog
-            DarkMode.ToggleImmersiveDarkMode(ignoreFilesDialog.Handle, Not lightMode)
-            Me.SetColorMode(ignoreFilesDialog, lightMode)
             ignoreFilesDialog.ShowDialog(Me)
             If Not String.IsNullOrWhiteSpace(ignoreFilesDialog.FileToLoad) Then
                 OpenSourceFile(Me, ignoreFilesDialog.FileToLoad)
@@ -1020,78 +1008,9 @@ namespace Application
         My.Settings.Save()
     End Sub
 
-    Private Sub TSThemeButton_Click(sender As Object, e As EventArgs) Handles TSThemeButton.Click
-        Me.ToggleColorMode(Me, Me.TSThemeButton.Text.IsLightMode)
-        DefaultColor = GetColorFromName(ThemeDefaultColor)
-        If Me.ConversionInput.Text.Any Then
-            If Me.MenuOptionsColorizeSource.Checked AndAlso Not _inColorize Then
-                Colorize(Me, GetClassifiedRanges(sourceCode:=Me.ConversionInput.Text, LanguageNames.CSharp).ToList(), Me.ConversionInput, Me.ConversionInput.Lines.Length)
-                Me.ConversionInput.Select(0, 0)
-            End If
-
-        End If
-        If Me.ConversionOutput.Text.Any Then
-            If Me.MenuOptionsColorizeSource.Checked AndAlso Not _inColorize Then
-                Colorize(Me, GetClassifiedRanges(sourceCode:=Me.ConversionOutput.Text, LanguageNames.VisualBasic).ToList(), Me.ConversionOutput, Me.ConversionOutput.Lines.Length)
-                Me.ConversionOutput.Select(0, 0)
-            End If
-        End If
-        My.Settings.ColorMode = Me.TSThemeButton.Text
-        My.Settings.Save()
-    End Sub
-
 #End Region
 
 #Region "Form Support Routines"
-
-    Private Sub SetColorMode(myForm As Form, lightMode As Boolean)
-
-        If lightMode Then
-            SetLightMode(myForm.Controls, _mCapturedRenderer)
-        Else
-            SetDarkMode(myForm.Controls, _mCapturedRenderer)
-        End If
-    End Sub
-
-    Private Sub ToggleColorMode(myForm As Form, lightMode As Boolean)
-        If lightMode Then
-            Me.MenuEditCopy.Image = Global.CSharpToVBApp.My.Resources.Resources.CopyDark
-            Me.MenuEditCut.Image = Global.CSharpToVBApp.My.Resources.Resources.CutDark
-            Me.MenuEditFind.Image = Global.CSharpToVBApp.My.Resources.Resources.FindNextDark
-            Me.MenuEditPaste.Image = Global.CSharpToVBApp.My.Resources.Resources.PasteDark
-            Me.MenuEditRedo.Image = Global.CSharpToVBApp.My.Resources.Resources.RedoDark
-            Me.MenuEditSelectAll.Image = Global.CSharpToVBApp.My.Resources.Resources.SelectAllDark
-            Me.MenuEditUndo.Image = Global.CSharpToVBApp.My.Resources.Resources.UndoDark
-            Me.MenuFileConvertProject.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenProjectFolderDark
-            Me.MenuFileExit.Image = Global.CSharpToVBApp.My.Resources.Resources.ExitDark
-            Me.MenuFileLoadLastSnippet.Image = Global.CSharpToVBApp.My.Resources.Resources.SnippetDark
-            Me.MenuFileOpen.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenFileDark
-            Me.MenuHelpAboutMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.AboutBoxDark
-            Me.MenuHelpReportIssueMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.FeedbackSmile_16xDark
-            Me.MenuOptionsAdvanced.Image = Global.CSharpToVBApp.My.Resources.Resources.AdvancedViewDark
-            Me.TSThemeButton.Text = DarkModeStr
-            CurrentThemeDictionary = _darkModeColorDictionary
-            SetDarkMode(myForm.Controls, _mCapturedRenderer)
-        Else
-            Me.MenuEditCopy.Image = Global.CSharpToVBApp.My.Resources.Resources.Copy
-            Me.MenuEditCut.Image = Global.CSharpToVBApp.My.Resources.Resources.Cut
-            Me.MenuEditFind.Image = Global.CSharpToVBApp.My.Resources.Resources.FindNext
-            Me.MenuEditPaste.Image = Global.CSharpToVBApp.My.Resources.Resources.Paste
-            Me.MenuEditRedo.Image = Global.CSharpToVBApp.My.Resources.Resources.Redo
-            Me.MenuEditSelectAll.Image = Global.CSharpToVBApp.My.Resources.Resources.SelectAll
-            Me.MenuEditUndo.Image = Global.CSharpToVBApp.My.Resources.Resources.Undo
-            Me.MenuFileConvertProject.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenProjectFolder
-            Me.MenuFileExit.Image = Global.CSharpToVBApp.My.Resources.Resources._Exit
-            Me.MenuFileLoadLastSnippet.Image = Global.CSharpToVBApp.My.Resources.Resources.Snippet
-            Me.MenuFileOpen.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenFile
-            Me.MenuHelpAboutMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.AboutBox
-            Me.MenuHelpReportIssueMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.FeedbackSmile_16x
-            Me.MenuOptionsAdvanced.Image = Global.CSharpToVBApp.My.Resources.Resources.AdvancedView
-            Me.TSThemeButton.Text = LightModeStr
-            CurrentThemeDictionary = _lightModeColorDictionary
-            SetLightMode(myForm.Controls, _mCapturedRenderer)
-        End If
-    End Sub
 
     ''' <summary>
     ''' This will be used at runtime to add this Event to all items on MenuFileMRU list

@@ -5,15 +5,7 @@
 Imports Microsoft.VisualBasic.ApplicationServices
 
 Public NotInheritable Class AboutBox1
-    Private ReadOnly _enableDarkMode As Boolean = False
-
-    Public Sub New(lightMode As Boolean)
-        Me.InitializeComponent()
-        _enableDarkMode = Not lightMode
-    End Sub
-
     Private Sub AboutBox1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
-        DarkMode.ToggleImmersiveDarkMode(Me.Handle, _enableDarkMode)
         ' Set the title of the form.
         Dim applicationTitle As String = If(My.Application.Info.Title, IO.Path.GetFileNameWithoutExtension(My.Application.Info.AssemblyName))
         Me.Text = $"About {applicationTitle}"
