@@ -26,7 +26,7 @@ Friend Module ProcessFileUtilities
         Dim reportException As Action(Of Exception) =
             Sub(ex As Exception)
                 ' Use the Windows Forms synchronization context in order to call MsgBox from the UI thread.
-                uiContext.Post(Function(state) MsgBox(ex.Message,
+                uiContext.Post(Function(state) ThemedMsgBox(ex.Message,
                                                       MsgBoxStyle.OkOnly Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
                                                       "Stack Overflow"), state:=Nothing)
             End Sub
@@ -118,7 +118,7 @@ Friend Module ProcessFileUtilities
                                                                                      optionalReference:=Nothing).ToArray
                                                                                     ).ConfigureAwait(True)
         If mainForm._requestToConvert.CancelToken.IsCancellationRequested Then
-            MsgBox($"Conversion canceled.",
+            ThemedMsgBox($"Conversion canceled.",
                        MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
                        Title:="C# to Visual Basic")
             mainForm.StatusStripConversionProgressBar.Clear()
@@ -166,7 +166,7 @@ Friend Module ProcessFileUtilities
                     If ._doNotFailOnError Then
                         msgBoxResult = MsgBoxResult.Yes
                     Else
-                        msgBoxResult = MsgBox($"Conversion failed, do you want to stop processing this file automatically in the future? Yes and No will continue processing files, Cancel will stop conversions!",
+                        msgBoxResult = ThemedMsgBox($"Conversion failed, do you want to stop processing this file automatically in the future? Yes and No will continue processing files, Cancel will stop conversions!",
                                              MsgBoxStyle.YesNoCancel Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground)
                     End If
                     Select Case msgBoxResult
@@ -198,7 +198,7 @@ Friend Module ProcessFileUtilities
                         WriteTextToStream(targetDirectory, newFileName, .ConversionOutput.Text)
                     End If
                     If My.Settings.PauseConvertOnSuccess Then
-                        If MsgBox($"{sourceFileNameWithPath} successfully converted, Continue?",
+                        If ThemedMsgBox($"{sourceFileNameWithPath} successfully converted, Continue?",
                                   MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground) = MsgBoxResult.No Then
                             Return False
                         End If

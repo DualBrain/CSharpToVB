@@ -106,7 +106,7 @@ Public Class OptionsDialog
     End Sub
 
     Private Sub ResetThemeButton_Click(sender As Object, e As EventArgs) Handles ResetThemeButton.Click
-        If MessageBox.Show($"You are about to reset the theme colors, any customizations will be lost, are you sure?", $"Confirm Theme Reset", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then
+        If ThemedMsgBox("You are about to reset the theme colors, any customizations will be lost, are you sure?", MsgBoxStyle.OkCancel Or MsgBoxStyle.Question, "Confirm Theme Reset") <> MsgBoxResult.Ok Then
             Exit Sub
         End If
         Dim executableDirectoryPath As String = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Assets")

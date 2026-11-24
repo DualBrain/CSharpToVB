@@ -52,7 +52,7 @@ Friend Module BrowserUtilities
                 'ElseIf progIdValue.Contains("opera", StringComparison.OrdinalIgnoreCase) Then
                 '    browserPath = "opera.exe"
             Else
-                msgResult = MsgBox($"Your default browser {progIdValue} is not supported, iExplorer will be used if you select OK!, please enter an issue with browser 'ProgId' and full path",
+                msgResult = ThemedMsgBox($"Your default browser {progIdValue} is not supported, iExplorer will be used if you select OK!, please enter an issue with browser 'ProgId' and full path",
                                    MsgBoxStyle.OkCancel Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground)
             End If
             If msgResult = MsgBoxResult.Ok Then
@@ -71,7 +71,7 @@ Friend Module BrowserUtilities
                 Dim line As String = e.Value
                 If line.Contains("What's New in this release", StringComparison.Ordinal) Then
                     If e.IsLast Then
-                        MsgBox("Failed while checking for new version: File '{Form1.ProjectGitHubUrl}blob/master/ReadMe.MD' is corrupt", MsgBoxStyle.Information, "Version Check Failed")
+                        ThemedMsgBox("Failed while checking for new version: File '{Form1.ProjectGitHubUrl}blob/master/ReadMe.MD' is corrupt", MsgBoxStyle.Information, "Version Check Failed")
                         Exit Sub
                     End If
                     e.MoveNext()
@@ -96,7 +96,7 @@ Friend Module BrowserUtilities
                 mainForm.StatusStripUpdateNotAvailable.Visible = False
 
                 If reportResults Then
-                    If MsgBox("There is a newer version available, do you want to install now?", MsgBoxStyle.YesNo, "Updates Available") = MsgBoxResult.Yes Then
+                    If ThemedMsgBox("There is a newer version available, do you want to install now?", MsgBoxStyle.YesNo, "Updates Available") = MsgBoxResult.Yes Then
                         OpenUrlInBrowser(Form1.ProjectGitHubUrl)
                     End If
                 End If
@@ -104,12 +104,12 @@ Friend Module BrowserUtilities
                 mainForm.StatusStripUpdateAvailable.Visible = False
                 mainForm.StatusStripUpdateNotAvailable.Visible = True
                 If reportResults Then
-                    MsgBox("You are running latest version", MsgBoxStyle.OkOnly, "No Updates Available")
+                    ThemedMsgBox("You are running latest version", MsgBoxStyle.OkOnly, "No Updates Available")
                 End If
             End If
         Catch ex As Exception
             If reportResults Then
-                MsgBox("Failed while checking for new  version: " + ex.Message, MsgBoxStyle.Information, "Version Check Failed")
+                ThemedMsgBox("Failed while checking for new  version: " + ex.Message, MsgBoxStyle.Information, "Version Check Failed")
             End If
         End Try
     End Sub

@@ -213,7 +213,7 @@ Public Module ProcessProjectUtilities
         Dim saveSolutionRoot As String = mainForm.GetSavePath(fileName, promptIfDirExists:=True).SolutionRoot
         If String.IsNullOrWhiteSpace(saveSolutionRoot) Then
             mainForm.UpdateProgress("")
-            MsgBox($"Can't find {saveSolutionRoot}, exiting solution conversion")
+            ThemedMsgBox($"Can't find {saveSolutionRoot}, exiting solution conversion")
             Exit Sub
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
@@ -286,7 +286,7 @@ Public Module ProcessProjectUtilities
                 Next
                 ConvertSolutionFile(fileName, saveSolutionRoot, results.projectsToBeAdded)
                 If prompt.Length > 0 Then
-                    MsgBox(prompt,
+                    ThemedMsgBox(prompt,
                            MsgBoxStyle.OkOnly Or If(prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase), MsgBoxStyle.Critical, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,
                            Title:="Convert C# to Visual Basic")
                 End If
@@ -316,7 +316,7 @@ Public Module ProcessProjectUtilities
                 If conversionComplete Then
                     prompt = $"{If(mainForm._cancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.StatusStripConversionFileProgressLabel.Text.ToLower(CultureInfo.CurrentCulture)} completed successfully."
                 End If
-                MsgBox(prompt,
+                ThemedMsgBox(prompt,
                        MsgBoxStyle.OkOnly Or If(prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase), MsgBoxStyle.Critical, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,
                        Title:="Convert C# to Visual Basic")
                 If conversionComplete Then

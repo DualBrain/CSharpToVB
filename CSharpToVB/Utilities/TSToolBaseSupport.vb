@@ -35,7 +35,7 @@ Public Module TsToolBaseSupport
         End If
 
         If prompt.Any Then
-            MsgBox(prompt,
+            ThemedMsgBox(prompt,
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
                    "Text Not Found!")
         End If

@@ -515,14 +515,14 @@ namespace Application
             End With
         End Using
         If Not Directory.Exists(sourceFolderName) Then
-            MsgBox($"{sourceFolderName} is not a directory.",
+            ThemedMsgBox($"{sourceFolderName} is not a directory.",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
                    Title:="Convert C# to Visual Basic")
             Me.MenuConvertConvertFolder.Enabled = True
             Exit Sub
         End If
         If String.IsNullOrWhiteSpace(solutionSavePath) Then
-            MsgBox($"Conversion aborted.",
+            ThemedMsgBox($"Conversion aborted.",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
                    Title:="Convert C# to Visual Basic")
             Me.MenuConvertConvertFolder.Enabled = True
@@ -556,7 +556,7 @@ namespace Application
             stats._elapsedTimer.Stop()
             prompt = "Conversion stopped."
         End If
-        MsgBox(prompt,
+        ThemedMsgBox(prompt,
                MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
                Title:="Convert C# To Visual Basic")
         Dim elapsed As TimeSpan = stats._elapsedTimer.Elapsed
@@ -673,12 +673,12 @@ namespace Application
             Dim stats As New ProcessingStats(lastFileNameWithPath)
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
             If Await ProcessFilesAsync(Me, folderName, targetSavePath, "cs", stats, _cancellationTokenSource.Token).ConfigureAwait(True) Then
-                MsgBox($"Conversion completed.",
+                ThemedMsgBox($"Conversion completed.",
                        MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground)
             End If
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
         Else
-            MsgBox($"{folderName} Is Not a directory.",
+            ThemedMsgBox($"{folderName} Is Not a directory.",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground)
         End If
     End Sub

@@ -135,20 +135,20 @@ Public Module FilePathExtensions
         ' Remove top director because it will be change to end in _vb
         pathFromSolutionRoot.RemoveAt(0)
         If File.Exists(solutionRoot) Then
-            MsgBox($"A file exists at {solutionRoot} this Is a fatal error the program will exit",
+            ThemedMsgBox($"A file exists at {solutionRoot} this Is a fatal error the program will exit",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
                    "Fatal Error")
             myForm.Close()
             End
         End If
         If promptIfDirExists AndAlso Directory.Exists(solutionRoot) Then
-            Select Case MsgBox($"The converted project will be save to {solutionRoot} a directory which already exists. To use it And overwrite existing files select Yes. Selecting No will delete existing content, Selecting Cancel will stop conversion. , ",
+            Select Case ThemedMsgBox($"The converted project will be save to {solutionRoot} a directory which already exists. To use it And overwrite existing files select Yes. Selecting No will delete existing content, Selecting Cancel will stop conversion. , ",
                                MsgBoxStyle.YesNoCancel Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
                                "Target Directory Save Options")
                 Case MsgBoxResult.Cancel
                     Return (String.Empty, String.Empty)
                 Case MsgBoxResult.No
-                    If MsgBoxResult.Yes = MsgBox($"Are you sure you want to delete {solutionRoot}?",
+                    If MsgBoxResult.Yes = ThemedMsgBox($"Are you sure you want to delete {solutionRoot}?",
                                                  MsgBoxStyle.YesNo Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
                                                  "Warning Deleting Directory") Then
                         Directory.Delete(solutionRoot, recursive:=True)
