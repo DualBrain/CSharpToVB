@@ -1314,6 +1314,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     secondCommaToken = secondCommaToken.WithTrailingTrivia(SpaceTrivia)
                 End If
                 If Not (csWhenFalse.IsKind(CS.SyntaxKind.ThrowExpression) OrElse csWhenTrue.IsKind(CS.SyntaxKind.ThrowExpression)) Then
+                    ' If(b, Nothing, 0) gives 0 in VB, so a null branch of a nullable result has to carry the nullable type
+                    Dim resultType As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                    If resultType IsNot Nothing AndAlso resultType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T AndAlso
+                       Not (TypeOf whenTrue Is CTypeExpressionSyntax OrElse TypeOf whenFalse Is CTypeExpressionSyntax) Then
+                        If csWhenTrue.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                            whenTrue = Factory.CTypeExpression(NothingExpression, resultType.ConvertToType).WithTriviaFrom(whenTrue)
+                        ElseIf csWhenFalse.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                            whenFalse = Factory.CTypeExpression(NothingExpression, resultType.ConvertToType).WithTriviaFrom(whenFalse)
+                        End If
+                    End If
                     Return Factory.TernaryConditionalExpression(
                     ifKeywordWithTrivia,
                     openParenToken,

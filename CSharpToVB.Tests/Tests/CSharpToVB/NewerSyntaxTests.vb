@@ -1017,6 +1017,21 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNullableConditionalWithNull()
+            TestConversionCSharpToVisualBasic("public class C { static int? Pick(bool b) => b ? null : 0; static int? Other(bool b) => b ? 1 : null; }",
+"Public Class C
+
+    Private Shared Function Pick(b As Boolean) As Integer?
+        Return If(b, CType(Nothing, Integer?), 0)
+    End Function
+
+    Private Shared Function Other(b As Boolean) As Integer?
+        Return If(b, 1, CType(Nothing, Integer?))
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
