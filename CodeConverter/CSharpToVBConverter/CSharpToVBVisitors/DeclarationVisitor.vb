@@ -1097,7 +1097,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Factory.EmptyStatement.WithLeadingTrivia(node.CheckCorrectnessLeadingTrivia(attemptToPortMade:=False, "C# -- operator not available in VB")).WithPrependedLeadingTrivia(node.GetLeadingTrivia.ConvertTriviaList()).WithConvertedTrailingTriviaFrom(node)
                     Case CS.SyntaxKind.PercentToken
                         Dim stmt As VBS.OperatorStatementSyntax = Factory.OperatorStatement(Factory.List(attributeLists), modifiers, ModKeyword, parameterList, Factory.SimpleAsClause(returnAttributes, DirectCast(node.ReturnType.Accept(Me), VBS.TypeSyntax)))
-                        Return Factory.OperatorBlock(stmt, body).WithConvertedTriviaFrom(node)
+                        Return Factory.OperatorBlock(stmt.WithTrailingEol(), body).WithConvertedTriviaFrom(node).WithTrailingEol()
                     Case CS.SyntaxKind.PlusPlusToken
                         Return Factory.EmptyStatement.WithLeadingTrivia(node.CheckCorrectnessLeadingTrivia(attemptToPortMade:=False, "C# ++ operator not available in VB")).WithPrependedLeadingTrivia(node.GetLeadingTrivia.ConvertTriviaList()).WithConvertedTrailingTriviaFrom(node)
                     Case Else
@@ -1106,7 +1106,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If finalTrailingDirective.Any Then
                             stmt = stmt.WithAppendedTrailingTrivia(finalTrailingDirective)
                         End If
-                        Return Factory.OperatorBlock(stmt.WithTrailingEol(), body).WithConvertedTriviaFrom(node)
+                        Return Factory.OperatorBlock(stmt.WithTrailingEol(), body).WithConvertedTriviaFrom(node).WithTrailingEol()
                 End Select
             End Function
 

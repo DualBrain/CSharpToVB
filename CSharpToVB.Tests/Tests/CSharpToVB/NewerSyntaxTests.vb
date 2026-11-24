@@ -460,11 +460,20 @@ Public Class Person
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbOperatorsOnOneLine()
+            TestConversionCSharpToVisualBasic("public struct V { public static V operator +(V a, V b) => a; public static implicit operator int(V v) => 0; }",
+"Public Structure V
 
+    Public Shared Operator +(a As V, b As V) As V
+        Return a
+    End Operator
+    Public Shared Widening Operator CType(v1 As V) As Integer
+        Return 0
+    End Operator
 
-
-
-
+End Structure")
+        End Sub
 
 
 
