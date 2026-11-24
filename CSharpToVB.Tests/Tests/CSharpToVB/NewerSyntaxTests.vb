@@ -499,6 +499,38 @@ public class D
 End Namespace")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCollectionExpressions()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+
+public class C
+{
+    public List<int> AsList() => [1, 2, 3];
+    public int[] AsArray() => [1, 2];
+    public IEnumerable<string> AsInterface() => [""a""];
+    public List<int> Empty() => [];
+}",
+"Imports System.Collections.Generic
+
+Public Class C
+
+    Public Function AsList() As List(Of Integer)
+        Return New List(Of Integer) From {1, 2, 3}
+    End Function
+
+    Public Function AsArray() As Integer()
+        Return New Integer() {1, 2}
+    End Function
+
+    Public Function AsInterface() As IEnumerable(Of String)
+        Return New System.Collections.Generic.List(Of String) From {""a""}
+    End Function
+
+    Public Function Empty() As List(Of Integer)
+        Return New List(Of Integer) From {}
+    End Function
+End Class")
+        End Sub
 
     End Class
 

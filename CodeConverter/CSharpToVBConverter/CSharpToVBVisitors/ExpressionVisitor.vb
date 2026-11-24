@@ -1408,6 +1408,50 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.InvocationExpression(parenthesizedExpression)
             End Function
 
+            ''' <summary>
+            ''' C# 12 collection expression ([1, 2, 3]). The target type decides what it becomes:
+            ''' an array, or a collection initializer (New List(Of T) From {...}).
+            ''' </summary>
+            Public Overrides Function VisitCollectionExpression(node As CSS.CollectionExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim elements As New List(Of String)
+                For Each element As CSS.CollectionElementSyntax In node.Elements
+                    Dim expressionElement As CSS.ExpressionElementSyntax = TryCast(element, CSS.ExpressionElementSyntax)
+                    If expressionElement Is Nothing Then
+                        Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                        stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "Collection expression spread elements", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                        Return NothingExpression
+                    End If
+                    elements.Add(expressionElement.Expression.Accept(Me).WithoutTrivia.ToString)
+                Next
+                Dim items As String = String.Join(", ", elements)
+
+                Dim targetType As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                If targetType Is Nothing OrElse targetType.IsErrorType Then
+                    Return Factory.ParseExpression($"{{{items}}}")
+                End If
+
+                Dim arrayType As IArrayTypeSymbol = TryCast(targetType, IArrayTypeSymbol)
+                If arrayType IsNot Nothing Then
+                    Return Factory.ParseExpression($"New {arrayType.ElementType.ConvertToType}() {{{items}}}")
+                End If
+
+                Dim namedType As INamedTypeSymbol = TryCast(targetType, INamedTypeSymbol)
+                If namedType IsNot Nothing Then
+                    If namedType.TypeKind = TypeKind.Interface Then
+                        ' IEnumerable(Of T), IList(Of T), IReadOnlyList(Of T) ... are all satisfied by a List(Of T)
+                        If namedType.TypeArguments.Length = 1 Then
+                            Return Factory.ParseExpression($"New System.Collections.Generic.List(Of {namedType.TypeArguments(0).ConvertToType}) From {{{items}}}")
+                        End If
+                    ElseIf namedType.GetMembers("Add").Any Then
+                        Return Factory.ParseExpression($"New {ConvertToType(namedType.ToMinimalDisplayString(_semanticModel, node.SpanStart))} From {{{items}}}")
+                    End If
+                End If
+
+                Dim unsupportedStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                unsupportedStatement.AddMarker(FlagUnsupportedStatements(unsupportedStatement, $"Collection expression for type {targetType.Name}", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                Return NothingExpression
+            End Function
+
             Public Overrides Function VisitImplicitArrayCreationExpression(node As CSS.ImplicitArrayCreationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim expressionItems As New List(Of ExpressionSyntax)
                 Dim namedFieldItems As New List(Of FieldInitializerSyntax)
