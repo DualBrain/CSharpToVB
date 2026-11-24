@@ -1185,6 +1185,25 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbFromEndIndexInObjectInitializer()
+            TestConversionCSharpToVisualBasic("public class Timer { public int[] Buffer { get; set; } = new int[10]; }
+public class C { public Timer Make() => new Timer { Buffer = { [^1] = 0, [^2] = 1 } }; }",
+"Public Class Timer
+
+    Public Property Buffer As Integer() = New Integer(9) {}
+End Class
+
+Public Class C
+
+    Public Function Make() As Timer
+        ' TODO: Visual Basic does not support Index from end in an object initializer.
+        ' Original statement:
+        ' => new Timer { Buffer = { [^1] = 0, [^2] = 1 } }
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

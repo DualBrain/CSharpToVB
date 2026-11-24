@@ -596,6 +596,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
 
                 If TypeOf node.Parent Is CSS.InitializerExpressionSyntax Then
+                    If node.DescendantNodesAndSelf.OfType(Of CSS.ImplicitElementAccessSyntax).Any(Function(i As CSS.ImplicitElementAccessSyntax) i.ArgumentList.Arguments.Any(Function(a As CSS.ArgumentSyntax) a.Expression.IsKind(CS.SyntaxKind.IndexExpression))) Then
+                        Dim initializerStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                        initializerStatement.AddMarker(FlagUnsupportedStatements(initializerStatement, "Index from end in an object initializer", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                        Return Factory.NamedFieldInitializer(Factory.IdentifierName("DoNotCare"), NothingExpression)
+                    End If
                     Dim nodeLeft As CSS.ImplicitElementAccessSyntax = TryCast(node.Left, CSS.ImplicitElementAccessSyntax)
                     If nodeLeft IsNot Nothing then
                         Dim nodeRight As VB.VisualBasicSyntaxNode = node.Right.Accept(Me)
