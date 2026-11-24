@@ -1086,6 +1086,43 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchStatementNullAndConstantLabelsAfterTypePattern()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    string M(object o)
+    {
+        switch (o)
+        {
+            case string s:
+                return s;
+            case null:
+                return ""n"";
+            case 5:
+                return ""five"";
+            default:
+                return ""d"";
+        }
+    }
+}",
+"Public Class C
+
+    Private Function M(o As Object) As String
+        Select Case True
+            Case TypeOf o Is String
+                Dim s As String = CType(o, String)
+                Return s
+            Case o Is Nothing
+                Return ""n""
+            Case o = 5
+                Return ""five""
+            Case Else
+                Return ""d""
+        End Select
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -561,6 +561,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return statementList
             End Function
 
+            ''' <summary>
+            ''' A switch that starts with a type pattern becomes Select Case True, so a constant label has to compare itself to the switch value.
+            ''' </summary>
+            Private Function CompareToSwitchValueWhenSelectingTrue(section As CSS.SwitchSectionSyntax, labelExpression As ExpressionSyntax) As ExpressionSyntax
+                Dim switchStatement As CSS.SwitchStatementSyntax = TryCast(section.Parent, CSS.SwitchStatementSyntax)
+                Dim firstLabel As CSS.CasePatternSwitchLabelSyntax = TryCast(switchStatement?.Sections(0).Labels(0), CSS.CasePatternSwitchLabelSyntax)
+                If firstLabel Is Nothing OrElse Not TypeOf firstLabel.Pattern Is CSS.DeclarationPatternSyntax Then
+                    Return labelExpression
+                End If
+                Dim switchValue As ExpressionSyntax = DirectCast(switchStatement.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
+                If labelExpression.IsKind(VB.SyntaxKind.NothingLiteralExpression) Then
+                    Return Factory.IsExpression(switchValue, NothingExpression)
+                End If
+                Return Factory.EqualsExpression(switchValue, labelExpression.WithoutTrivia)
+            End Function
+
             Private Function ConvertSwitchSection(section As CSS.SwitchSectionSyntax) As CaseBlockSyntax
                 Dim leadingStatements As New List(Of StatementSyntax)
                 If section.Labels.OfType(Of CSS.DefaultSwitchLabelSyntax)().Any() Then
@@ -576,6 +592,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Select Case True
                         Case TypeOf caseLabel Is CSS.CaseSwitchLabelSyntax
                             caseLabelExpr = DirectCast(CType(caseLabel, CSS.CaseSwitchLabelSyntax).Value.Accept(_nodesVisitor), ExpressionSyntax)
+                            caseLabelExpr = Me.CompareToSwitchValueWhenSelectingTrue(section, caseLabelExpr)
                             caseLabelWhenExpr = Nothing
                         Case TypeOf caseLabel Is CSS.CasePatternSwitchLabelSyntax
                             Dim patternLabel As CSS.CasePatternSwitchLabelSyntax = DirectCast(caseLabel, CSS.CasePatternSwitchLabelSyntax)
@@ -584,6 +601,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             If TypeOf patternLabel.Pattern Is CSS.ConstantPatternSyntax Then
                                 Dim constantPattern As CSS.ConstantPatternSyntax = DirectCast(patternLabel.Pattern, CSS.ConstantPatternSyntax)
                                 caseLabelExpr = DirectCast(constantPattern.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithConvertedLeadingTriviaFrom(patternLabel)
+                                caseLabelExpr = Me.CompareToSwitchValueWhenSelectingTrue(section, caseLabelExpr)
                                 csLabelTrailingTrivia = csLabelTrailingTrivia.AddRange(caseLabel.GetTrailingTrivia)
                             ElseIf TypeOf patternLabel.Pattern Is CSS.DeclarationPatternSyntax Then
                                 Dim pattern As CSS.DeclarationPatternSyntax = DirectCast(patternLabel.Pattern, CSS.DeclarationPatternSyntax)
