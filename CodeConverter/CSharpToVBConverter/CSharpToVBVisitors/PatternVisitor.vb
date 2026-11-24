@@ -4,6 +4,7 @@
 
 Imports System.Text
 Imports Microsoft.CodeAnalysis
+Imports Microsoft.CodeAnalysis.Operations
 Imports CS = Microsoft.CodeAnalysis.CSharp
 Imports CSS = Microsoft.CodeAnalysis.CSharp.Syntax
 Imports Factory = Microsoft.CodeAnalysis.VisualBasic.SyntaxFactory
@@ -59,10 +60,178 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return condition
             End Function
 
+            ''' <summary>
+            ''' Turns a pattern tested against subject into a VB boolean expression (relational, and/or/not, property, positional, constant).
+            ''' Returns False for patterns that declare variables or can't be expressed, so the caller can fall back.
+            ''' </summary>
+            Private Function TryGetPatternCondition(subject As String, pattern As CSS.PatternSyntax, ByRef condition As String) As Boolean
+                Select Case True
+                    Case TypeOf pattern Is CSS.ParenthesizedPatternSyntax
+                        Dim inner As String = Nothing
+                        If Not Me.TryGetPatternCondition(subject, DirectCast(pattern, CSS.ParenthesizedPatternSyntax).Pattern, inner) Then
+                            Return False
+                        End If
+                        condition = $"({inner})"
+                        Return True
+
+                    Case TypeOf pattern Is CSS.BinaryPatternSyntax
+                        Dim binary As CSS.BinaryPatternSyntax = DirectCast(pattern, CSS.BinaryPatternSyntax)
+                        Dim left As String = Nothing
+                        Dim right As String = Nothing
+                        If Not (Me.TryGetPatternCondition(subject, binary.Left, left) AndAlso Me.TryGetPatternCondition(subject, binary.Right, right)) Then
+                            Return False
+                        End If
+                        condition = $"{left} {If(binary.IsKind(CS.SyntaxKind.AndPattern), "AndAlso", "OrElse")} {right}"
+                        Return True
+
+                    Case TypeOf pattern Is CSS.UnaryPatternSyntax
+                        Dim innerPattern As CSS.PatternSyntax = DirectCast(pattern, CSS.UnaryPatternSyntax).Pattern
+                        Dim constant As CSS.ConstantPatternSyntax = TryCast(innerPattern, CSS.ConstantPatternSyntax)
+                        If constant IsNot Nothing AndAlso constant.Expression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                            condition = $"{subject} IsNot Nothing"
+                            Return True
+                        End If
+                        Dim inner As String = Nothing
+                        If Not Me.TryGetPatternCondition(subject, innerPattern, inner) Then
+                            Return False
+                        End If
+                        condition = If(TypeOf innerPattern Is CSS.ParenthesizedPatternSyntax, $"Not {inner}", $"Not ({inner})")
+                        Return True
+
+                    Case TypeOf pattern Is CSS.RelationalPatternSyntax
+                        Dim relational As CSS.RelationalPatternSyntax = DirectCast(pattern, CSS.RelationalPatternSyntax)
+                        condition = $"{subject} {relational.OperatorToken.Text} {relational.Expression.Accept(Me).WithoutTrivia}"
+                        Return True
+
+                    Case TypeOf pattern Is CSS.ConstantPatternSyntax
+                        Dim constantExpression As CSS.ExpressionSyntax = DirectCast(pattern, CSS.ConstantPatternSyntax).Expression
+                        If constantExpression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                            condition = $"{subject} Is Nothing"
+                        Else
+                            condition = $"{subject} = {constantExpression.Accept(Me).WithoutTrivia}"
+                        End If
+                        Return True
+
+                    Case TypeOf pattern Is CSS.DiscardPatternSyntax
+                        condition = "True"
+                        Return True
+
+                    Case TypeOf pattern Is CSS.TypePatternSyntax
+                        condition = $"TypeOf {subject} Is {DirectCast(pattern, CSS.TypePatternSyntax).Type.Accept(Me).WithoutTrivia}"
+                        Return True
+
+                    Case TypeOf pattern Is CSS.RecursivePatternSyntax
+                        Return Me.TryGetRecursivePatternCondition(subject, DirectCast(pattern, CSS.RecursivePatternSyntax), condition)
+                End Select
+                Return False
+            End Function
+
+            Private Function TryGetRecursivePatternCondition(subject As String, pattern As CSS.RecursivePatternSyntax, ByRef condition As String) As Boolean
+                ' { X: 1 } p declares a variable, leave that to the caller
+                If pattern.Designation IsNot Nothing Then
+                    Return False
+                End If
+                Dim patternOperation As IRecursivePatternOperation = TryCast(_semanticModel.GetOperation(pattern), IRecursivePatternOperation)
+                If patternOperation Is Nothing Then
+                    Return False
+                End If
+
+                Dim inputType As ITypeSymbol = patternOperation.InputType
+                Dim parts As New List(Of String)
+                If pattern.Type IsNot Nothing Then
+                    parts.Add($"TypeOf {subject} Is {pattern.Type.Accept(Me).WithoutTrivia}")
+                ElseIf inputType IsNot Nothing AndAlso (inputType.IsReferenceType OrElse inputType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T) Then
+                    parts.Add($"{subject} IsNot Nothing")
+                End If
+
+                If pattern.PositionalPatternClause IsNot Nothing Then
+                    Dim positional As SeparatedSyntaxList(Of CSS.SubpatternSyntax) = pattern.PositionalPatternClause.Subpatterns
+                    Dim tupleType As INamedTypeSymbol = TryCast(inputType, INamedTypeSymbol)
+                    For Each e As IndexClass(Of CSS.SubpatternSyntax) In positional.WithIndex
+                        Dim memberName As String = Nothing
+                        If patternOperation.DeconstructSymbol IsNot Nothing Then
+                            memberName = DirectCast(patternOperation.DeconstructSymbol, IMethodSymbol).Parameters.ElementAtOrDefault(e.Index)?.Name
+                            ' Records name the Deconstruct parameters after their properties; for anything else we can't be sure
+                            If memberName Is Nothing OrElse Not inputType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso String.Equals(m.Name, memberName, StringComparison.Ordinal)) Then
+                                Return False
+                            End If
+                        ElseIf tupleType IsNot Nothing AndAlso tupleType.IsTupleType Then
+                            memberName = tupleType.TupleElements.ElementAtOrDefault(e.Index)?.Name
+                        End If
+                        If memberName Is Nothing Then
+                            Return False
+                        End If
+                        Dim subCondition As String = Nothing
+                        If Not Me.TryGetPatternCondition($"{subject}.{memberName}", e.Value.Pattern, subCondition) Then
+                            Return False
+                        End If
+                        parts.Add(subCondition)
+                    Next
+                End If
+
+                If pattern.PropertyPatternClause IsNot Nothing Then
+                    For Each subpattern As CSS.SubpatternSyntax In pattern.PropertyPatternClause.Subpatterns
+                        If subpattern.ExpressionColon Is Nothing Then
+                            Return False
+                        End If
+                        Dim subCondition As String = Nothing
+                        If Not Me.TryGetPatternCondition($"{subject}.{subpattern.ExpressionColon.Expression}", subpattern.Pattern, subCondition) Then
+                            Return False
+                        End If
+                        parts.Add(subCondition)
+                    Next
+                End If
+
+                condition = If(parts.Any, String.Join(" AndAlso ", parts), "True")
+                Return True
+            End Function
+
+            ''' <summary>
+            ''' True when the subject can be repeated in the generated condition without re-evaluating anything.
+            ''' </summary>
+            Private Shared Function IsRepeatableSubject(expression As VBS.ExpressionSyntax) As Boolean
+                Select Case True
+                    Case TypeOf expression Is VBS.IdentifierNameSyntax, TypeOf expression Is VBS.MeExpressionSyntax
+                        Return True
+                    Case TypeOf expression Is VBS.MemberAccessExpressionSyntax
+                        Return IsRepeatableSubject(DirectCast(expression, VBS.MemberAccessExpressionSyntax).Expression)
+                End Select
+                Return False
+            End Function
+
             Public Overrides Function VisitIsPatternExpression(node As CSS.IsPatternExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim pattern As CSS.PatternSyntax = node.Pattern
                 Dim vbExpr As VBS.ExpressionSyntax = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                ' Patterns that are really just conditions: relational, and/or/not, property and positional
+                Dim needsCondition As Boolean = TypeOf pattern Is CSS.RecursivePatternSyntax OrElse TypeOf pattern Is CSS.BinaryPatternSyntax OrElse
+                                                TypeOf pattern Is CSS.RelationalPatternSyntax OrElse TypeOf pattern Is CSS.ParenthesizedPatternSyntax
+                Dim negatedPattern As CSS.UnaryPatternSyntax = TryCast(pattern, CSS.UnaryPatternSyntax)
+                If negatedPattern IsNot Nothing AndAlso (TypeOf negatedPattern.Pattern Is CSS.RecursivePatternSyntax OrElse TypeOf negatedPattern.Pattern Is CSS.BinaryPatternSyntax OrElse
+                                                         TypeOf negatedPattern.Pattern Is CSS.RelationalPatternSyntax OrElse TypeOf negatedPattern.Pattern Is CSS.ParenthesizedPatternSyntax) Then
+                    needsCondition = True
+                End If
+                If needsCondition Then
+                    Dim subject As String = vbExpr.WithoutTrivia.ToString
+                    Dim tempName As String = Nothing
+                    If Not IsRepeatableSubject(vbExpr) Then
+                        ' Evaluate a complex subject once
+                        tempName = Me.GetUniqueVariableNameInScope(node, "patternSubject", _usedIdentifiers)
+                        subject = tempName
+                    End If
+                    Dim condition As String = Nothing
+                    If Me.TryGetPatternCondition(subject, pattern, condition) Then
+                        If tempName IsNot Nothing Then
+                            statementWithIssue.AddMarker(FactoryDimStatement(tempName, asClause:=Nothing, Factory.EqualsValue(vbExpr)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                        End If
+                        Dim conditionExpression As VBS.ExpressionSyntax = Factory.ParseExpression(condition)
+                        If TypeOf node.Parent Is CSS.BinaryExpressionSyntax OrElse TypeOf node.Parent Is CSS.PrefixUnaryExpressionSyntax Then
+                            conditionExpression = Factory.ParenthesizedExpression(conditionExpression)
+                        End If
+                        Return conditionExpression
+                    End If
+                End If
+
                 Dim reportCheckCorrectness As Boolean
                 Dim expr As VBS.ExpressionSyntax
                 Dim varType As VBS.TypeSyntax

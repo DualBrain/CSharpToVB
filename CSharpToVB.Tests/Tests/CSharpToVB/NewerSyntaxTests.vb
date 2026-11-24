@@ -781,6 +781,78 @@ End Structure")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRecursiveAndRelationalPatterns()
+            TestConversionCSharpToVisualBasic("public record P(int X, int Y);
+
+public class C
+{
+    public bool Origin(P p) => p is (0, 0);
+    public bool Positive(P p) => p is { X: > 0, Y: > 0 };
+    public bool InRange(int i) => i is > 0 and < 10;
+    public bool NotSmall(int i) => i is not (< 0 or > 100);
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Class P
+
+    Public Property X As Integer
+
+    Public Property Y As Integer
+
+    Sub New(X As Integer, Y As Integer)
+        Me.X = X
+        Me.Y = Y
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As P
+        Return DirectCast(Me.MemberwiseClone, P)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Object = TryCast(anotherObject, P)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As P) As Boolean
+        If Not Me.X.Equals(anotherRecord.X) Then Return False
+        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""P = {{ X = {Me.X}, Y = {Me.Y} }}""
+    End Function
+End Class
+
+Public Class C
+
+    Public Function Origin(p1 As P) As Boolean
+        Return p1 IsNot Nothing AndAlso p1.X = 0 AndAlso p1.Y = 0
+    End Function
+
+    Public Function Positive(p1 As P) As Boolean
+        Return p1 IsNot Nothing AndAlso p1.X > 0 AndAlso p1.Y > 0
+    End Function
+
+    Public Function InRange(i As Integer) As Boolean
+        Return i > 0 AndAlso i < 10
+    End Function
+
+    Public Function NotSmall(i As Integer) As Boolean
+        Return Not (i < 0 OrElse i > 100)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
