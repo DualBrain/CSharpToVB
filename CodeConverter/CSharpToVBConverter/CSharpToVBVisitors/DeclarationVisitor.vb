@@ -804,6 +804,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If methodBodyVisitor.IsIterator And Not isReturnVoid Then
                     modifiers.Add(IteratorKeyword)
                 End If
+                ' VB requires Overloads on a method when another method with the same name in the type is Overrides.
+                Dim containingTypeDeclaration As CSS.TypeDeclarationSyntax = TryCast(node.Parent, CSS.TypeDeclarationSyntax)
+                If containingTypeDeclaration IsNot Nothing AndAlso Not node.Modifiers.Any(CS.SyntaxKind.OverrideKeyword) Then
+                    If containingTypeDeclaration.Members.OfType(Of CSS.MethodDeclarationSyntax).Any(
+                        Function(m As CSS.MethodDeclarationSyntax) m IsNot node AndAlso
+                                                                    m.Identifier.ValueText = node.Identifier.ValueText AndAlso
+                                                                    m.Modifiers.Any(CS.SyntaxKind.OverrideKeyword)) Then
+                        modifiers.Add(OverloadsKeyword)
+                    End If
+                End If
                 If node.ParameterList.Parameters.Any AndAlso node.ParameterList.Parameters(0).Modifiers.Any(CS.SyntaxKind.ThisKeyword) Then
                     Dim newLeadingTrivia As SyntaxTriviaList
                     If attributeLists.Any AndAlso attributeLists(0).HasLeadingTrivia Then

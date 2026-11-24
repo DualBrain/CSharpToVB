@@ -487,7 +487,7 @@ End Interface")
 End Interface")
         End Sub
 
-        <Fact(Skip:="Overloads Missing")>
+        <Fact>
         Public Shared Sub CSharpToVbMethodOverloads()
             TestConversionCSharpToVisualBasic(
 "public class MailEmployee {
@@ -503,7 +503,7 @@ End Interface")
     Public Property Email As String
 
     Protected Overloads Function Equals(other As MailEmployee) As Boolean
-        Return Equals(Email, other.Email)
+        Return Email = other.Email
     End Function
 
     Public Overrides Function Equals(obj As Object) As Boolean
