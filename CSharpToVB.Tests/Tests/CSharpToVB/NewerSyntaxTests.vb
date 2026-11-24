@@ -1304,6 +1304,20 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRefReadonlyParameter()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    static int Sum(ref readonly int a, ref readonly int b) => a + b;
+}",
+"Public Class C
+
+    Private Shared Function Sum(ByRef a As Integer, ByRef b As Integer) As Integer
+        Return a + b
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

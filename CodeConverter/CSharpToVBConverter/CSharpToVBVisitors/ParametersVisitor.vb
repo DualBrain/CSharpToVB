@@ -96,6 +96,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim newAttributes As VBS.AttributeListSyntax()
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Local).ToList
+                ' ref readonly is just ByRef in VB, ReadOnly isn't allowed on a parameter
+                modifiers.RemoveAll(Function(m As SyntaxToken) m.IsKind(VB.SyntaxKind.ReadOnlyKeyword))
                 If (modifiers.Count = 0 AndAlso returnType IsNot Nothing) OrElse node.Modifiers.Contains(CS.SyntaxKind.ThisKeyword) Then
                     modifiers = Factory.TokenList(ByValKeyword).ToList
                     newAttributes = Array.Empty(Of VBS.AttributeListSyntax)
