@@ -138,6 +138,10 @@ Public Module AttributeAndModifierSupport
                 Return EmptyToken
             Case CS.SyntaxKind.VolatileKeyword
                 Return EmptyToken
+            Case CS.SyntaxKind.RequiredKeyword ' C# 11, VB has no equivalent; the member is still usable without it
+                Return EmptyToken
+            Case CS.SyntaxKind.FileKeyword ' C# 11 file-local type, closest in VB is the default Friend
+                Return EmptyToken
         End Select
 
         Throw New NotSupportedException($"Modifier.Kind {t} is not supported!")

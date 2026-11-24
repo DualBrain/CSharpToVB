@@ -532,6 +532,22 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRequiredMember()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public required string Name { get; set; }
+    public required int Count;
+}",
+"Public Class C
+
+    Public Property Name As String
+
+    Public Count As Integer
+End Class")
+        End Sub
+
+
     End Class
 
 End Namespace
