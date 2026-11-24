@@ -63,6 +63,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
 
                 Dim returnType As VBS.TypeSyntax = DirectCast(node.Type?.Accept(Me), VBS.TypeSyntax)
+                ' params needs an array in VB, a span of the same elements is the closest
+                If node.Modifiers.Any(CS.SyntaxKind.ParamsKeyword) AndAlso node.Type IsNot Nothing Then
+                    Dim paramsType As INamedTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node.Type).Type, INamedTypeSymbol)
+                    If paramsType IsNot Nothing AndAlso (paramsType.Name = "Span" OrElse paramsType.Name = "ReadOnlySpan") AndAlso paramsType.TypeArguments.Length = 1 Then
+                        returnType = Factory.ParseTypeName($"{paramsType.TypeArguments(0).ConvertToType}()").WithTriviaFrom(returnType)
+                    End If
+                End If
                 Dim equalsLeadingTrivia As New SyntaxTriviaList
                 If returnType IsNot Nothing Then
                     If returnType.ToString.StartsWith("[", StringComparison.Ordinal) Then

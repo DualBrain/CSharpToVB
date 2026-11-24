@@ -1452,6 +1452,25 @@ Public Class Dog
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbParamsSpan()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public void Print(params System.ReadOnlySpan<int> values)
+    {
+        foreach (var v in values) System.Console.Write(v + "" "");
+    }
+}",
+"Public Class C
+
+    Public Sub Print(ParamArray values As Integer())
+        For Each v As Integer In values
+            Console.Write(v & "" "")
+        Next
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
