@@ -1166,6 +1166,25 @@ Public NotInheritable Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbUsingAliasOfAnyType()
+            TestConversionCSharpToVisualBasic("using Point = (int X, int Y);
+using Ints = int[];
+public class C { Point p; Ints i; }",
+"' TODO: Visual Basic does not support using alias of a tuple, array, pointer or nullable type.
+' Original statement:
+' using Point = (int X, int Y);
+' TODO: Visual Basic does not support using alias of a tuple, array, pointer or nullable type.
+' Original statement:
+' using Ints = int[];
+Public Class C
+
+    Private p As Point
+
+    Private i As Ints
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

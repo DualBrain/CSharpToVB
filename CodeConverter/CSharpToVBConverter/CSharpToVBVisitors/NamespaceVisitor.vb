@@ -913,6 +913,11 @@ End Function
             End Function
 
             Public Overrides Function VisitUsingDirective(node As CSS.UsingDirectiveSyntax) As VB.VisualBasicSyntaxNode
+                If node.Alias IsNot Nothing AndAlso (TypeOf node.NamespaceOrType Is CSS.TupleTypeSyntax OrElse TypeOf node.NamespaceOrType Is CSS.ArrayTypeSyntax OrElse
+                                                     TypeOf node.NamespaceOrType Is CSS.PointerTypeSyntax OrElse TypeOf node.NamespaceOrType Is CSS.NullableTypeSyntax OrElse
+                                                     TypeOf node.NamespaceOrType Is CSS.FunctionPointerTypeSyntax) Then
+                    Return FlagUnsupportedStatements(node, "using alias of a tuple, array, pointer or nullable type", commentOutOriginalStatements:=True)
+                End If
                 SyncLock _originalRequest.UsedStacks
                     If _usedIdentifiers.Any Then
                         _originalRequest.UsedStacks.Push(_usedIdentifiers)

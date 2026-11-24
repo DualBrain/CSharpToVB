@@ -119,9 +119,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.GetLeadingTrivia.FirstOrDefault.IsKind(CS.SyntaxKind.SingleLineCommentTrivia) Then
                     _vbHeaderLeadingTrivia = node.GetLeadingTrivia.GetDocumentBanner
                 End If
+                Dim unsupportedUsingTrivia As New SyntaxTriviaList
                 For Each [using] As CSS.UsingDirectiveSyntax In node.Usings
                     _originalRequest.CancelToken.ThrowIfCancellationRequested()
-                    [using].Accept(Me)
+                    Dim unsupportedUsing As VBS.EmptyStatementSyntax = TryCast([using].Accept(Me), VBS.EmptyStatementSyntax)
+                    If unsupportedUsing IsNot Nothing Then
+                        unsupportedUsingTrivia = unsupportedUsingTrivia.AddRange(unsupportedUsing.GetLeadingTrivia)
+                    End If
                 Next
                 Dim externList As New List(Of VB.VisualBasicSyntaxNode)
                 ' externList is potentially a list of empty lines with trivia
@@ -163,6 +167,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Next
 
                 Dim listOfAttributes As List(Of VBS.AttributesStatementSyntax) = node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) Factory.AttributesStatement(Factory.SingletonList(DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))).ToList
+                ' Usings VB can't express are kept as comments in front of the first member
+                If unsupportedUsingTrivia.Any AndAlso _membersList.Any Then
+                    _membersList = _membersList.Replace(_membersList(0), _membersList(0).WithPrependedLeadingTrivia(unsupportedUsingTrivia))
+                End If
                 If _allImports.Any Then
                     If _membersList.Any AndAlso _membersList(0).HasLeadingTrivia Then
                         If (TypeOf _membersList(0) IsNot VBS.NamespaceBlockSyntax AndAlso
