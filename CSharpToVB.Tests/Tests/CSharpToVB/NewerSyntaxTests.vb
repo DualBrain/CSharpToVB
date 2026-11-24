@@ -1246,6 +1246,19 @@ End Module")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbListPatternWithVariable()
+            TestConversionCSharpToVisualBasic("public class C { bool M(int[] a) => a is [1, .. var rest]; }",
+"Public Class C
+
+    Private Function M(a As Integer()) As Boolean
+        ' TODO: Visual Basic does not support List Pattern with a declared variable.
+        ' Original statement:
+        ' => a is [1, .. var rest]
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

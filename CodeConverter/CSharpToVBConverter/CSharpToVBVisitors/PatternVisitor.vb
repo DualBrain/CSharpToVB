@@ -457,6 +457,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                  StatementHandlingOption.ReplaceStatement,
                                                  allowDuplicates:=True)
                         Return Factory.IdentifierName("DoNotCare")
+                    Case TypeOf pattern Is CSS.ListPatternSyntax
+                        Dim emptyStatementWithError As VBS.EmptyStatementSyntax = FlagUnsupportedStatements(statementWithIssue,
+                                                                                                        "List Pattern with a declared variable",
+                                                                                                        commentOutOriginalStatements:=True)
+                        statementWithIssue.AddMarker(statement:=emptyStatementWithError,
+                                                 StatementHandlingOption.ReplaceStatement,
+                                                 allowDuplicates:=True)
+                        Return Factory.IdentifierName("DoNotCare")
                     Case TypeOf pattern Is CSS.ParenthesizedPatternSyntax
                         Dim emptyStatementWithError As VBS.EmptyStatementSyntax = FlagUnsupportedStatements(statementWithIssue,
                                                                                                         "Parenthesized Pattern Syntax",
