@@ -1673,6 +1673,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitInterpolatedStringExpression(node As CSS.InterpolatedStringExpressionSyntax) As VB.VisualBasicSyntaxNode
+                ' VB constants can't be interpolated strings, but they can be concatenations of other constants
+                Dim declaration As CSS.MemberDeclarationSyntax = node.GetAncestor(Of CSS.FieldDeclarationSyntax)
+                Dim localDeclaration As CSS.LocalDeclarationStatementSyntax = node.GetAncestor(Of CSS.LocalDeclarationStatementSyntax)
+                If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax) AndAlso
+                   ((declaration IsNot Nothing AndAlso declaration.Modifiers.Any(CS.SyntaxKind.ConstKeyword)) OrElse
+                    (localDeclaration IsNot Nothing AndAlso localDeclaration.Modifiers.Any(CS.SyntaxKind.ConstKeyword))) Then
+                    Dim parts As New List(Of String)
+                    For Each interpolatedPart As CSS.InterpolatedStringContentSyntax In node.Contents
+                        Dim text As CSS.InterpolatedStringTextSyntax = TryCast(interpolatedPart, CSS.InterpolatedStringTextSyntax)
+                        If text IsNot Nothing Then
+                            parts.Add($"{Quote}{text.TextToken.ValueText.Replace(Quote, DoubleQuote, StringComparison.Ordinal)}{Quote}")
+                        Else
+                            parts.Add(DirectCast(DirectCast(interpolatedPart, CSS.InterpolationSyntax).Expression.Accept(Me), ExpressionSyntax).WithoutTrivia.ToString)
+                        End If
+                    Next
+                    Return Factory.ParseExpression(If(parts.Any, String.Join(" & ", parts), $"{Quote}{Quote}")).WithConvertedTriviaFrom(node)
+                End If
                 Dim content As New List(Of InterpolatedStringContentSyntax)
                 For Each e As IndexClass(Of CSS.InterpolatedStringContentSyntax) In node.Contents.WithIndex
                     content.Add(DirectCast(e.Value.Accept(Me), InterpolatedStringContentSyntax))

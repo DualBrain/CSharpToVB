@@ -1318,6 +1318,26 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbConstInterpolatedString()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    const string Name = ""World"";
+    const string Greeting = $""Hello {Name}!"";
+    string Normal(string who) => $""Hi {who}"";
+}",
+"Public Class C
+
+    Const Name As String = ""World""
+
+    Const Greeting As String = ""Hello "" & Name & ""!""
+
+    Private Function Normal(who As String) As String
+        Return $""Hi {who}""
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
