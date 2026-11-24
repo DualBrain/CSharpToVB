@@ -1407,6 +1407,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitLocalDeclarationStatement(node As CSS.LocalDeclarationStatementSyntax) As SyntaxList(Of StatementSyntax)
+                If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax Then
+                    ' A ref local is an alias, copying the value would silently change what later writes do
+                    Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Ref local", commentOutOriginalStatements:=True))
+                End If
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, _nodesVisitor.IsModule, TokenContext.Local).ToList
                 If modifiers.Count = 0 Then
                     modifiers.Add(DimKeyword.WithTrailingTrivia(SpaceTrivia))

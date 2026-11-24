@@ -1123,6 +1123,28 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRefLocalIsFlagged()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public void Set(int[] data)
+    {
+        ref int first = ref data[0];
+        first = 1;
+    }
+}",
+"Public Class C
+
+    Public Sub [Set](data As Integer())
+        ' TODO: Visual Basic does not support Ref local.
+        ' Original statement:
+        ' ref int first = ref data[0];
+
+        first = 1
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
