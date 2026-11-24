@@ -44,24 +44,11 @@ Public Module ProcessProjectUtilities
             Case 1
                 Return New List(Of String)({targetFrameworks(0)})
             Case Else
-                Dim page As New TaskDialogPage
-                For Each s As IndexClass(Of String) In targetFrameworks.WithIndex
-                    page.RadioButtons.Add(New TaskDialogRadioButton(s.Value) With
-                                          {.Checked = s.IsFirst}
-                                         )
-                Next
-                page.Caption = "Select Framework"
-                page.Text = "Selected Framework is use to set 'Framework' #const used for conversion. Only one Framework per project can be converted at a time. Merging multiple Frameworks is not automatically supported"
-                page.Buttons.Add(New TaskDialogButton("OK"))
-                page.Buttons.Add(New TaskDialogButton("Cancel"))
-                page.DefaultButton = page.Buttons(0)
-                Dim taskDialogResult As TaskDialogButton = TaskDialog.ShowDialog(My.Forms.Form1.Handle, page, TaskDialogStartupLocation.CenterOwner)
-
-                If taskDialogResult.Text = TaskDialogButton.OK.Text Then
-                    Return {page.RadioButtons.Where(Function(b As TaskDialogRadioButton) b.Checked = True).First.Text}.ToList
-                Else
-                    Return New List(Of String)
-                End If
+                Dim chosen As String = ThemedChoice(
+                    "Selected Framework is use to set 'Framework' #const used for conversion. Only one Framework per project can be converted at a time. Merging multiple Frameworks is not automatically supported",
+                    "Select Framework",
+                    targetFrameworks)
+                Return If(chosen Is Nothing, New List(Of String), New List(Of String)({chosen}))
         End Select
     End Function
 
