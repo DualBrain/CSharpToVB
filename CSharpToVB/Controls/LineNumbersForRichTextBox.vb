@@ -126,6 +126,7 @@ Partial Public Class LineNumbersForRichTextBox : Inherits Control
     End Property
 
     <Category("Additional Appearance")>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property BackgroundGradientAlphaColor As Color
         Get
             Return _zGradientStartColor
@@ -322,6 +323,7 @@ Partial Public Class LineNumbersForRichTextBox : Inherits Control
 
     <Description("Use this property to manually reposition the LineNumbers, relative to their current location.")>
     <Category("Additional Behavior")>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property LineNrsOffset As Size
         Get
             Return _zLineNumbersOffset
@@ -485,6 +487,7 @@ Partial Public Class LineNumbersForRichTextBox : Inherits Control
 
     <Description("Use this property to enable LineNumbers for the chosen RichTextBox.")>
     <Category("Add LineNumbers to")>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property ParentRichTextBox As RichTextBox
         Get
             Return Me.ZParent

@@ -14,8 +14,10 @@ Public Class ToolStripTextProgressBar
         Me.Value = 0
     End Sub
 
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property DisplayIncrement As Integer = 10
 
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Overloads Property Maximum() As Integer
         Get
             Return MyBase.Maximum

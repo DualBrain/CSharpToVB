@@ -32,7 +32,9 @@ Partial Public Class Form1
     End Sub
 
     Private Property CurrentBuffer As RichTextBox = Nothing
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Friend Property LanguageBuffersToSearch As LanguageBufferToSearch = LanguageBufferToSearch.Csharp
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Friend Property ResourceManager As ComponentResourceManager = New ComponentResourceManager(GetType(Form1))
     Private Sub ButtonStopConversion_Click(sender As Object, e As EventArgs) Handles ButtonStopConversion.Click
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)

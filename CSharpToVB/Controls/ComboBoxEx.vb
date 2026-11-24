@@ -36,6 +36,7 @@ Public Class ComboBoxEx
         End Set
     End Property
 
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property BorderDrawArea As Rectangle
         Get
             Return _borderDrawArea
@@ -60,6 +61,7 @@ Internal: the internal section of the control, excluding the DropDown Button.")>
         End Set
     End Property
 
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property FadedBorderColor As Color
         Get
             Return _fadedBorderColor

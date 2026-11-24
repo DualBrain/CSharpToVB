@@ -12,6 +12,7 @@ Public Class ToolStripCheckBox
     Public Event CheckedChanged As EventHandler
 
     'Expose the CheckBoxControl's Checked Property
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property Checked() As Boolean
         Get
             Return CType(Me.Control, CheckBox).Checked
