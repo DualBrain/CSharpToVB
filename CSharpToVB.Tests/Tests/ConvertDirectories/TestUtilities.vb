@@ -13,9 +13,6 @@ Namespace Tests.ConvertDirectories
 
     Public Module TestUtilities
 
-        Private ReadOnly s_lockRoslynRootDirectory As New Object
-        Private _sRoslynRootDirectory As String = String.Empty
-
         Private Sub GetOccurrenceCount(kind As SyntaxKind, node As SyntaxNodeOrToken,
                                           ByRef actualCount As Integer)
             If node.IsKind(kind) Then
@@ -63,22 +60,6 @@ Namespace Tests.ConvertDirectories
                 End If
             Next index
             Return sb.ToString()
-        End Function
-
-        ''' <summary>
-        ''' The local Roslyn checkout (%USERPROFILE%\Source\Repos\Roslyn), or "" when there isn't one.
-        ''' </summary>
-        Public Function GetRoslynRootDirectory() As String
-            SyncLock s_lockRoslynRootDirectory
-                If String.IsNullOrWhiteSpace(_sRoslynRootDirectory) Then
-                    Dim candidate As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Source", "Repos", "Roslyn")
-                    If Not Directory.Exists(candidate) Then
-                        Return ""
-                    End If
-                    _sRoslynRootDirectory = candidate
-                End If
-            End SyncLock
-            Return _sRoslynRootDirectory
         End Function
 
         <Extension()>

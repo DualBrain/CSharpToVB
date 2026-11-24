@@ -39,10 +39,6 @@ conversion it tries to compile the code. If a file can't be compiled it can be a
 
 You can convert text by typing or pasting in into the left Window, a file, project or folder from the menu's.
 
-The Tests under "TestCompile" are designed to translate the C# code in Roslyn and uses
-GetRoslynRootDirectory to find it. Results of folder conversion are stored in with the same directory
-structure with the root directory renamed to _VB. The original directories are unchanged.
-
 This version required at least Visual Studio 2019 version 16.3.0 to compile the code it produces because it uses the new Visual Basic feature _ ' Comment to preserve
 most comments and formatting. To build the converter application, Visual Studio 2019 Version 16.11.9 or Visual Studio 2022 and
 .Net Core 6.0
