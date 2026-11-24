@@ -428,6 +428,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.IdentifierName(Factory.Identifier(PrimaryConstructorFieldName(primaryConstructorParameter.Name)).WithConvertedTriviaFrom(node.Identifier))
                 End If
 
+                ' nint and nuint are IntPtr and UIntPtr to VB
+                If node.Identifier.Text = "nint" OrElse node.Identifier.Text = "nuint" Then
+                    Dim nativeType As INamedTypeSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, INamedTypeSymbol)
+                    If nativeType IsNot Nothing AndAlso nativeType.IsNativeIntegerType Then
+                        Return Factory.IdentifierName(If(node.Identifier.Text = "nint", "IntPtr", "UIntPtr")).WithConvertedTriviaFrom(node)
+                    End If
+                End If
+
                 Dim originalNameParent As SyntaxNode = node.Parent
                 If TypeOf originalNameParent Is CSS.MemberAccessExpressionSyntax OrElse
                    TypeOf originalNameParent Is CSS.MemberBindingExpressionSyntax OrElse

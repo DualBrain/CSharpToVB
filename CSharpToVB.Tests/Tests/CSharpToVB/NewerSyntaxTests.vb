@@ -1285,6 +1285,25 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNativeSizedIntegers()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    static nuint Max(nuint a, nuint b) => a > b ? a : b;
+    static nint Add(nint a, nint b) => a + b;
+}",
+"Public Class C
+
+    Private Shared Function Max(a As UIntPtr, b As UIntPtr) As UIntPtr
+        Return If(a > b, a, b)
+    End Function
+
+    Private Shared Function Add(a As IntPtr, b As IntPtr) As IntPtr
+        Return a + b
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
