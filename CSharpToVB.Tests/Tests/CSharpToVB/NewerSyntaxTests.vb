@@ -621,6 +621,35 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbIndexFromEnd()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+
+public class C
+{
+    public int FromArray(int[] a) => a[^1];
+    public char FromString(string s) => s[^2];
+    public int FromList(List<int> l) => l[^1];
+}",
+"Imports System.Collections.Generic
+
+Public Class C
+
+    Public Function FromArray(a As Integer()) As Integer
+        Return a(a.Length - 1)
+    End Function
+
+    Public Function FromString(s As String) As Char
+        Return s(s.Length - 2)
+    End Function
+
+    Public Function FromList(l As List(Of Integer)) As Integer
+        Return l(l.Count - 1)
+    End Function
+End Class")
+        End Sub
+
+
     End Class
 
 End Namespace

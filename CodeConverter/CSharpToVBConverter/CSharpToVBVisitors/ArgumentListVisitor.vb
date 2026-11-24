@@ -69,8 +69,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim elementAccessExpression As CSS.ElementAccessExpressionSyntax = TryCast(node.Parent.Parent, CSS.ElementAccessExpressionSyntax)
                             Dim identName As VBS.IdentifierNameSyntax
                             If elementAccessExpression IsNot Nothing Then
-                                identName = Factory.IdentifierName(MakeVbSafeName(elementAccessExpression.Expression.ToString))
-                                argumentWithTrivia = Factory.BinaryExpression(VB.SyntaxKind.SubtractExpression, identName, MinusToken, right:=offsetFromLength)
+                                ' x[^n] is x[x.Length - n] (x.Count - n for lists and other collections)
+                                Dim indexedType As ITypeSymbol = _semanticModel.GetTypeInfo(elementAccessExpression.Expression).Type
+                                Dim countName As String = "Length"
+                                If indexedType IsNot Nothing AndAlso TypeOf indexedType IsNot IArrayTypeSymbol AndAlso indexedType.SpecialType <> SpecialType.System_String AndAlso
+                                   indexedType.GetMembers("Count").OfType(Of IPropertySymbol).Any Then
+                                    countName = "Count"
+                                End If
+                                Dim indexedExpression As String = elementAccessExpression.Expression.Accept(Me).WithoutTrivia.ToString
+                                argumentWithTrivia = Factory.ParseExpression($"{indexedExpression}.{countName} - {offsetFromLength.WithoutTrivia}")
                             Else
                                 Dim invocationExpression As CSS.InvocationExpressionSyntax = TryCast(node.Parent.Parent, CSS.InvocationExpressionSyntax)
                                 identName = Factory.IdentifierName(MakeVbSafeName(CType(invocationExpression.Expression, CSS.MemberAccessExpressionSyntax).Expression.ToString))
