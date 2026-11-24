@@ -570,6 +570,31 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbOutVarKeepsInferredType()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+
+public class C
+{
+    public bool Parse(string s) => int.TryParse(s, out var n) && n > 0;
+    public bool Lookup(Dictionary<string, double> d) => d.TryGetValue(""a"", out var v) && v > 0;
+}",
+"Imports System.Collections.Generic
+
+Public Class C
+
+    Public Function Parse(s As String) As Boolean
+        Dim n As Integer = Nothing
+        Return Integer.TryParse(s, n) AndAlso n > 0
+    End Function
+
+    Public Function Lookup(d As Dictionary(Of String, Double)) As Boolean
+        Dim v As Double = Nothing
+        Return d.TryGetValue(""a"", v) AndAlso v > 0
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -60,7 +60,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' (item.ToString, out var quantity)
                     Dim typeName As VBS.TypeSyntax
                     If designation.Type.IsVar Then
-                        typeName = Factory.PredefinedType(ObjectKeyword)
+                        ' var: use the type the compiler inferred, Object only when it can't be named
+                        Dim inferredType As ITypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), ILocalSymbol)?.Type
+                        If inferredType IsNot Nothing AndAlso Not inferredType.IsErrorType AndAlso Not inferredType.IsAnonymousType Then
+                            typeName = inferredType.ConvertToType
+                        Else
+                            typeName = Factory.PredefinedType(ObjectKeyword)
+                        End If
                         Dim argList As CSS.ArgumentListSyntax = TryCast(declaration.Parent, CSS.ArgumentListSyntax)
                         If argList IsNot Nothing AndAlso
                            argList.Arguments.Count = 2 AndAlso
