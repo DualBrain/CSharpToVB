@@ -2,6 +2,8 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports System.IO
+
 Imports Microsoft.VisualBasic.ApplicationServices
 
 Imports Microsoft.VisualBasic.Devices
@@ -41,8 +43,16 @@ Namespace My
         End Sub
 
         Private Sub MyApplication_UnhandledException(sender As Object, e As UnhandledExceptionEventArgs) Handles Me.UnhandledException
-            Stop
-            ' My.Application.Log.WriteException(e.Exception, TraceEventType.Critical, "Unhandled Exception.")
+            ' Without this the app just disappears; record what happened and tell the user.
+            Dim details As String = e.Exception.ToString()
+            Try
+                Dim logPath As String = Path.Combine(Path.GetTempPath(), "CSharpToVB-crash.log")
+                File.AppendAllText(logPath, $"{Date.Now:u}{vbCrLf}{details}{vbCrLf}{vbCrLf}")
+                details &= $"{vbCrLf}{vbCrLf}Logged to {logPath}"
+            Catch ex As Exception
+                ' Nothing more can be done if the log can't be written.
+            End Try
+            ThemedMsgBox(details, MsgBoxStyle.OkOnly Or MsgBoxStyle.Critical, "Unhandled error")
         End Sub
 
         ''' <summary>

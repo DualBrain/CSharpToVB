@@ -16,8 +16,11 @@ Friend NotInheritable Class MessageDialog
     Private Const IconSize As Integer = 32
 
     Private ReadOnly _iconStyle As Integer
+    Private ReadOnly _promptText As String
+    Private _buttonTexts As String() = Array.Empty(Of String)()
 
     Friend Sub New(prompt As String, title As String, style As MsgBoxStyle, hasOwner As Boolean)
+        _promptText = prompt
         Me.AutoScaleMode = AutoScaleMode.None
         Me.Text = title
         Me.FormBorderStyle = FormBorderStyle.FixedDialog
@@ -89,6 +92,8 @@ Friend NotInheritable Class MessageDialog
             buttonBar.Controls.Add(b)
         Next
 
+        _buttonTexts = buttons.Select(Function(b As Button) b.Text).ToArray()
+
         Dim root As New TableLayoutPanel With {
             .AutoSize = True,
             .AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -152,6 +157,21 @@ Friend NotInheritable Class MessageDialog
             Case Else
                 Return Nothing
         End Select
+    End Function
+
+    ''' <summary>Ctrl+C copies the dialog text, in the same layout as the native message box.</summary>
+    Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
+        If keyData = (Keys.Control Or Keys.C) OrElse keyData = (Keys.Control Or Keys.Insert) Then
+            Dim divider As String = New String("-"c, 27)
+            Dim labels As String = String.Join("   ", _buttonTexts)
+            Try
+                Clipboard.SetText($"{divider}{vbCrLf}{Me.Text}{vbCrLf}{divider}{vbCrLf}{_promptText}{vbCrLf}{divider}{vbCrLf}{labels}{vbCrLf}{divider}{vbCrLf}")
+            Catch ex As Runtime.InteropServices.ExternalException
+                ' The clipboard is busy; nothing useful to do.
+            End Try
+            Return True
+        End If
+        Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
 
     Protected Overrides Sub OnShown(e As EventArgs)

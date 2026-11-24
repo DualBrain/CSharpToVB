@@ -36,6 +36,8 @@ Public Module ProcessProjectUtilities
     ''' <returns></returns>
     <Extension>
     Friend Function GetFrameworks(mainForm As Form1, targetFrameworks As List(Of String)) As List(Of String)
+        ' The analyzer can report an empty entry (the outer build of a multi-targeted project); it can't be chosen.
+        targetFrameworks = targetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).Distinct().ToList()
         Select Case targetFrameworks.Count
             Case 0
                 Return New List(Of String)
