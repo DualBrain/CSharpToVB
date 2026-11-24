@@ -1740,6 +1740,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If Me.IsNameOfExpression(node) Then
+                    ' VB can't write nameof(List<>), but the compiler already knows the name
+                    If node.ArgumentList.Arguments.Single.Expression.DescendantNodesAndSelf.OfType(Of CSS.OmittedTypeArgumentSyntax).Any Then
+                        Dim nameValue As Object = _semanticModel.GetConstantValue(node).Value
+                        If nameValue IsNot Nothing Then
+                            Dim nameText As String = nameValue.ToString
+                            Return Factory.StringLiteralExpression(Factory.StringLiteralToken($"{Quote}{nameText}{Quote}", nameText)).WithConvertedTriviaFrom(node)
+                        End If
+                    End If
                     Try
                         Dim argument As CSS.ExpressionSyntax = node.ArgumentList.Arguments.Single.Expression
                         Dim convertedExpression As ExpressionSyntax = CType(argument.Accept(Me), ExpressionSyntax)

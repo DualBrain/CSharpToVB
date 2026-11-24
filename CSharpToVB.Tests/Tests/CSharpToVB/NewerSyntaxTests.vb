@@ -1471,6 +1471,20 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNameofUnboundGeneric()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public string Name() => nameof(System.Collections.Generic.List<>);
+}",
+"Public Class C
+
+    Public Function Name() As String
+        Return ""List""
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
