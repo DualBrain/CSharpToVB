@@ -1,0 +1,473 @@
+﻿' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports Helpers
+Imports Xunit
+
+Namespace Tests.CSharpToVB
+
+    ''' <summary>
+    ''' Newer C# syntax (C# 7 - 12) that converts correctly.
+    ''' </summary>
+    <TestClass()> Public Class NewerSyntaxTests
+        Inherits ConverterTestBase
+
+        <Fact>
+        Public Shared Sub CSharpToVbAsyncStream()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+using System.Threading.Tasks;
+public class C { public async IAsyncEnumerable<int> F() { await Task.Delay(1); yield return 1; } }",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class C
+
+    Public Async Iterator Function F() As IAsyncEnumerable(Of Integer)
+        Await Task.Delay(1)
+        Yield 1
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbAttributeTarget()
+            TestConversionCSharpToVisualBasic("using System;
+[assembly: CLSCompliant(true)]
+public class C { }",
+"<Assembly: CLSCompliant(True)>
+Public Class C
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbAwaitForeach()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+using System.Threading.Tasks;
+public class C { public async Task F(IAsyncEnumerable<int> s) { await foreach (var x in s) { } } }",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class C
+
+    Public Async Function F(s As IAsyncEnumerable(Of Integer)) As Task
+        Dim messageEnumerator = s.GetAsyncEnumerator(Threading.CancellationToken.None)
+        Try
+            While Await messageEnumerator.MoveNextAsync
+                Dim x = messageEnumerator.Current
+            End While
+        Finally
+            If messageEnumerator IsNot Nothing Then
+                Await messageEnumerator.DisposeAsync
+            End If
+        End Try
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbEvent()
+            TestConversionCSharpToVisualBasic("using System;
+public class C { public event EventHandler Changed; public void F() { Changed?.Invoke(this, EventArgs.Empty); } }",
+"Public Class C
+
+    Public Event Changed As EventHandler
+
+    Public Sub F()
+        Changed?.Invoke(Me, EventArgs.Empty)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbExpressionBodied()
+            TestConversionCSharpToVisualBasic("public class C { public int X => 5; public int F() => 6; }",
+"Public Class C
+
+    Public ReadOnly Property X As Integer
+        Get
+            Return 5
+        End Get
+    End Property
+
+    Public Function F() As Integer
+        Return 6
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbExtensionMethod()
+            TestConversionCSharpToVisualBasic("public static class E { public static int Twice(this int x) => x * 2; }",
+"Imports System.Runtime.CompilerServices
+
+Public Module E
+
+    <Extension()>
+    Public Function Twice(x As Integer) As Integer
+        Return x * 2
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbGenericConstraint()
+            TestConversionCSharpToVisualBasic("public class C<T> where T : class, new() { }",
+"Public Class C(Of T As {Class, New})
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbGotoLabel()
+            TestConversionCSharpToVisualBasic("public class C { public void F() { goto end; end: return; } }",
+"Public Class C
+
+    Public Sub F()
+        GoTo [end]
+[end]:
+        Return
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbInitOnly()
+            TestConversionCSharpToVisualBasic("public class C { public int X { get; init; } }",
+"Public Class C
+
+    Public Property X As Integer
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbLinqQuery()
+            TestConversionCSharpToVisualBasic("using System.Linq;
+public class C { public object F(int[] a) => from x in a where x > 1 orderby x select x * 2; }",
+"Imports System.Linq
+
+Public Class C
+
+    Public Function F(a As Integer()) As Object
+        Return From x In a Where x > 1 Order By x Select x * 2
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbLocalFunction()
+            TestConversionCSharpToVisualBasic("public class C { public int F() { int Add(int a, int b) => a + b; return Add(1, 2); } }",
+"Public Class C
+
+    Public Function F() As Integer
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Add As Func(Of Integer, Integer, Integer) = Function(a As Integer, b As Integer) As Integer
+                                                            Return a + b
+                                                        End Function
+        Return Add(1, 2)
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbNameof()
+            TestConversionCSharpToVisualBasic("public class C { public string F() => nameof(C); }",
+"Public Class C
+
+    Public Function F() As String
+        Return NameOf(C)
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbNotPattern()
+            TestConversionCSharpToVisualBasic("public class C { public bool F(object o) => o is not null; }",
+"Public Class C
+
+    Public Function F(o As Object) As Boolean
+        Return o IsNot Nothing
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbNullCoalescingAssign()
+            TestConversionCSharpToVisualBasic("public class C { string s; public void F() { s ??= ""a""; } }",
+"Public Class C
+
+    Private s As String
+
+    Public Sub F()
+        s = If(s, ""a"")
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbNullConditional()
+            TestConversionCSharpToVisualBasic("public class C { public int? F(string s) => s?.Length; }",
+"Public Class C
+
+    Public Function F(s As String) As Integer?
+        Return s?.Length
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbNullableRef()
+            TestConversionCSharpToVisualBasic("#nullable enable
+public class C { public string? F(string? s) => s; }",
+"' TODO: Skipped Null-able Directive enable 
+Public Class C
+
+    Public Function F(s As String) As String
+        Return s
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbReadonlyStruct()
+            TestConversionCSharpToVisualBasic("public readonly struct S { public int X { get; } }",
+"Public Structure S
+
+    Public ReadOnly Property X As Integer
+
+End Structure")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbStaticLocalFn()
+            TestConversionCSharpToVisualBasic("public class C { public int F() { static int Sq(int x) => x * x; return Sq(3); } }",
+"Public Class C
+
+    Public Function F() As Integer
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Sq As Func(Of Integer, Integer) = Function(x As Integer) As Integer
+                                                  Return x * x
+                                              End Function
+        Return Sq(3)
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbStringInterp()
+            TestConversionCSharpToVisualBasic("public class C { public string F(int x) => $""v={x,5:D2}""; }",
+"Public Class C
+
+    Public Function F(x As Integer) As String
+        Return $""v={x,5:D2}""
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpr()
+            TestConversionCSharpToVisualBasic("public class C { public string F(int x) => x switch { 1 => ""a"", 2 => ""b"", _ => ""c"" }; }",
+"Public Class C
+
+    Public Function F(x As Integer) As String
+        Dim tempVar As String
+        Select x
+            Case = 1
+                tempVar = ""a""
+            Case = 2
+                tempVar = ""b""
+            Case Else
+                tempVar = ""c""
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTargetNew()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class C { public List<int> F() { List<int> l = new(); return l; } }",
+"Imports System.Collections.Generic
+
+Public Class C
+
+    Public Function F() As List(Of Integer)
+        Dim l As New List(Of Integer)()
+        Return l
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbThrowExpr()
+            TestConversionCSharpToVisualBasic("using System;
+public class C { public string F(string s) => s ?? throw new ArgumentNullException(nameof(s)); }",
+"Public Class C
+
+    Public Function F(s As String) As String
+        If s Is Nothing Then Throw New ArgumentNullException(NameOf(s))
+        Return s
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTupleReturn()
+            TestConversionCSharpToVisualBasic("public class C { public (int, string) F() => (1, ""a""); }",
+"Public Class C
+
+    Public Function F() As (Integer, String)
+        Return (1, ""a"")
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTupleDeconstruct()
+            TestConversionCSharpToVisualBasic("public class C { public void F() { var (a, b) = (1, 2); } }",
+"Public Class C
+
+    Public Sub F()
+
+        Dim TupleTempVar = (1, 2)
+        Dim a = TupleTempVar.item1
+        Dim b = TupleTempVar.item2
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbUsingDecl()
+            TestConversionCSharpToVisualBasic("using System.IO;
+public class C { public void F() { using var s = new MemoryStream(); } }",
+"Imports System.IO
+
+Public Class C
+
+    Public Sub F()
+        Using s As System.IO.MemoryStream = New MemoryStream
+        End Using
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbUsingStatic()
+            TestConversionCSharpToVisualBasic("using static System.Math;
+public class C { public double F() => Abs(-1); }",
+"Imports System.Math
+
+Public Class C
+
+    Public Function F() As Double
+        Return Abs(-1)
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbYield()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class C { public IEnumerable<int> F() { yield return 1; yield break; } }",
+"Imports System.Collections.Generic
+
+Public Class C
+
+    Public Iterator Function F() As IEnumerable(Of Integer)
+        Yield 1
+        Return
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbDefaultLiteral()
+            TestConversionCSharpToVisualBasic("public class C { public int F() { int x = default; return x; } }",
+"Public Class C
+
+    Public Function F() As Integer
+        Dim x As Integer = CType(Nothing, Integer)
+        Return x
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbChecked()
+            TestConversionCSharpToVisualBasic("public class C { public int F(int a) { checked { return a + 1; } } }",
+"Public Class C
+
+    Public Function F(a As Integer) As Integer
+        ' BEGIN TODO: Visual Basic Default Is checked math, check that this works for you!
+        Return a + 1
+
+        ' END TODO: Visual Basic Default Is checked math, check that this works for you!
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevel()
+            TestConversionCSharpToVisualBasic("using System;
+Console.WriteLine(""hi"");",
+"Console.WriteLine(""hi"")")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRecordClass()
+            TestConversionCSharpToVisualBasic("public record Person(string First, string Last);",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Person
+
+    Public Property First As String
+
+    Public Property Last As String
+
+    Sub New(First As String, Last As String)
+        Me.First = First
+        Me.Last = Last
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Person
+        Return DirectCast(Me.MemberwiseClone, Person)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Object = TryCast(anotherObject, Person)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Person) As Boolean
+        If Not Me.First.Equals(anotherRecord.First) Then Return False
+        If Not Me.Last.Equals(anotherRecord.Last) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Person = {{ First = {Me.First}, Last = {Me.Last} }}""
+    End Function
+End Class")
+        End Sub
+
+
+
+
+
+
+
+
+
+    End Class
+
+End Namespace
