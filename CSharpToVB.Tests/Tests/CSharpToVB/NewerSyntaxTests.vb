@@ -1271,6 +1271,20 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSpanConstantPattern()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    bool IsHello(System.ReadOnlySpan<char> s) => s is ""hello"";
+}",
+"Public Class C
+
+    Private Function IsHello(s As ReadOnlySpan(Of Char)) As Boolean
+        Return System.MemoryExtensions.SequenceEqual(s, ""hello"".AsSpan())
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

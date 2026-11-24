@@ -331,6 +331,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim pattern As CSS.PatternSyntax = node.Pattern
                 Dim vbExpr As VBS.ExpressionSyntax = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                ' A span can't be compared with = to a string, SequenceEqual compares the characters
+                Dim constantStringPattern As CSS.ConstantPatternSyntax = TryCast(pattern, CSS.ConstantPatternSyntax)
+                If constantStringPattern IsNot Nothing AndAlso constantStringPattern.Expression.IsKind(CS.SyntaxKind.StringLiteralExpression) Then
+                    Dim subjectType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                    If subjectType IsNot Nothing AndAlso (subjectType.Name = "Span" OrElse subjectType.Name = "ReadOnlySpan") Then
+                        Return Factory.ParseExpression($"System.MemoryExtensions.SequenceEqual({vbExpr.WithoutTrivia}, {constantStringPattern.Expression.Accept(Me).WithoutTrivia}.AsSpan())")
+                    End If
+                End If
                 ' Patterns that are really just conditions: relational, and/or/not, property and positional
                 Dim needsCondition As Boolean = TypeOf pattern Is CSS.RecursivePatternSyntax OrElse TypeOf pattern Is CSS.BinaryPatternSyntax OrElse
                                                 TypeOf pattern Is CSS.RelationalPatternSyntax OrElse TypeOf pattern Is CSS.ParenthesizedPatternSyntax OrElse
