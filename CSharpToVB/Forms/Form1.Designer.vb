@@ -1079,7 +1079,7 @@ Partial Class Form1
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(7.0!, 15.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-        Me.ClientSize = New System.Drawing.Size(1923, 822)
+        Me.ClientSize = New System.Drawing.Size(800, 600)
         Me.Controls.Add(Me.ProjectConversionInitProgressBar)
         Me.Controls.Add(Me.ProjectConversionInitProgressLabel)
         Me.Controls.Add(Me.LabelErrorCount)

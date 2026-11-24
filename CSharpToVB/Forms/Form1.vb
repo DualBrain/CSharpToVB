@@ -231,6 +231,7 @@ Partial Public Class Form1
     End Sub
 
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles Me.Load
+        Dim placementRestored As Boolean = Me.RestoreWindowPlacement()
         Me.SplitContainer1.SplitterDistance = Me.SplitContainer1.Height - (Me.SplitContainer1.Panel2.Height + 15)
 
         ' Load all settings
@@ -283,9 +284,6 @@ Partial Public Class Form1
         Me.ConversionOutput.Font = My.Settings.EditorFont
         My.Settings.Save()
 
-        Me.Width = Screen.PrimaryScreen.Bounds.Width
-        Me.Height = CInt(Screen.PrimaryScreen.Bounds.Height * 0.95)
-
         Me.FileListListBox.Height = Me.SplitContainer1.Panel2.ClientSize.Height
         Me.ErrorListListBox.Height = Me.SplitContainer1.Panel2.ClientSize.Height
 
@@ -325,7 +323,7 @@ Partial Public Class Form1
             Me.MenuFileLastSolution.Enabled = True
         End If
         Me.ProjectConversionInitProgressBar.Visible = False
-        Me.CenterToScreen()
+        If Not placementRestored Then Me.CenterToScreen()
         Me.ProjectConversionInitProgressBar.Location = New Point(Me.ClientSize.Width \ 4, Me.ClientSize.Height \ 2)
         Me.ProjectConversionInitProgressLabel.Left = Me.ProjectConversionInitProgressBar.Left
         Me.ProjectConversionInitProgressLabel.Top = Me.ProjectConversionInitProgressBar.Top - (Me.ProjectConversionInitProgressLabel.Height * 2)
@@ -347,6 +345,13 @@ Partial Public Class Form1
 
     Private Sub Form1_Resize(sender As Object, e As EventArgs) Handles Me.Resize
         Me.ResizeRichTextBuffers()
+    End Sub
+
+    Private Sub Form1_FormClosing(sender As Object, e As FormClosingEventArgs) Handles Me.FormClosing
+        ' RestoreBounds is the normal-state rectangle even while maximized or minimized.
+        My.Settings.WindowBounds = If(Me.WindowState = FormWindowState.Normal, Me.Bounds, Me.RestoreBounds)
+        My.Settings.WindowMaximized = (Me.WindowState = FormWindowState.Maximized)
+        My.Settings.Save()
     End Sub
 
     Private Sub LineNumbers_For_RichTextBoxInput_Resize(sender As Object, e As EventArgs) Handles LineNumbersForConversionInput.Resize
@@ -1012,6 +1017,36 @@ namespace Application
 #End Region
 
 #Region "Form Support Routines"
+
+    ''' <summary>
+    ''' Restores the window position, size and maximized state from the last run.
+    ''' Returns False (leaving the default size and centered position) when nothing was saved,
+    ''' or when the saved position is no longer on a connected screen.
+    ''' </summary>
+    Private Function RestoreWindowPlacement() As Boolean
+        Dim saved As Rectangle = My.Settings.WindowBounds
+        If saved.Width <= 0 OrElse saved.Height <= 0 Then
+            Return False
+        End If
+
+        ' Make sure enough of the title bar is still reachable (a monitor may have been removed or rearranged).
+        Dim titleBar As New Rectangle(saved.Left, saved.Top, saved.Width, SystemInformation.CaptionHeight)
+        Dim isReachable As Boolean = Screen.AllScreens.Any(
+            Function(s As Screen)
+                Dim visible As Rectangle = Rectangle.Intersect(s.WorkingArea, titleBar)
+                Return visible.Width >= 100 AndAlso visible.Height >= 10
+            End Function)
+        If Not isReachable Then
+            Return False
+        End If
+
+        Me.StartPosition = FormStartPosition.Manual
+        Me.Bounds = saved
+        If My.Settings.WindowMaximized Then
+            Me.WindowState = FormWindowState.Maximized
+        End If
+        Return True
+    End Function
 
     ''' <summary>
     ''' The default menu icons are drawn for a light background; swap in the light-on-dark set.

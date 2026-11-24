@@ -63,7 +63,6 @@ Partial Class SplashScreen1
         'DetailsLayoutPanel
         '
         Me.DetailsLayoutPanel.Anchor = AnchorStyles.None
-        Me.DetailsLayoutPanel.BackColor = Color.White
         Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 308.0!))
         Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 20.0!))
         Me.DetailsLayoutPanel.Controls.Add(Me.Version, 0, 0)
@@ -81,7 +80,6 @@ Partial Class SplashScreen1
         '
         Me.Version.Anchor = AnchorStyles.Left
         Me.Version.AutoSize = True
-        Me.Version.BackColor = Color.White
         Me.Version.Font = New Font("Segoe UI", 9.0!, FontStyle.Bold, GraphicsUnit.Point)
         Me.Version.Location = New Point(3, 2)
         Me.Version.Name = "Version"
@@ -94,7 +92,6 @@ Partial Class SplashScreen1
         '
         Me.UserName.Anchor = AnchorStyles.Left
         Me.UserName.AutoSize = True
-        Me.UserName.BackColor = Color.White
         Me.UserName.Font = New Font("Segoe UI", 9.0!, FontStyle.Bold, GraphicsUnit.Point)
         Me.UserName.Location = New Point(3, 21)
         Me.UserName.Name = "UserName"
@@ -107,7 +104,6 @@ Partial Class SplashScreen1
         '
         Me.Copyright.Anchor = AnchorStyles.Left
         Me.Copyright.AutoSize = True
-        Me.Copyright.BackColor = Color.White
         Me.Copyright.Font = New Font("Segoe UI", 9.0!, FontStyle.Bold, GraphicsUnit.Point)
         Me.Copyright.Location = New Point(3, 40)
         Me.Copyright.Name = "Copyright"

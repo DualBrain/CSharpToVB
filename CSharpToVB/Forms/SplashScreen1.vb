@@ -21,6 +21,11 @@ Public NotInheritable Class SplashScreen1
 
         'Copyright info
         Me.Copyright.Text = My.Application.Info.Copyright
+
+        ' The background art is a screenshot of the light UI; it looks out of place in dark mode.
+        If Application.IsDarkModeEnabled Then
+            Me.MainLayoutPanel.BackgroundImage = Nothing
+        End If
     End Sub
 
 End Class

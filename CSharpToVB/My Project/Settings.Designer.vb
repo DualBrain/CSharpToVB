@@ -68,6 +68,30 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("0, 0, 0, 0")>  _
+        Public Property WindowBounds() As Global.System.Drawing.Rectangle
+            Get
+                Return CType(Me("WindowBounds"),Global.System.Drawing.Rectangle)
+            End Get
+            Set
+                Me("WindowBounds") = value
+            End Set
+        End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
+        Public Property WindowMaximized() As Boolean
+            Get
+                Return CType(Me("WindowMaximized"),Boolean)
+            End Get
+            Set
+                Me("WindowMaximized") = value
+            End Set
+        End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
         Public Property ColorizeOutput() As Boolean
             Get
