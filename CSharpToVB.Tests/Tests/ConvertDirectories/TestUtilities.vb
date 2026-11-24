@@ -65,21 +65,17 @@ Namespace Tests.ConvertDirectories
             Return sb.ToString()
         End Function
 
+        ''' <summary>
+        ''' The local Roslyn checkout (%USERPROFILE%\Source\Repos\Roslyn), or "" when there isn't one.
+        ''' </summary>
         Public Function GetRoslynRootDirectory() As String
             SyncLock s_lockRoslynRootDirectory
                 If String.IsNullOrWhiteSpace(_sRoslynRootDirectory) Then
-                    _sRoslynRootDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Source")
-                    If Not Directory.Exists(_sRoslynRootDirectory) Then
+                    Dim candidate As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Source", "Repos", "Roslyn")
+                    If Not Directory.Exists(candidate) Then
                         Return ""
                     End If
-                    _sRoslynRootDirectory = Path.Combine(_sRoslynRootDirectory, "Repos")
-                    If Not Directory.Exists(_sRoslynRootDirectory) Then
-                        Return ""
-                    End If
-                    _sRoslynRootDirectory = Path.Combine(_sRoslynRootDirectory, "Roslyn")
-                    If Not Directory.Exists(_sRoslynRootDirectory) Then
-                        Return ""
-                    End If
+                    _sRoslynRootDirectory = candidate
                 End If
             End SyncLock
             Return _sRoslynRootDirectory
