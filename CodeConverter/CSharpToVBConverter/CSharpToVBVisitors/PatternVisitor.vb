@@ -47,6 +47,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return expr
             End Function
 
+            ''' <summary>
+            ''' Declares the variable introduced by a pattern (Dim name As type = initializer) ahead of the statement that uses it.
+            ''' </summary>
+            Private Shared Function AddPatternVariable(statementWithIssue As CS.CSharpSyntaxNode, name As SyntaxToken, variableType As VBS.TypeSyntax, initializer As VBS.ExpressionSyntax, condition As VBS.ExpressionSyntax) As VBS.ExpressionSyntax
+                Dim dimToBeAdded As VBS.LocalDeclarationStatementSyntax = FactoryDimStatement(name, Factory.SimpleAsClause(variableType), Factory.EqualsValue(initializer)).WithTrailingTrivia(VbEolTrivia)
+                If statementWithIssue.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
+                    dimToBeAdded = dimToBeAdded.WithPrependedLeadingTrivia(statementWithIssue.GetLeadingTrivia.ConvertTriviaList())
+                End If
+                statementWithIssue.AddMarker(statement:=dimToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Return condition
+            End Function
+
             Public Overrides Function VisitIsPatternExpression(node As CSS.IsPatternExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim pattern As CSS.PatternSyntax = node.Pattern
                 Dim vbExpr As VBS.ExpressionSyntax = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)
@@ -66,21 +78,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
 
                         varType = CType(declarationPattern.Type.Accept(Me), VBS.TypeSyntax)
-                        expr = Factory.TryCastExpression(vbExpr, varType)
 
-                        Dim asClause As VBS.AsClauseSyntax = Factory.SimpleAsClause(varType)
-                        Dim dimToBeAdded As VBS.LocalDeclarationStatementSyntax = FactoryDimStatement(designationNameToken.ToString, asClause, Nothing).WithTrailingTrivia(VbEolTrivia)
-
-                        If statementWithIssue.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
-                            dimToBeAdded = dimToBeAdded.WithPrependedLeadingTrivia(statementWithIssue.GetLeadingTrivia.ConvertTriviaList())
+                        ' o is T (discard): nothing to assign
+                        If TypeOf declarationPattern.Designation Is CSS.DiscardDesignationSyntax Then
+                            Return Factory.TypeOfIsExpression(vbExpr, varType)
                         End If
-                        statementWithIssue.AddMarker(statement:=dimToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
-                        dimToBeAdded = FactoryDimStatement(designationNameToken,
-                                                  Factory.SimpleAsClause(varType),
-                                                  initializer:=Nothing
-                                                 ).WithTrailingTrivia(VbEolTrivia)
-                        statementWithIssue.AddMarker(dimToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
-                        Return Factory.IsNotExpression(expr, NothingExpression)
+
+                        ' o is T t: declare t before the statement, assigned from o, and test the result.
+                        Dim patternType As ITypeSymbol = _semanticModel.GetTypeInfo(declarationPattern.Type).Type
+                        Dim initializer As VBS.ExpressionSyntax
+                        If patternType IsNot Nothing AndAlso patternType.IsReferenceType Then
+                            ' TryCast only works on reference types
+                            expr = Factory.IdentifierName(designationNameToken).WithoutTrivia
+                            initializer = Factory.TryCastExpression(vbExpr, varType)
+                            Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Factory.IsNotExpression(expr, NothingExpression))
+                        End If
+                        ' Value types (and unconstrained generics) can't be TryCast: test first, then convert.
+                        initializer = Factory.ParseExpression($"If(TypeOf {vbExpr.WithoutTrivia.ToString} Is {varType.WithoutTrivia.ToString}, DirectCast({vbExpr.WithoutTrivia.ToString}, {varType.WithoutTrivia.ToString}), Nothing)")
+                        Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Factory.TypeOfIsExpression(vbExpr, varType))
                     Case TypeOf pattern Is CSS.ConstantPatternSyntax
                         Return Factory.IsExpression(vbExpr, DirectCast(node.Pattern.Accept(Me), VBS.ExpressionSyntax))
                     Case TypeOf pattern Is CSS.UnaryPatternSyntax

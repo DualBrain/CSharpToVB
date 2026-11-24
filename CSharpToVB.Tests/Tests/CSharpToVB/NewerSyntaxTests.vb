@@ -595,6 +595,32 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbIsPatternAssignsTheVariable()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public bool Reference(object o) => o is string s && s.Length > 0;
+    public bool Value(object o) => o is int i && i > 0;
+    public bool Discard(object o) => o is string _;
+}",
+"Public Class C
+
+    Public Function Reference(o As Object) As Boolean
+        Dim s As String = TryCast(o, String)
+        Return s IsNot Nothing AndAlso s.Length > 0
+    End Function
+
+    Public Function Value(o As Object) As Boolean
+        Dim i As Integer = If(TypeOf o Is Integer, DirectCast(o, Integer), Nothing)
+        Return TypeOf o Is Integer AndAlso i > 0
+    End Function
+
+    Public Function Discard(o As Object) As Boolean
+        Return TypeOf o Is String
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

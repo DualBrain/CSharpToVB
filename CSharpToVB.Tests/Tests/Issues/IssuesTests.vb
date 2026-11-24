@@ -193,8 +193,8 @@ End Namespace
     Public Class Test
 
         Public Overrides Function Equals(obj As Object) As Boolean
-            Dim span As Span
-            If TryCast(obj, Span) IsNot Nothing Then
+            Dim span As Span = TryCast(obj, Span)
+            If span IsNot Nothing Then
                 If span.start = start Then
                     Return span.length = length
                 End If

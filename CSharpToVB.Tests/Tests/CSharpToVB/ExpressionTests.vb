@@ -617,8 +617,8 @@ End Module")
 }", "Class TestClass
 
     Private Shared Function GetLength(node As Object) As Integer
-        Dim s As String
-        If TryCast(node, String) IsNot Nothing Then
+        Dim s As String = TryCast(node, String)
+        If s IsNot Nothing Then
             Return s.Length
         End If
 
