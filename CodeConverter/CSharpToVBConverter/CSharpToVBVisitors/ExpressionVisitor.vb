@@ -1667,7 +1667,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitInterpolatedStringText(node As CSS.InterpolatedStringTextSyntax) As VB.VisualBasicSyntaxNode
                 Dim csToken As SyntaxToken = node.TextToken
-                Dim textToken As SyntaxToken = csToken.ConvertToInterpolatedStringTextToken
+                Dim textToken As SyntaxToken
+                Dim parentString As CSS.InterpolatedStringExpressionSyntax = TryCast(node.Parent, CSS.InterpolatedStringExpressionSyntax)
+                If parentString IsNot Nothing AndAlso (parentString.StringStartToken.IsKind(CS.SyntaxKind.InterpolatedSingleLineRawStringStartToken) OrElse parentString.StringStartToken.IsKind(CS.SyntaxKind.InterpolatedMultiLineRawStringStartToken)) Then
+                    ' Raw text has no escapes: only quotes and braces mean something to VB
+                    Dim rawText As String = csToken.ValueText.Replace(Quote, DoubleQuote, StringComparison.Ordinal).Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal).NormalizeLineEndings
+                    textToken = Factory.InterpolatedStringTextToken(rawText, rawText)
+                Else
+                    textToken = csToken.ConvertToInterpolatedStringTextToken
+                End If
                 Return Factory.InterpolatedStringText(textToken).WithConvertedTriviaFrom(node)
             End Function
 

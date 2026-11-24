@@ -961,6 +961,34 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbInterpolatedRawStrings()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public string One(string name) => $""""""Hello ""{name}"" """""";
+    public string Two(int x, int y) => $$""""""{""x"": {{x}}, ""y"": {{y}}}"""""";
+    public string Multi(string name) => $""""""
+        Dear {name},
+          bye
+        """""";
+}",
+"Public Class C
+
+    Public Function One(name As String) As String
+        Return $""Hello """"{name}"""" ""
+    End Function
+
+    Public Function Two(x As Integer, y As Integer) As String
+        Return $""{{""""x"""": {x}, """"y"""": {y}}}""
+    End Function
+
+    Public Function Multi(name As String) As String
+        Return $""Dear {name},
+  bye""
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
