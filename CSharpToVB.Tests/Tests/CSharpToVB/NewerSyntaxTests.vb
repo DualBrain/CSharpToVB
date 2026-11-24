@@ -1431,6 +1431,27 @@ Public Partial Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCovariantReturnType()
+            TestConversionCSharpToVisualBasic("public class Animal { public virtual Animal Clone() => new Animal(); }
+public class Dog : Animal { public override Dog Clone() => new Dog(); }",
+"Public Class Animal
+
+    Public Overridable Function Clone() As Animal
+        Return New Animal
+    End Function
+End Class
+
+Public Class Dog
+    Inherits Animal
+
+    ' TODO: Visual Basic does not support covariant return types, the return type of the overridden method is used
+    Public Overrides Function Clone() As Animal
+        Return New Dog
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

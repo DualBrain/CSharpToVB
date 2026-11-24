@@ -1006,6 +1006,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     endSubOrFunction = FactoryEndBlockStatement(VB.SyntaxKind.EndFunctionStatement, FunctionKeyword, New SyntaxTriviaList)
                 End If
                 Dim type As VBS.TypeSyntax = DirectCast(node.ReturnType.Accept(Me), VBS.TypeSyntax).WithLeadingTrivia(SpaceTrivia)
+                ' VB overrides have to repeat the return type of the method they override
+                Dim declaredMethod As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
+                If declaredMethod?.OverriddenMethod IsNot Nothing AndAlso Not SymbolEqualityComparer.Default.Equals(declaredMethod.ReturnType, declaredMethod.OverriddenMethod.ReturnType) Then
+                    type = declaredMethod.OverriddenMethod.ReturnType.ConvertToType.WithLeadingTrivia(SpaceTrivia)
+                    functionStmtLeadingTrivia = functionStmtLeadingTrivia.AddRange({Factory.CommentTrivia("' TODO: Visual Basic does not support covariant return types, the return type of the overridden method is used"), VbEolTrivia})
+                End If
 
                 If type Is Nothing Then
                     ' Handle ref return
