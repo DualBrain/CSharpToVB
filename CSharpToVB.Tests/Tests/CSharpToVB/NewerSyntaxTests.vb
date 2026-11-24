@@ -1338,6 +1338,31 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbStructInitializersAndParameterlessConstructor()
+            TestConversionCSharpToVisualBasic("public struct Counter
+{
+    public int Count = 1;
+    public static int Total = 5;
+    public Counter() { }
+    public Counter(int start) { Count = start; }
+}",
+"Public Structure Counter
+
+    ' TODO: Visual Basic does not allow initializers on structure fields, set the value in a constructor
+    Public Count As Integer
+    Public Shared Total As Integer = 5
+    ' TODO: Visual Basic does not support parameterless structure constructors.
+    ' Original statement:
+    ' public Counter() { }
+
+    Public Sub New(start As Integer)
+        Count = start
+    End Sub
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

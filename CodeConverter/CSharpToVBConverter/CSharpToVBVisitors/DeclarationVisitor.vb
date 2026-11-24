@@ -328,6 +328,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitConstructorDeclaration(node As CSS.ConstructorDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.ParameterList.Parameters.Count = 0 AndAlso Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso
+                   (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration)) Then
+                    Return FlagUnsupportedStatements(node, "parameterless structure constructors", commentOutOriginalStatements:=True)
+                End If
                 Dim attrs As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(
                                         node?.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim initializer As VBS.ExpressionStatementSyntax = Nothing
@@ -603,6 +607,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     modifierList(0) = modifierList(0).WithLeadingTrivia(newLeadingTrivia)
                 End If
                 Dim declarators As SeparatedSyntaxList(Of VBS.VariableDeclaratorSyntax) = node.Declaration.RemodelVariableDeclaration(Me, _semanticModel, isFieldDeclaration:=True, newLeadingTrivia)
+                If (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration)) AndAlso
+                   Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not node.Modifiers.Any(CS.SyntaxKind.ConstKeyword) AndAlso
+                   declarators.Any(Function(d As VBS.VariableDeclaratorSyntax) d.Initializer IsNot Nothing) Then
+                    ' VB only allows initializers on shared structure members
+                    declarators = Factory.SeparatedList(declarators.Select(Function(d As VBS.VariableDeclaratorSyntax) d.WithInitializer(Nothing)))
+                    newLeadingTrivia = newLeadingTrivia.AddRange({Factory.CommentTrivia("' TODO: Visual Basic does not allow initializers on structure fields, set the value in a constructor"), VbEolTrivia})
+                End If
                 Dim fieldDeclaration As VBS.FieldDeclarationSyntax
                 Dim modifiers As SyntaxTokenList = Factory.TokenList(modifierList)
                 fieldDeclaration = Factory.FieldDeclaration(attributes, modifiers, declarators).WithLeadingTrivia(newLeadingTrivia)
