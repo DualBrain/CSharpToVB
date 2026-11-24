@@ -836,7 +836,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 For Each expression As CSS.ExpressionSyntax In node.Initializer.Expressions
                     If TypeOf expression Is CSS.AssignmentExpressionSyntax Then
                         Dim assignmentExpression As CSS.AssignmentExpressionSyntax = CType(expression, CSS.AssignmentExpressionSyntax)
-                        Dim vbExpression As VB.VisualBasicSyntaxNode = assignmentExpression.Left.Accept(Me)
+                        ' The left side names a member of the record, not a local, so don't let scope rename it
+                        Dim leftName As CSS.IdentifierNameSyntax = TryCast(assignmentExpression.Left, CSS.IdentifierNameSyntax)
+                        Dim vbExpression As VB.VisualBasicSyntaxNode = If(leftName IsNot Nothing, Factory.IdentifierName(Factory.Identifier(leftName.Identifier.ValueText)), assignmentExpression.Left.Accept(Me))
                         Dim left As VBS.MemberAccessExpressionSyntax
                         If TypeOf vbExpression Is VBS.MemberAccessExpressionSyntax Then
                             left = CType(vbExpression, VBS.MemberAccessExpressionSyntax)

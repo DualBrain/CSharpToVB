@@ -853,6 +853,80 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbWithExpressions()
+            TestConversionCSharpToVisualBasic("public record P(int X, int Y);
+public class C
+{
+    public P Move(P p) => p with { X = 5 };
+    public P Both(P p, int y) => p with { X = 1, Y = y };
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Class P
+
+    Public Property X As Integer
+
+    Public Property Y As Integer
+
+    Sub New(X As Integer, Y As Integer)
+        Me.X = X
+        Me.Y = Y
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As P
+        Return DirectCast(Me.MemberwiseClone, P)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Object = TryCast(anotherObject, P)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As P) As Boolean
+        If Not Me.X.Equals(anotherRecord.X) Then Return False
+        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""P = {{ X = {Me.X}, Y = {Me.Y} }}""
+    End Function
+End Class
+
+Public Class C
+
+    Public Function Move(p1 As P) As P
+        Return Function(_p1 As P) As P
+                   Dim temp As P = _p1.Clone
+                   With temp
+                       .X = 5
+                   End With
+                   Return temp
+               End Function(p1)
+    End Function
+
+    Public Function Both(p1 As P, y As Integer) As P
+        Return Function(_p1 As P) As P
+                   Dim temp As P = _p1.Clone
+                   With temp
+                       .X = 1
+                       .Y = y
+                   End With
+                   Return temp
+               End Function(p1)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
