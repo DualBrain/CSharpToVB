@@ -138,6 +138,7 @@ Partial Class AboutBox1
         '
         'TextBoxDescription
         '
+        Me.TextBoxDescription.BorderStyle = System.Windows.Forms.BorderStyle.None
         Me.TextBoxDescription.Dock = System.Windows.Forms.DockStyle.Fill
         Me.TextBoxDescription.Location = New System.Drawing.Point(159, 119)
         Me.TextBoxDescription.Margin = New System.Windows.Forms.Padding(7, 3, 4, 3)

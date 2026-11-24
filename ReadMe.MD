@@ -8,7 +8,7 @@ page_type: Code Converter
 name: "CSharpToVB (Visual Basic)"
 description: "C# to VB Converter"
 ---
-[![Build status badge](https://github.com/paul1956/CSharpToVB/workflows/CI/badge.svg)](https://github.com/paul1956/CSharpToVB/workflows/CI/badge.svg "Build status")
+[![Build status badge](https://github.com/dualbrain/CSharpToVB/workflows/CI/badge.svg)](https://github.com/dualbrain/CSharpToVB/workflows/CI/badge.svg "Build status")
 
 # C# to VB.Net Converter
 
@@ -27,7 +27,7 @@ description: "C# to VB Converter"
 - Code Converter
 
 ## Release Download
-https://github.com/paul1956/CSharpToVB/releases/C#ToVB5.0.7.0.zip
+https://github.com/dualbrain/CSharpToVB/releases/C#ToVB5.0.7.0.zip
 
 ## Updated
 - 6/27/2022

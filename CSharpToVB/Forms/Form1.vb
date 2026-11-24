@@ -22,8 +22,8 @@ Partial Public Class Form1
     Friend _inColorize As Boolean
     Friend _requestToConvert As ConvertRequest
     Friend _resultOfConversion As ConversionResult
-    Public Const ProjectGitHubReadMe As String = "https://raw.githubusercontent.com/paul1956/CSharpToVB/master/ReadMe.MD"
-    Public Const ProjectGitHubUrl As String = "https://github.com/paul1956/CSharpToVB/"
+    Public Const ProjectGitHubReadMe As String = "https://raw.githubusercontent.com/dualbrain/CSharpToVB/master/ReadMe.MD"
+    Public Const ProjectGitHubUrl As String = "https://github.com/dualbrain/CSharpToVB/"
     Public CurrentThemeDictionary As Dictionary(Of String, ColorDescriptor)
 
     Public Sub New()
