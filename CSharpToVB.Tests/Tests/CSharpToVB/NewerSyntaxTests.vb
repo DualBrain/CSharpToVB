@@ -475,6 +475,29 @@ End Class")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbFileScopedNamespace()
+            TestConversionCSharpToVisualBasic("namespace Foo.Bar;
+
+public class C
+{
+    public int X { get; set; }
+}
+
+public class D
+{
+}",
+"Namespace Foo.Bar
+
+    Public Class C
+
+        Public Property X As Integer
+    End Class
+
+    Public Class D
+    End Class
+End Namespace")
+        End Sub
 
 
     End Class

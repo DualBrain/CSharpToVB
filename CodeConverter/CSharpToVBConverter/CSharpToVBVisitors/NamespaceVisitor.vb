@@ -809,6 +809,45 @@ End Function
                                             .WithTrailingTrivia(node.GetTrailingTrivia.ConvertTriviaList)
             End Function
 
+            ''' <summary>
+            ''' C# 10 file-scoped namespace (namespace Foo;). Everything after it in the file belongs to the namespace.
+            ''' </summary>
+            Public Overrides Function VisitFileScopedNamespaceDeclaration(node As CSS.FileScopedNamespaceDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                SyncLock _originalRequest.UsedStacks
+                    If _originalRequest.UsedStacks.Count > 0 Then
+                        _usedIdentifiers = DirectCast(_originalRequest.UsedStacks.Pop, Dictionary(Of String, SymbolTableEntry))
+                    End If
+                End SyncLock
+
+                For Each [using] As CSS.UsingDirectiveSyntax In node.Usings
+                    [using].Accept(Me)
+                Next
+
+                For Each extern As CSS.ExternAliasDirectiveSyntax In node.Externs
+                    extern.Accept(Me)
+                Next
+
+                Dim members As New List(Of VBS.StatementSyntax)
+                For Each m As CSS.MemberDeclarationSyntax In node.Members
+                    _originalRequest.CancelToken.ThrowIfCancellationRequested()
+                    Dim item As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax)
+                    If item Is Nothing Then
+                        members.Add(Factory.EmptyStatement.WithConvertedTriviaFrom(m))
+                    Else
+                        members.AddRange(ReplaceOneStatementWithMarkedStatements(m, item))
+                    End If
+                Next
+
+                Return Factory.NamespaceBlock(Factory.NamespaceStatement(NamespaceKeyword,
+                                                                         DirectCast(node.Name.Accept(Me), VBS.NameSyntax)
+                                                                        ).WithTrailingEol(),
+                                              Factory.List(members),
+                                              Factory.EndNamespaceStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), NamespaceKeyword).WithTrailingEol()
+                                             ) _
+                                            .WithConvertedLeadingTriviaFrom(node.NamespaceKeyword) _
+                                            .WithUniqueLeadingTrivia(_vbHeaderLeadingTrivia)
+            End Function
+
             Public Overrides Function VisitStructDeclaration(node As CSS.StructDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim [inherits] As New List(Of VBS.InheritsStatementSyntax)
                 Dim [implements] As New List(Of VBS.ImplementsStatementSyntax)
