@@ -1000,6 +1000,23 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbThisConstructorChaining()
+            TestConversionCSharpToVisualBasic("public class C { int x; public C(int x) { this.x = x; } public C() : this(5) { } }",
+"Public Class C
+
+    Private x As Integer
+
+    Public Sub New(x As Integer)
+        Me.x = x
+    End Sub
+
+    Public Sub New()
+        Me.New(5)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
