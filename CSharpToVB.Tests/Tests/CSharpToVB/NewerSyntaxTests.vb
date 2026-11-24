@@ -927,6 +927,40 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbListPatterns()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public bool Empty(int[] a) => a is [];
+    public bool Two(int[] a) => a is [1, 2];
+    public bool First(int[] a) => a is [1, ..];
+    public bool Ends(int[] a) => a is [1, .., 9];
+    public bool Rel(int[] a) => a is [> 0, < 5];
+}",
+"Public Class C
+
+    Public Function Empty(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length = 0
+    End Function
+
+    Public Function Two(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length = 2 AndAlso a(0) = 1 AndAlso a(1) = 2
+    End Function
+
+    Public Function First(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(0) = 1
+    End Function
+
+    Public Function Ends(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length >= 2 AndAlso a(0) = 1 AndAlso a(a.Length - 1) = 9
+    End Function
+
+    Public Function Rel(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length = 2 AndAlso a(0) > 0 AndAlso a(1) < 5
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

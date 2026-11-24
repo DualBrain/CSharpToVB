@@ -122,8 +122,61 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     Case TypeOf pattern Is CSS.RecursivePatternSyntax
                         Return Me.TryGetRecursivePatternCondition(subject, DirectCast(pattern, CSS.RecursivePatternSyntax), condition)
+
+                    Case TypeOf pattern Is CSS.ListPatternSyntax
+                        Return Me.TryGetListPatternCondition(subject, DirectCast(pattern, CSS.ListPatternSyntax), condition)
                 End Select
                 Return False
+            End Function
+
+            Private Function TryGetListPatternCondition(subject As String, pattern As CSS.ListPatternSyntax, ByRef condition As String) As Boolean
+                If pattern.Designation IsNot Nothing Then
+                    Return False
+                End If
+                Dim listOperation As IListPatternOperation = TryCast(_semanticModel.GetOperation(pattern), IListPatternOperation)
+                If listOperation Is Nothing OrElse listOperation.LengthSymbol Is Nothing Then
+                    Return False
+                End If
+                Dim lengthName As String = listOperation.LengthSymbol.Name
+                Dim items As SeparatedSyntaxList(Of CSS.PatternSyntax) = pattern.Patterns
+                Dim sliceIndex As Integer = -1
+                For i As Integer = 0 To items.Count - 1
+                    If TypeOf items(i) Is CSS.SlicePatternSyntax Then
+                        If DirectCast(items(i), CSS.SlicePatternSyntax).Pattern IsNot Nothing Then
+                            ' ..var x captures the slice, nothing to compare it with here
+                            Return False
+                        End If
+                        sliceIndex = i
+                    End If
+                Next
+
+                Dim parts As New List(Of String)
+                If listOperation.InputType IsNot Nothing AndAlso listOperation.InputType.IsReferenceType Then
+                    parts.Add($"{subject} IsNot Nothing")
+                End If
+                Dim fixedCount As Integer = If(sliceIndex >= 0, items.Count - 1, items.Count)
+                parts.Add($"{subject}.{lengthName} {If(sliceIndex >= 0, ">=", "=")} {fixedCount}")
+
+                For i As Integer = 0 To items.Count - 1
+                    If i = sliceIndex Then
+                        Continue For
+                    End If
+                    Dim element As String
+                    If sliceIndex >= 0 AndAlso i > sliceIndex Then
+                        element = $"{subject}({subject}.{lengthName} - {items.Count - i})"
+                    Else
+                        element = $"{subject}({i})"
+                    End If
+                    Dim subCondition As String = Nothing
+                    If Not Me.TryGetPatternCondition(element, items(i), subCondition) Then
+                        Return False
+                    End If
+                    If subCondition <> "True" Then
+                        parts.Add(subCondition)
+                    End If
+                Next
+                condition = String.Join(" AndAlso ", parts)
+                Return True
             End Function
 
             Private Function TryGetRecursivePatternCondition(subject As String, pattern As CSS.RecursivePatternSyntax, ByRef condition As String) As Boolean
@@ -205,10 +258,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 ' Patterns that are really just conditions: relational, and/or/not, property and positional
                 Dim needsCondition As Boolean = TypeOf pattern Is CSS.RecursivePatternSyntax OrElse TypeOf pattern Is CSS.BinaryPatternSyntax OrElse
-                                                TypeOf pattern Is CSS.RelationalPatternSyntax OrElse TypeOf pattern Is CSS.ParenthesizedPatternSyntax
+                                                TypeOf pattern Is CSS.RelationalPatternSyntax OrElse TypeOf pattern Is CSS.ParenthesizedPatternSyntax OrElse
+                                                TypeOf pattern Is CSS.ListPatternSyntax
                 Dim negatedPattern As CSS.UnaryPatternSyntax = TryCast(pattern, CSS.UnaryPatternSyntax)
                 If negatedPattern IsNot Nothing AndAlso (TypeOf negatedPattern.Pattern Is CSS.RecursivePatternSyntax OrElse TypeOf negatedPattern.Pattern Is CSS.BinaryPatternSyntax OrElse
-                                                         TypeOf negatedPattern.Pattern Is CSS.RelationalPatternSyntax OrElse TypeOf negatedPattern.Pattern Is CSS.ParenthesizedPatternSyntax) Then
+                                                         TypeOf negatedPattern.Pattern Is CSS.RelationalPatternSyntax OrElse TypeOf negatedPattern.Pattern Is CSS.ParenthesizedPatternSyntax OrElse TypeOf negatedPattern.Pattern Is CSS.ListPatternSyntax) Then
                     needsCondition = True
                 End If
                 If needsCondition Then
