@@ -23,6 +23,8 @@ Partial Class AboutBox1
     Friend WithEvents LabelProductName As Label
     Friend WithEvents LabelVersion As Label
     Friend WithEvents LabelCompanyName As Label
+    Friend WithEvents LabelMaintainer As Label
+    Friend WithEvents LabelContributors As Label
     Friend WithEvents TextBoxDescription As TextBox
     Friend WithEvents OKButton As Button
     Friend WithEvents LabelCopyright As Label
@@ -42,6 +44,8 @@ Partial Class AboutBox1
         Me.LabelVersion = New System.Windows.Forms.Label()
         Me.LabelCopyright = New System.Windows.Forms.Label()
         Me.LabelCompanyName = New System.Windows.Forms.Label()
+        Me.LabelMaintainer = New System.Windows.Forms.Label()
+        Me.LabelContributors = New System.Windows.Forms.Label()
         Me.TextBoxDescription = New System.Windows.Forms.TextBox()
         Me.OKButton = New System.Windows.Forms.Button()
         Me.TableLayoutPanel.SuspendLayout
@@ -58,20 +62,24 @@ Partial Class AboutBox1
         Me.TableLayoutPanel.Controls.Add(Me.LabelVersion, 1, 1)
         Me.TableLayoutPanel.Controls.Add(Me.LabelCopyright, 1, 2)
         Me.TableLayoutPanel.Controls.Add(Me.LabelCompanyName, 1, 3)
-        Me.TableLayoutPanel.Controls.Add(Me.TextBoxDescription, 1, 4)
-        Me.TableLayoutPanel.Controls.Add(Me.OKButton, 1, 5)
+        Me.TableLayoutPanel.Controls.Add(Me.LabelMaintainer, 1, 4)
+        Me.TableLayoutPanel.Controls.Add(Me.LabelContributors, 1, 5)
+        Me.TableLayoutPanel.Controls.Add(Me.TextBoxDescription, 1, 6)
+        Me.TableLayoutPanel.Controls.Add(Me.OKButton, 1, 7)
         Me.TableLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill
         Me.TableLayoutPanel.Location = New System.Drawing.Point(10, 10)
         Me.TableLayoutPanel.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)
         Me.TableLayoutPanel.Name = "TableLayoutPanel"
-        Me.TableLayoutPanel.RowCount = 6
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.Size = New System.Drawing.Size(463, 298)
+        Me.TableLayoutPanel.RowCount = 8
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 34!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12!))
+        Me.TableLayoutPanel.Size = New System.Drawing.Size(463, 358)
         Me.TableLayoutPanel.TabIndex = 0
         '
         'LogoPictureBox
@@ -82,8 +90,8 @@ Partial Class AboutBox1
         Me.LogoPictureBox.Location = New System.Drawing.Point(4, 3)
         Me.LogoPictureBox.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)
         Me.LogoPictureBox.Name = "LogoPictureBox"
-        Me.TableLayoutPanel.SetRowSpan(Me.LogoPictureBox, 6)
-        Me.LogoPictureBox.Size = New System.Drawing.Size(144, 292)
+        Me.TableLayoutPanel.SetRowSpan(Me.LogoPictureBox, 8)
+        Me.LogoPictureBox.Size = New System.Drawing.Size(144, 352)
         Me.LogoPictureBox.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage
         Me.LogoPictureBox.TabIndex = 0
         Me.LogoPictureBox.TabStop = false
@@ -136,17 +144,39 @@ Partial Class AboutBox1
         Me.LabelCompanyName.Text = "Company Name"
         Me.LabelCompanyName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
         '
+        'LabelMaintainer
+        '
+        Me.LabelMaintainer.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.LabelMaintainer.Location = New System.Drawing.Point(159, 116)
+        Me.LabelMaintainer.Margin = New System.Windows.Forms.Padding(7, 0, 4, 0)
+        Me.LabelMaintainer.MaximumSize = New System.Drawing.Size(0, 20)
+        Me.LabelMaintainer.Name = "LabelMaintainer"
+        Me.LabelMaintainer.Size = New System.Drawing.Size(300, 20)
+        Me.LabelMaintainer.TabIndex = 0
+        Me.LabelMaintainer.Text = "Current maintainer"
+        Me.LabelMaintainer.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        '
+        'LabelContributors
+        '
+        Me.LabelContributors.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.LabelContributors.Location = New System.Drawing.Point(159, 145)
+        Me.LabelContributors.Margin = New System.Windows.Forms.Padding(7, 0, 4, 0)
+        Me.LabelContributors.Name = "LabelContributors"
+        Me.LabelContributors.Size = New System.Drawing.Size(300, 50)
+        Me.LabelContributors.TabIndex = 0
+        Me.LabelContributors.Text = "Additional contributors"
+        Me.LabelContributors.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        '
         'TextBoxDescription
         '
-        Me.TextBoxDescription.BorderStyle = System.Windows.Forms.BorderStyle.None
         Me.TextBoxDescription.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.TextBoxDescription.Location = New System.Drawing.Point(159, 119)
+        Me.TextBoxDescription.Location = New System.Drawing.Point(159, 198)
         Me.TextBoxDescription.Margin = New System.Windows.Forms.Padding(7, 3, 4, 3)
         Me.TextBoxDescription.Multiline = true
         Me.TextBoxDescription.Name = "TextBoxDescription"
         Me.TextBoxDescription.ReadOnly = true
         Me.TextBoxDescription.ScrollBars = System.Windows.Forms.ScrollBars.Both
-        Me.TextBoxDescription.Size = New System.Drawing.Size(300, 143)
+        Me.TextBoxDescription.Size = New System.Drawing.Size(300, 116)
         Me.TextBoxDescription.TabIndex = 0
         Me.TextBoxDescription.TabStop = false
         Me.TextBoxDescription.Text = resources.GetString("TextBoxDescription.Text")
@@ -155,7 +185,7 @@ Partial Class AboutBox1
         '
         Me.OKButton.Anchor = CType((System.Windows.Forms.AnchorStyles.Bottom Or System.Windows.Forms.AnchorStyles.Right),System.Windows.Forms.AnchorStyles)
         Me.OKButton.DialogResult = System.Windows.Forms.DialogResult.Cancel
-        Me.OKButton.Location = New System.Drawing.Point(371, 269)
+        Me.OKButton.Location = New System.Drawing.Point(371, 329)
         Me.OKButton.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)
         Me.OKButton.Name = "OKButton"
         Me.OKButton.Size = New System.Drawing.Size(88, 26)
@@ -167,7 +197,7 @@ Partial Class AboutBox1
         Me.AutoScaleDimensions = New System.Drawing.SizeF(7!, 15!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
         Me.CancelButton = Me.OKButton
-        Me.ClientSize = New System.Drawing.Size(483, 318)
+        Me.ClientSize = New System.Drawing.Size(483, 378)
         Me.Controls.Add(Me.TableLayoutPanel)
         Me.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog
         Me.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)

@@ -5,6 +5,11 @@
 Imports Microsoft.VisualBasic.ApplicationServices
 
 Public NotInheritable Class AboutBox1
+
+    Private Const OriginalAuthor As String = "Paul M. Cohen"
+    Private Const CurrentMaintainer As String = "Cory Smith"
+    Private Shared ReadOnly s_additionalContributors As String() = {"Joseph Musser"}
+
     Private Sub AboutBox1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         ' Set the title of the form.
         Dim applicationTitle As String = If(My.Application.Info.Title, IO.Path.GetFileNameWithoutExtension(My.Application.Info.AssemblyName))
@@ -15,7 +20,9 @@ Public NotInheritable Class AboutBox1
         Me.LabelVersion.Text = $"Version {My.Application.Info.Version}"
 
         Me.LabelCopyright.Text = My.Application.Info.Copyright
-        Me.LabelCompanyName.Text = $"Developer {My.Application.Info.CompanyName}"
+        Me.LabelCompanyName.Text = $"Created by {OriginalAuthor}"
+        Me.LabelMaintainer.Text = $"Current maintainer: {CurrentMaintainer}"
+        Me.LabelContributors.Text = $"Additional contributors: {String.Join(", ", s_additionalContributors)}"
         Dim codeConverterInfo As New AssemblyInfo(GetType(CodeWithOptions).Assembly)
         Dim objectPoolLibrary As New AssemblyInfo(GetType(ObjectPoolLibrary.ObjectPool(Of String)).Assembly)
         Dim progressReportLibrary As New AssemblyInfo(GetType(ProgressReportLibrary.ProgressReport).Assembly)
