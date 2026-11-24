@@ -1259,6 +1259,18 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbUtf8StringLiteral()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    System.ReadOnlySpan<byte> u = ""hello""u8;
+}",
+"Public Class C
+
+    Private u As ReadOnlySpan(Of Byte) = System.Text.Encoding.UTF8.GetBytes(""hello"")
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

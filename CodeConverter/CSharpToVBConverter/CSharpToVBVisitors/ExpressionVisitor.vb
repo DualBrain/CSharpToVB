@@ -1789,6 +1789,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If node.IsKind(CS.SyntaxKind.Utf8StringLiteralExpression) Then
+                    ' "text"u8 is a span of bytes, the encoder gives the same bytes
+                    Dim utf8Text As String = node.Token.ValueText.Replace(Quote, DoubleQuote, StringComparison.Ordinal)
+                    Return Factory.ParseExpression($"System.Text.Encoding.UTF8.GetBytes({Quote}{utf8Text}{Quote})").WithConvertedTriviaFrom(node.Token)
+                End If
                 ' now this looks somehow like a hack... is there a better way?
                 If node.IsKind(CS.SyntaxKind.StringLiteralExpression) Then
                     ' C# 11 raw string literals ("""text""") have no escapes at all, so the value only needs its quotes doubled.
