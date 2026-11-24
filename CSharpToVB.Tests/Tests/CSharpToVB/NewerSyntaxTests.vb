@@ -649,6 +649,49 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRanges()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public string Middle(string s) => s[1..3];
+    public string Head(string s) => s[..2];
+    public string Tail(string s) => s[2..];
+    public string Last(string s) => s[^3..];
+    public string Computed(string s, int i) => s[i..(i + 2)];
+    public int[] Slice(int[] a) => a[1..3];
+    public int[] SliceFromEnd(int[] a) => a[1..^1];
+}",
+"Public Class C
+
+    Public Function Middle(s As String) As String
+        Return s.Substring(1, 2)
+    End Function
+
+    Public Function Head(s As String) As String
+        Return s.Substring(0, 2)
+    End Function
+
+    Public Function Tail(s As String) As String
+        Return s.Substring(2)
+    End Function
+
+    Public Function Last(s As String) As String
+        Return s.Substring(s.Length - 3)
+    End Function
+
+    Public Function Computed(s As String, i As Integer) As String
+        Return s.Substring(i, (i + 2) - i)
+    End Function
+
+    Public Function Slice(a As Integer()) As Integer()
+        Return System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New Range(1, 3))
+    End Function
+
+    Public Function SliceFromEnd(a As Integer()) As Integer()
+        Return System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New Range(1, New Index(1, True)))
+    End Function
+End Class")
+        End Sub
 
     End Class
 

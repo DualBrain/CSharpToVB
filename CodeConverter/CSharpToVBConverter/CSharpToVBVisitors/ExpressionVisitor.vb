@@ -1353,28 +1353,68 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.ParseExpression($"CType(Nothing, {node.Type.Accept(Me).WithLeadingTrivia(SpaceTrivia)})").WithConvertedTriviaFrom(node)
             End Function
 
+            ''' <summary>
+            ''' The text of a range bound and whether it counts from the end (^n).
+            ''' </summary>
+            Private Function GetRangeBound(bound As CSS.ExpressionSyntax) As (Text As String, FromEnd As Boolean)
+                If bound.IsKind(CS.SyntaxKind.IndexExpression) Then
+                    Dim offset As CSS.ExpressionSyntax = CType(bound, CSS.PrefixUnaryExpressionSyntax).Operand
+                    Return (offset.Accept(Me).WithoutTrivia.ToString, True)
+                End If
+                Return (bound.Accept(Me).WithoutTrivia.ToString, False)
+            End Function
+
+            ''' <summary>
+            ''' x[a..b]: Substring for strings, RuntimeHelpers.GetSubArray for arrays.
+            ''' </summary>
+            Private Function ConvertRangeElementAccess(node As CSS.ElementAccessExpressionSyntax, range As CSS.RangeExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim target As String = node.Expression.Accept(Me).WithoutTrivia.ToString
+                Dim targetType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                Dim startBound As (Text As String, FromEnd As Boolean)? = Nothing
+                If range.LeftOperand IsNot Nothing Then
+                    startBound = Me.GetRangeBound(range.LeftOperand)
+                End If
+                Dim endBound As (Text As String, FromEnd As Boolean)? = Nothing
+                If range.RightOperand IsNot Nothing Then
+                    endBound = Me.GetRangeBound(range.RightOperand)
+                End If
+
+                If targetType IsNot Nothing AndAlso targetType.SpecialType = SpecialType.System_String Then
+                    Dim startText As String = "0"
+                    If startBound.HasValue Then
+                        startText = If(startBound.Value.FromEnd, $"{target}.Length - {startBound.Value.Text}", startBound.Value.Text)
+                    End If
+                    If Not endBound.HasValue Then
+                        Return Factory.ParseExpression($"{target}.Substring({startText})")
+                    End If
+                    Dim endText As String = If(endBound.Value.FromEnd, $"{target}.Length - {endBound.Value.Text}", endBound.Value.Text)
+                    If startText = "0" Then
+                        Return Factory.ParseExpression($"{target}.Substring(0, {endText})")
+                    End If
+                    Dim startNumber As Integer
+                    Dim endNumber As Integer
+                    If Integer.TryParse(startText, startNumber) AndAlso Integer.TryParse(endText, endNumber) Then
+                        Return Factory.ParseExpression($"{target}.Substring({startText}, {endNumber - startNumber})")
+                    End If
+                    ' Substring takes a length, not an end position
+                    Dim startOperand As String = If(startText.All(Function(c As Char) Char.IsLetterOrDigit(c) OrElse c = "_"c), startText, $"({startText})")
+                    Return Factory.ParseExpression($"{target}.Substring({startText}, {endText} - {startOperand})")
+                End If
+
+                If TypeOf targetType Is IArrayTypeSymbol Then
+                    Dim startIndex As String = If(Not startBound.HasValue, "Index.Start", If(startBound.Value.FromEnd, $"New Index({startBound.Value.Text}, True)", startBound.Value.Text))
+                    Dim endIndex As String = If(Not endBound.HasValue, "Index.End", If(endBound.Value.FromEnd, $"New Index({endBound.Value.Text}, True)", endBound.Value.Text))
+                    Return Factory.ParseExpression($"System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray({target}, New Range({startIndex}, {endIndex}))")
+                End If
+
+                Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, $"Range expressions on {If(targetType?.Name, "this type")}", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                Return NothingExpression
+            End Function
+
             Public Overrides Function VisitElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If node.ArgumentList.Arguments.Count = 1 AndAlso node.ArgumentList.Arguments(0).Expression.IsKind(CS.SyntaxKind.RangeExpression) Then
-                    Dim rangeExpression As CSS.RangeExpressionSyntax = CType(node.ArgumentList.Arguments(0).Expression, CSS.RangeExpressionSyntax)
-                    Dim leftOperand As VB.VisualBasicSyntaxNode = rangeExpression.LeftOperand?.Accept(Me)
-                    Dim rightOperand As ExpressionSyntax
-                    Dim leftExpression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax)
-                    If rangeExpression.RightOperand?.IsKind(CS.SyntaxKind.IndexExpression) Then
-                        Dim offsetFromLength As ExpressionSyntax = CType(rangeExpression.RightOperand.Accept(Me), ExpressionSyntax)
-                        rightOperand = Factory.ParseExpression($"{leftExpression}.Length{offsetFromLength}")
-                    Else
-                        rightOperand = CType(rangeExpression.RightOperand?.Accept(Me), ExpressionSyntax)
-                    End If
-                    If leftOperand Is Nothing Then
-                        Return Factory.ParseExpression($"{leftExpression}.Substring(0, {rightOperand})")
-                    Else
-                        If rightOperand Is Nothing Then
-                            Return Factory.ParseExpression($"{leftExpression}.Substring({leftOperand})")
-                        Else
-                            Return Factory.ParseExpression($"{leftExpression}.Substring({leftOperand}, {rightOperand})")
-                        End If
-                    End If
-
+                    Return Me.ConvertRangeElementAccess(node, CType(node.ArgumentList.Arguments(0).Expression, CSS.RangeExpressionSyntax))
                 End If
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
                 Dim expression As ExpressionSyntax
