@@ -1081,6 +1081,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitOperatorDeclaration(node As CSS.OperatorDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.OperatorToken.Text.EndsWith("=", StringComparison.Ordinal) AndAlso Not {"==", "!=", "<=", ">="}.Contains(node.OperatorToken.Text) Then
+                    Return FlagUnsupportedStatements(node, "compound assignment operators", commentOutOriginalStatements:=True)
+                End If
                 Dim returnAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
                 Dim finalTrailingDirective As New SyntaxTriviaList
                 Dim attributeLists As List(Of VBS.AttributeListSyntax) = Me.ConvertAndSplitAttributes(node.AttributeLists, returnAttributes, finalTrailingDirective)

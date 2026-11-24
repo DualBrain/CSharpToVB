@@ -1204,6 +1204,18 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCompoundAssignmentOperator()
+            TestConversionCSharpToVisualBasic("public struct Money { public decimal Amount; public static void operator +=(ref Money left, Money right) => left.Amount += right.Amount; }",
+"Public Structure Money
+
+    Public Amount As Decimal
+    ' TODO: Visual Basic does not support compound assignment operators.
+    ' Original statement:
+    ' public static void operator +=(ref Money left, Money right) => left.Amount += right.Amount;
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace
