@@ -339,9 +339,93 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node).WithTrailingTrivia, typeArguments), node)
             End Function
 
+            ''' <summary>
+            ''' The parameter, if node refers to a parameter of a C# 12 primary constructor on a class or struct.
+            ''' Such parameters are captured by the type, VB has no equivalent so they become private fields.
+            ''' </summary>
+            Private Function GetPrimaryConstructorParameter(node As CSS.IdentifierNameSyntax) As IParameterSymbol
+                Dim parameter As IParameterSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IParameterSymbol)
+                Dim constructorSymbol As IMethodSymbol = TryCast(parameter?.ContainingSymbol, IMethodSymbol)
+                If constructorSymbol Is Nothing OrElse constructorSymbol.MethodKind <> MethodKind.Constructor Then
+                    Return Nothing
+                End If
+                If Not constructorSymbol.DeclaringSyntaxReferences.Any(Function(r As SyntaxReference) TypeOf r.GetSyntax() Is CSS.ClassDeclarationSyntax OrElse TypeOf r.GetSyntax() Is CSS.StructDeclarationSyntax) Then
+                    Return Nothing
+                End If
+                ' The base type arguments (class D(int x) : B(x)) are evaluated by the constructor itself, where the real parameter is in scope.
+                If node.Ancestors().OfType(Of CSS.PrimaryConstructorBaseTypeSyntax).Any Then
+                    Return Nothing
+                End If
+                Return parameter
+            End Function
+
+            ''' <summary>
+            ''' Name of the private field that holds a primary constructor parameter.
+            ''' </summary>
+            Private Shared Function PrimaryConstructorFieldName(parameterName As String) As String
+                Return $"_{parameterName}"
+            End Function
+
+            ''' <summary>
+            ''' class C(int x) : B(x) becomes a private field per parameter plus a constructor that assigns them.
+            ''' </summary>
+            Private Function BuildPrimaryConstructorMembers(node As CSS.TypeDeclarationSyntax) As List(Of VBS.StatementSyntax)
+                Dim result As New List(Of VBS.StatementSyntax)
+                Dim csParameters As CSS.ParameterListSyntax = node.ParameterList
+                If csParameters Is Nothing OrElse Not csParameters.Parameters.Any Then
+                    Return result
+                End If
+
+                Dim vbParameters As VBS.ParameterListSyntax = DirectCast(csParameters.Accept(Me), VBS.ParameterListSyntax)
+                Dim constructorStatements As New SyntaxList(Of VBS.StatementSyntax)
+
+                Dim baseWithArguments As CSS.PrimaryConstructorBaseTypeSyntax = node.BaseList?.Types.OfType(Of CSS.PrimaryConstructorBaseTypeSyntax).FirstOrDefault
+                If baseWithArguments IsNot Nothing Then
+                    Dim baseArguments As VBS.ArgumentListSyntax = DirectCast(baseWithArguments.ArgumentList.Accept(Me), VBS.ArgumentListSyntax)
+                    Dim baseNew As VBS.InvocationExpressionSyntax = Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(MyBaseExpression, Factory.IdentifierName("New")), baseArguments)
+                    constructorStatements = constructorStatements.Add(Factory.ExpressionStatement(baseNew))
+                End If
+
+                For Each vbParameter As VBS.ParameterSyntax In vbParameters.Parameters
+                    Dim parameterName As String = vbParameter.Identifier.Identifier.ValueText
+                    Dim fieldName As String = PrimaryConstructorFieldName(parameterName)
+                    Dim asClause As VBS.SimpleAsClauseSyntax = TryCast(vbParameter.AsClause, VBS.SimpleAsClauseSyntax)
+                    Dim declarator As VBS.VariableDeclaratorSyntax = Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(Factory.Identifier(fieldName))),
+                                                                                                asClause?.WithoutTrivia.WithLeadingTrivia(SpaceTrivia),
+                                                                                                initializer:=Nothing)
+                    Dim field As VBS.FieldDeclarationSyntax = Factory.FieldDeclaration(Factory.List(Of VBS.AttributeListSyntax)(),
+                                                                                       Factory.TokenList(PrivateKeyword),
+                                                                                       Factory.SingletonSeparatedList(declarator))
+                    result.Add(field)
+                    constructorStatements = constructorStatements.Add(Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
+                                                                                                  Factory.IdentifierName(fieldName),
+                                                                                                  EqualsToken,
+                                                                                                  Factory.IdentifierName(parameterName)))
+                Next
+                ' VB runs field initializers before the constructor body, so an initializer that uses a parameter would see an unassigned field.
+                Dim initializerUsesParameter As Boolean = node.Members.OfType(Of CSS.BaseFieldDeclarationSyntax).Any(
+                    Function(f As CSS.BaseFieldDeclarationSyntax) f.DescendantNodes().OfType(Of CSS.EqualsValueClauseSyntax).Any(
+                        Function(v As CSS.EqualsValueClauseSyntax) v.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(Function(i As CSS.IdentifierNameSyntax) Me.GetPrimaryConstructorParameter(i) IsNot Nothing))) OrElse
+                    node.Members.OfType(Of CSS.PropertyDeclarationSyntax).Any(
+                        Function(p As CSS.PropertyDeclarationSyntax) p.Initializer IsNot Nothing AndAlso p.Initializer.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(Function(i As CSS.IdentifierNameSyntax) Me.GetPrimaryConstructorParameter(i) IsNot Nothing))
+                If initializerUsesParameter Then
+                    result(0) = result(0).WithPrependedLeadingTrivia(Factory.CommentTrivia("' TODO: a member initializer uses a primary constructor parameter. In VB it runs before the constructor body, move it into the constructor."), VbEolTrivia)
+                End If
+                result.Add(Factory.ConstructorBlock(Factory.SubNewStatement(attributeLists:=Nothing,
+                                                                            modifiers:=Factory.TokenList(PublicKeyword),
+                                                                            vbParameters.WithoutTrivia
+                                                                           ).WithTrailingEol(), constructorStatements).WithTrailingEol)
+                Return result
+            End Function
+
             Public Overrides Function VisitIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
+                End If
+
+                Dim primaryConstructorParameter As IParameterSymbol = Me.GetPrimaryConstructorParameter(node)
+                If primaryConstructorParameter IsNot Nothing Then
+                    Return Factory.IdentifierName(Factory.Identifier(PrimaryConstructorFieldName(primaryConstructorParameter.Name)).WithConvertedTriviaFrom(node.Identifier))
                 End If
 
                 Dim originalNameParent As SyntaxNode = node.Parent

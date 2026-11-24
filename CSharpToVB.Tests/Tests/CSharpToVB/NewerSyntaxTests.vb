@@ -693,6 +693,94 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbPrimaryConstructorOnClass()
+            TestConversionCSharpToVisualBasic("public class Base
+{
+    public Base(int a) { }
+}
+
+public class C(int x, string name) : Base(x)
+{
+    public int X => x;
+    public string Describe() => name + x;
+    public void Bump() { x++; }
+}",
+"Public Class Base
+
+    Public Sub New(a As Integer)
+    End Sub
+End Class
+
+Public Class C
+    Inherits Base
+
+    Private _x As Integer
+
+    Private _name As String
+
+    Public Sub New(x As Integer, name As String)
+        MyBase.New(x)
+        _x = x
+        _name = name
+    End Sub
+
+    Public ReadOnly Property X As Integer
+        Get
+            Return _x
+        End Get
+    End Property
+
+    Public Function Describe() As String
+        Return _name & _x
+    End Function
+
+    Public Sub Bump()
+        _x += 1
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbPrimaryConstructorOnStruct()
+            TestConversionCSharpToVisualBasic("public struct Point(int x, int y)
+{
+    public int Sum() => x + y;
+}",
+"Public Structure Point
+
+    Private _x As Integer
+    Private _y As Integer
+    Public Sub New(x As Integer, y As Integer)
+        _x = x
+        _y = y
+    End Sub
+    Public Function Sum() As Integer
+        Return _x + _y
+    End Function
+
+End Structure")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbPrimaryConstructorInitializerWarning()
+            TestConversionCSharpToVisualBasic("public class C(int x)
+{
+    public int Y { get; } = x;
+}",
+"Public Class C
+
+    ' TODO: a member initializer uses a primary constructor parameter. In VB it runs before the constructor body, move it into the constructor.
+    Private _x As Integer
+
+    Public Sub New(x As Integer)
+        _x = x
+    End Sub
+
+    Public ReadOnly Property Y As Integer = _x
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

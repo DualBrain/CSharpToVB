@@ -344,6 +344,7 @@ End Function
                 Dim id As SyntaxToken = Me.GenerateSafeVbToken(node.Identifier, node).WithConvertedTriviaFrom(node.Identifier)
                 id = id.AdjustTokenLeadingTrivia()
                 Me.ConvertBaseList(node, [inherits], [implements], finalTrailingTrivia, _originalRequest.ImplementedMembers)
+                members.AddRange(Me.BuildPrimaryConstructorMembers(node))
                 Dim staticMethodCount As Integer = 0
                 Dim methodCount As Integer = 0
                 For Each e As IndexClass(Of CSS.MemberDeclarationSyntax) In node.Members.WithIndex
@@ -858,6 +859,7 @@ End Function
                 Dim movedTrailingTrivia As SyntaxTriviaList
                 Me.ConvertBaseList(node, [inherits], [implements], movedTrailingTrivia, _originalRequest.ImplementedMembers)
                 Dim members As New List(Of VBS.StatementSyntax)
+                members.AddRange(Me.BuildPrimaryConstructorMembers(node))
                 For Each m As CSS.MemberDeclarationSyntax In node.Members
                     Dim item As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax)
                     If item Is Nothing Then
