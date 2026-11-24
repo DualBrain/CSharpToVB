@@ -1145,6 +1145,27 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbScopedRefFields()
+            TestConversionCSharpToVisualBasic("public ref struct RefHolder { public ref int R; public RefHolder(ref int r) { R = ref r; } }
+public class C { static void Show(scoped ref int x) { } }",
+"' TODO TASK: VB has no direct equivalent to C# unsafe Structure
+Public Structure RefHolder
+
+    Public R As Integer
+    Public Sub New(ByRef r1 As Integer)
+        R = r1
+    End Sub
+
+End Structure
+
+Public NotInheritable Class C
+
+    Private Shared Sub Show(ByRef x As Integer)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

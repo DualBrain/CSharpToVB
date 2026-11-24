@@ -140,6 +140,8 @@ Public Module AttributeAndModifierSupport
                 Return EmptyToken
             Case CS.SyntaxKind.RequiredKeyword ' C# 11, VB has no equivalent; the member is still usable without it
                 Return EmptyToken
+            Case CS.SyntaxKind.ScopedKeyword ' C# 11 lifetime annotation, VB has no ref lifetimes
+                Return EmptyToken
             Case CS.SyntaxKind.FileKeyword ' C# 11 file-local type, closest in VB is the default Friend
                 Return EmptyToken
         End Select
