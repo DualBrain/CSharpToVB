@@ -1216,6 +1216,18 @@ End Class")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbExtensionBlock()
+            TestConversionCSharpToVisualBasic("public static class Ext { extension<T>(System.Collections.Generic.IEnumerable<T> source) { public bool IsEmpty => !System.Linq.Enumerable.Any(source); } }",
+"Public Module Ext
+
+    ' TODO: Visual Basic does not support extension blocks.
+    ' Original statement:
+    ' extension<T>(System.Collections.Generic.IEnumerable<T> source) { public bool IsEmpty => !System.Linq.Enumerable.Any(source); }
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace

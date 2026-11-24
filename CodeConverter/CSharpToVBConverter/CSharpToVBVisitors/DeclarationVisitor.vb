@@ -1080,6 +1080,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                              endSubOrFunction.RemoveExtraLeadingEol.WithTrailingEol)
             End Function
 
+            Public Overrides Function VisitExtensionBlockDeclaration(node As CSS.ExtensionBlockDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                Return FlagUnsupportedStatements(node, "extension blocks", commentOutOriginalStatements:=True)
+            End Function
+
             Public Overrides Function VisitOperatorDeclaration(node As CSS.OperatorDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.OperatorToken.Text.EndsWith("=", StringComparison.Ordinal) AndAlso Not {"==", "!=", "<=", ">="}.Contains(node.OperatorToken.Text) Then
                     Return FlagUnsupportedStatements(node, "compound assignment operators", commentOutOriginalStatements:=True)
