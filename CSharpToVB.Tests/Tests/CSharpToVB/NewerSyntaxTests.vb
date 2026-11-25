@@ -6044,6 +6044,28 @@ Class Q
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbAnonymousKeyMember()
+            TestConversionCSharpToVisualBasic("using System.Linq;
+class Q
+{
+    void M(int[] nums)
+    {
+        var b = from n in nums group n by n % 2 into g select new { g.Key, Count = g.Count() };
+        var i = nums.GroupBy(p => p).Select(g => new { g.Key, Names = g.Select(p => p) });
+    }
+}",
+"Imports System.Linq
+
+Class Q
+
+    Private Sub M(nums As Integer())
+        Dim b = From n In nums Group n By Key = n Mod 2 Into g = Group Select New With {Key .Key = Key, Key .Count = g.Count()}
+        Dim i = nums.GroupBy(Function(p) p).[Select](Function(g) New With {g.Key, Key .Names = g.[Select](Function(p) p)})
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -2302,7 +2302,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Private Function ConvertMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim groupIdentifier As CSS.IdentifierNameSyntax = TryCast(node.Expression, CSS.IdentifierNameSyntax)
-                If groupIdentifier IsNot Nothing AndAlso node.Name.Identifier.ValueText = "Key" AndAlso _groupContinuationNames.Contains(groupIdentifier.Identifier.ValueText) Then
+                If groupIdentifier IsNot Nothing AndAlso node.Name.Identifier.ValueText = "Key" AndAlso _groupContinuationNames.Contains(groupIdentifier.Identifier.ValueText) AndAlso _semanticModel.GetSymbolInfo(groupIdentifier).Symbol?.Kind = SymbolKind.RangeVariable Then
                     Return Factory.IdentifierName("Key").WithConvertedTriviaFrom(node)
                 End If
                 ' T.Zero on a static abstract interface member has no VB form
