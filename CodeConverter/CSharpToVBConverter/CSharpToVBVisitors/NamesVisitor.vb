@@ -115,6 +115,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If _globalSymbols.Contains(csIdentifier.ToString(), compareTypeOnly:=True, StringComparison.Ordinal) Then
                     Return (Factory.Identifier(csIdentifier.ToString()), False)
                 End If
+                If isField AndAlso baseVbIdent.Equals("value", StringComparison.InvariantCulture) AndAlso _usedIdentifiers.ContainsKey(baseVbIdent) AndAlso _usedIdentifiers(baseVbIdent).Name <> "value" Then
+                    ' the value of an accessor is always called value, whatever a parameter called value elsewhere was named
+                    Return (Factory.Identifier("value"), False)
+                End If
                 If _usedIdentifiers.ContainsKey(baseVbIdent) Then
                     Dim symbolTableEntry As SymbolTableEntry = _usedIdentifiers(baseVbIdent)
                     Return (Factory.Identifier(symbolTableEntry.Name).WithConvertedTriviaFrom(csIdentifier), symbolTableEntry.IsProperty)
@@ -554,6 +558,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If nativeType IsNot Nothing AndAlso nativeType.IsNativeIntegerType Then
                         Return Factory.IdentifierName(If(node.Identifier.Text = "nint", "IntPtr", "UIntPtr")).WithConvertedTriviaFrom(node)
                     End If
+                End If
+
+                ' var handler = Changed; reads the delegate behind a field-like event, which VB calls ChangedEvent
+                Dim eventSymbol As IEventSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IEventSymbol)
+                If eventSymbol IsNot Nothing AndAlso eventSymbol.DeclaringSyntaxReferences.Any(Function(r As SyntaxReference) TypeOf r.GetSyntax().Parent?.Parent Is CSS.EventFieldDeclarationSyntax) AndAlso
+                   (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse TypeOf node.Parent Is CSS.ArgumentSyntax OrElse TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse
+                    (TypeOf node.Parent Is CSS.AssignmentExpressionSyntax AndAlso node.Parent.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso DirectCast(node.Parent, CSS.AssignmentExpressionSyntax).Right Is node)) Then
+                    Return Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node).ValueText & "Event").WithConvertedTriviaFrom(node)
                 End If
 
                 Dim originalNameParent As SyntaxNode = node.Parent

@@ -6300,6 +6300,73 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbEventCopiedToLocal()
+            TestConversionCSharpToVisualBasic("using System;
+class Ev
+{
+    public event EventHandler Changed;
+    void Raise()
+    {
+        var handler = Changed;
+        if (handler != null) handler(this, EventArgs.Empty);
+        EventHandler copy;
+        copy = Changed;
+        Use(Changed);
+    }
+    void Use(EventHandler h) { }
+}",
+"Class Ev
+
+    Public Event Changed As EventHandler
+
+    Private Sub Raise()
+        Dim handler = ChangedEvent
+        If handler IsNot Nothing Then
+            handler(Me, EventArgs.Empty)
+        End If
+
+        Dim copy As EventHandler
+        copy = ChangedEvent
+        Use(ChangedEvent)
+    End Sub
+
+    Private Sub Use(h As EventHandler)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbEventAccessorValueAfterParameterNamedValue()
+            TestConversionCSharpToVisualBasic("using System;
+class Ev
+{
+    public delegate void Handler(object sender, int value);
+    private event EventHandler _custom;
+    public event EventHandler Custom { add { _custom += value; } remove { _custom -= value; } }
+}",
+"Class Ev
+
+    Public Delegate Sub Handler(sender As Object, _value As Integer)
+
+    Private Event _custom As EventHandler
+
+    Public Custom Event Custom As EventHandler
+        AddHandler(value As EventHandler)
+            AddHandler _custom, value
+        End AddHandler
+
+        RemoveHandler(value As EventHandler)
+            RemoveHandler _custom, value
+        End RemoveHandler
+
+        RaiseEvent(sender As Object, e As EventArgs)
+            RaiseEvent _custom(sender, e)
+        End RaiseEvent
+    End Event
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
