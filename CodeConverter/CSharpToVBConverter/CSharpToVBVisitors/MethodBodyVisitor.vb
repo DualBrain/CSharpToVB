@@ -268,7 +268,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim toValue As ExpressionSyntax
                 If iterator.IsKind(VB.SyntaxKind.SubtractAssignmentStatement) Then
-                    If condition.IsKind(CS.SyntaxKind.GreaterThanOrEqualExpression) OrElse condition.IsKind(CS.SyntaxKind.NotEqualsExpression) Then
+                    If condition.IsKind(CS.SyntaxKind.GreaterThanOrEqualExpression) Then
                         toValue = DirectCast(condition.Right.Accept(_nodesVisitor), ExpressionSyntax)
                     ElseIf condition.IsKind(CS.SyntaxKind.GreaterThanExpression) Then
                         toValue = Factory.BinaryExpression(VB.SyntaxKind.AddExpression,
@@ -279,7 +279,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return False
                     End If
                 Else
-                    If condition.IsKind(CS.SyntaxKind.LessThanOrEqualExpression) OrElse condition.IsKind(CS.SyntaxKind.NotEqualsExpression) Then
+                    If condition.IsKind(CS.SyntaxKind.LessThanOrEqualExpression) Then
                         toValue = DirectCast(condition.Right.Accept(_nodesVisitor), ExpressionSyntax)
                     ElseIf condition.IsKind(CS.SyntaxKind.LessThanExpression) Then
                         toValue = Factory.BinaryExpression(VB.SyntaxKind.SubtractExpression,
@@ -900,13 +900,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return False
                 End If
                 If iterator.IsKind(VB.SyntaxKind.SubtractAssignmentStatement) Then
-                    If condition.IsKind(CS.SyntaxKind.GreaterThanOrEqualExpression) OrElse condition.IsKind(CS.SyntaxKind.NotEqualsExpression) Then
+                    If condition.IsKind(CS.SyntaxKind.GreaterThanOrEqualExpression) Then
                     ElseIf condition.IsKind(CS.SyntaxKind.GreaterThanExpression) Then
                     Else
                         Return False
                     End If
                 Else
-                    If condition.IsKind(CS.SyntaxKind.LessThanOrEqualExpression) OrElse condition.IsKind(CS.SyntaxKind.NotEqualsExpression) Then
+                    If condition.IsKind(CS.SyntaxKind.LessThanOrEqualExpression) Then
                     ElseIf condition.IsKind(CS.SyntaxKind.LessThanExpression) Then
                     Else
                         Return False

@@ -6989,6 +6989,36 @@ Class B
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub ForLoopNotEqualsConditionIsAWhile()
+            TestConversionCSharpToVisualBasic("class A
+{
+    void M()
+    {
+        for (int p = 0; p != 5; p++) { }
+        for (int p = 10; p != 0; p--) { }
+        for (int p = 0; p < 5; p++) { }
+    }
+}",
+"Class A
+
+    Private Sub M()
+        Dim p1 As Integer = 0
+        While p1 <> 5
+            p1 += 1
+        End While
+
+        Dim p2 As Integer = 10
+        While p2 <> 0
+            p2 -= 1
+        End While
+
+        For p As Integer = 0 To 5 - 1
+        Next
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
