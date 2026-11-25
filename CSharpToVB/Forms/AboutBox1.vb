@@ -20,7 +20,7 @@ Public NotInheritable Class AboutBox1
         Me.LabelVersion.Text = $"Version {My.Application.Info.Version}"
 
         Me.LabelCopyright.Text = My.Application.Info.Copyright
-        Me.LabelCompanyName.Text = $"Created by {OriginalAuthor}"
+        Me.LabelCompanyName.Text = $"Initially created by {OriginalAuthor}"
         Me.LabelMaintainer.Text = $"Current maintainer: {CurrentMaintainer}"
         Me.LabelContributors.Text = $"Additional contributors: {String.Join(", ", s_additionalContributors)}"
         Dim codeConverterInfo As New AssemblyInfo(GetType(CodeWithOptions).Assembly)
