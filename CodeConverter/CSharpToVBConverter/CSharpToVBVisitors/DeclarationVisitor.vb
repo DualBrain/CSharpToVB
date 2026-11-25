@@ -319,6 +319,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         ' g.Key of a group by, which is only Key in VB, can't be inferred
                         Return Factory.NamedFieldInitializer(KeyKeyword, DotToken, Factory.IdentifierName("Key"), EqualsToken, inferredExpression.WithoutTrivia).WithConvertedTriviaFrom(node)
                     End If
+                    Dim csIdentifier As CSS.IdentifierNameSyntax = TryCast(node.Expression, CSS.IdentifierNameSyntax)
+                    Dim vbIdentifier As VBS.IdentifierNameSyntax = TryCast(inferredExpression, VBS.IdentifierNameSyntax)
+                    If csIdentifier IsNot Nothing AndAlso vbIdentifier IsNot Nothing AndAlso vbIdentifier.Identifier.ValueText <> csIdentifier.Identifier.ValueText Then
+                        ' the variable was renamed, the member keeps the name it has in C#
+                        Return Factory.NamedFieldInitializer(KeyKeyword, DotToken, Factory.IdentifierName(csIdentifier.Identifier.ValueText), EqualsToken, inferredExpression.WithoutTrivia).WithConvertedTriviaFrom(node)
+                    End If
                     Return Factory.InferredFieldInitializer(inferredExpression).WithConvertedTriviaFrom(node)
                 Else
                     Dim nameWithTrivia As VBS.IdentifierNameSyntax = DirectCast(node.NameEquals.Name.Accept(Me), VBS.IdentifierNameSyntax)

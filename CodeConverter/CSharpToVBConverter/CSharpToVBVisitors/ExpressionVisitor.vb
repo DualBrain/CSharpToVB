@@ -3042,8 +3042,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim nodeType As CSS.GenericNameSyntax = TryCast(node.Type, CSS.GenericNameSyntax)
                 If nodeType IsNot Nothing Then
                     Dim argumentList As CSS.TypeArgumentListSyntax = nodeType.TypeArgumentList
-                    If argumentList.Arguments.Count = 1 AndAlso argumentList.Arguments(0).IsKind(CS.SyntaxKind.OmittedTypeArgument) Then
-                        Return Factory.GetTypeExpression(Factory.ParseTypeName($"{nodeType.Identifier.ValueText}()"))
+                    If argumentList.Arguments.All(Function(a) a.IsKind(CS.SyntaxKind.OmittedTypeArgument)) Then
+                        ' typeof(List<>) is GetType(List(Of )), one comma per extra type argument
+                        Return Factory.GetTypeExpression(Factory.ParseTypeName($"{nodeType.Identifier.ValueText}(Of {New String(","c, argumentList.Arguments.Count - 1)})"))
                     End If
                 End If
                 Return Factory.GetTypeExpression(GetTypeSyntaxFromPossibleAddressOf(node.Type.Accept(Me)))

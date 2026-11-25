@@ -6750,6 +6750,39 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub OpenGenericTypeOfAndRenamedAnonymousMember()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+class A
+{
+    class P { }
+    void M(List<string> ps)
+    {
+        var t1 = typeof(List<>);
+        var t2 = typeof(Dictionary<,>);
+        var q = from p in ps select p;
+        var l = ps.Select((p, i) => new { p, i }).Where(t => t.i % 2 == 0).Select(t => t.p).ToList();
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Class A
+
+    Class P
+    End Class
+
+    Private Sub M(ps As List(Of String))
+        Dim t1 As System.Type = GetType(List(Of ))
+        Dim t2 As System.Type = GetType(Dictionary(Of , ))
+        Dim q As Collections.Generic.IEnumerable(Of String) = From p1 In ps Select p1
+        Dim l = ps.[Select](Function(p1, i) New With {Key .p = p1, i}).Where(Function(t) t.i Mod 2 = 0).[Select](Function(t) t.p).ToList()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
