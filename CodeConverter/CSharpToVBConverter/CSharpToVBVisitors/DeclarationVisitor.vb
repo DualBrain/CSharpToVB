@@ -1246,6 +1246,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    (node.Modifiers.Any(CS.SyntaxKind.AbstractKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.VirtualKeyword)) Then
                     Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
                 End If
+                If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) Then
+                    Return FlagUnsupportedStatements(node, "static interface members", commentOutOriginalStatements:=True)
+                End If
+                If node.DescendantNodes().OfType(Of CSS.FieldExpressionSyntax).Any Then
+                    Return FlagUnsupportedStatements(node, "the field keyword in a property accessor", commentOutOriginalStatements:=True)
+                End If
                 Dim savedNeedEndUsingCount As Integer = _neededEndUsingCount
                 Try
 

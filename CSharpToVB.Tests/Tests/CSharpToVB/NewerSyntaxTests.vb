@@ -1239,16 +1239,10 @@ End Module")
             TestConversionCSharpToVisualBasic("public class C { public string Message { get; set => field = value ?? throw new System.ArgumentNullException(nameof(value)); } }",
 "Public Class C
 
-    Public Property Message As String
-        Get
-        End Get
+    ' TODO: Visual Basic does not support the field keyword in a property accessor.
+    ' Original statement:
+    ' public string Message { get; set => field = value ?? throw new System.ArgumentNullException(nameof(value)); }
 
-        Set(value As String)
-            ' TODO: Visual Basic does not support the field keyword in a property accessor.
-            ' Original statement:
-            ' => field = value ?? throw new System.ArgumentNullException(nameof(value))
-        End Set
-    End Property
 End Class")
         End Sub
 
@@ -3811,6 +3805,46 @@ public class Interp41
 
         Return $""value: {tempVar} and {s.Length}""
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbStaticInterfaceMembersFlagged()
+            TestConversionCSharpToVisualBasic("using System;
+public interface ILog33
+{
+    void Log(string m);
+    void Warn(string m) => Log(""WARN "" + m);
+    static string Prefix { get; set; } = "">"";
+    static void Hello() => Console.WriteLine(""hi"");
+}
+public class Log33 : ILog33
+{
+    public void Log(string m) => Console.WriteLine(m);
+}",
+"Public Interface ILog33
+
+    Sub Log(m As String)
+    ' TODO: Visual Basic does not support default interface members.
+    ' Original statement:
+    ' void Warn(string m) => Log(""WARN "" + m);
+
+    ' TODO: Visual Basic does not support static interface members.
+    ' Original statement:
+    ' static string Prefix { get; set; } = "">"";
+
+    ' TODO: Visual Basic does not support default interface members.
+    ' Original statement:
+    ' static void Hello() => Console.WriteLine(""hi"");
+
+End Interface
+
+Public Class Log33
+    Implements ILog33
+
+    Public Sub Log(m As String) Implements ILog33.Log
+        Call Console.WriteLine(m)
+    End Sub
 End Class")
         End Sub
 
