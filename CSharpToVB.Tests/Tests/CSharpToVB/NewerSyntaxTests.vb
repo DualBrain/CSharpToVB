@@ -4691,6 +4691,22 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbStructPropertyInitializer()
+            TestConversionCSharpToVisualBasic("public struct S75
+{
+    public int X { get; set; } = 5;
+    public static int Count { get; set; } = 1;
+}",
+"Public Structure S75
+
+    ' TODO: Visual Basic does not allow initializers on structure properties, set the value in a constructor
+    Public Property X As Integer
+    Public Shared Property Count As Integer = 1
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

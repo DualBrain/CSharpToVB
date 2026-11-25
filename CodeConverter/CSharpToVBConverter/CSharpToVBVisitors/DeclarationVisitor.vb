@@ -1268,6 +1268,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitPropertyDeclaration(node As CSS.PropertyDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                Dim convertedProperty As VB.VisualBasicSyntaxNode = Me.ConvertPropertyDeclaration(node)
+                If convertedProperty IsNot Nothing AndAlso Me.IsStructInstanceInitializer(node) Then
+                    Return convertedProperty.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic does not allow initializers on structure properties, set the value in a constructor"), VbEolTrivia))
+                End If
+                Return convertedProperty
+            End Function
+
+            Private Function IsStructInstanceInitializer(node As CSS.PropertyDeclarationSyntax) As Boolean
+                Return node.Initializer IsNot Nothing AndAlso Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not Me.PropertyInitializerUsesPrimaryConstructorParameter(node) AndAlso
+                       (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration))
+            End Function
+
+            Private Function ConvertPropertyDeclaration(node As CSS.PropertyDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
                     Return FlagUnsupportedStatements(node, "partial properties", commentOutOriginalStatements:=True)
                 End If
@@ -1503,7 +1516,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     ' An initializer that uses a primary constructor parameter is moved into the constructor
-                    Dim initializer As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing OrElse Me.PropertyInitializerUsesPrimaryConstructorParameter(node), Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)))
+                    Dim initializer As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing OrElse Me.PropertyInitializerUsesPrimaryConstructorParameter(node) OrElse Me.IsStructInstanceInitializer(node), Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)))
                     Dim keyword As SyntaxToken
 
                     If modifiers.Count = 0 Then
