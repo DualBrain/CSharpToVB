@@ -1246,9 +1246,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim rightNodeIsChar As Boolean = If(typeRight?.Equals("char", StringComparison.Ordinal), False)
                     If isIntegerMathOperation AndAlso (leftNodeIsChar OrElse rightNodeIsChar) Then
                         Return Factory.BinaryExpression(kind,
-                                                       If(leftNodeIsChar, FactoryAscW(leftExp), leftExp),
+                                                       If(leftNodeIsChar AndAlso Not IsAscWCall(leftExp), FactoryAscW(leftExp), leftExp),
                                                         operatorToken,
-                                                        If(rightNodeIsChar, FactoryAscW(rightExp), rightExp)
+                                                        If(rightNodeIsChar AndAlso Not IsAscWCall(rightExp), FactoryAscW(rightExp), rightExp)
                                                         )
 
                     End If
@@ -1283,6 +1283,37 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     Dim exprTypeStr As String = _semanticModel.GetTypeInfo(node.Expression).Type?.ToString
                     Dim fixExpr As ExpressionSyntax = Factory.IdentifierName("Fix")
+                    If _semanticModel.GetTypeInfo(node.Expression).Type?.SpecialType = SpecialType.System_Char AndAlso
+                       type.SpecialType >= SpecialType.System_SByte AndAlso type.SpecialType <= SpecialType.System_Double AndAlso type.SpecialType <> SpecialType.System_Char Then
+                        ' The number of a character is AscW(c), converted to the type asked for
+                        Dim charCode As ExpressionSyntax = FactoryAscW(expr)
+                        Dim numberCast As ExpressionSyntax
+                        Select Case type.SpecialType
+                            Case SpecialType.System_SByte
+                                numberCast = Factory.PredefinedCastExpression(CSByteKeyword, charCode)
+                            Case SpecialType.System_Byte
+                                numberCast = Factory.PredefinedCastExpression(CByteKeyword, charCode)
+                            Case SpecialType.System_Int16
+                                numberCast = Factory.PredefinedCastExpression(CShortKeyword, charCode)
+                            Case SpecialType.System_UInt16
+                                numberCast = Factory.PredefinedCastExpression(CUShortKeyword, charCode)
+                            Case SpecialType.System_UInt32
+                                numberCast = Factory.PredefinedCastExpression(CUIntKeyword, charCode)
+                            Case SpecialType.System_Int64
+                                numberCast = Factory.PredefinedCastExpression(CLngKeyword, charCode)
+                            Case SpecialType.System_UInt64
+                                numberCast = Factory.PredefinedCastExpression(CULngKeyword, charCode)
+                            Case SpecialType.System_Single
+                                numberCast = Factory.PredefinedCastExpression(CSngKeyword, charCode)
+                            Case SpecialType.System_Double
+                                numberCast = Factory.PredefinedCastExpression(CDblKeyword, charCode)
+                            Case SpecialType.System_Decimal
+                                numberCast = Factory.PredefinedCastExpression(CDecKeyword, charCode)
+                            Case Else
+                                numberCast = charCode
+                        End Select
+                        Return numberCast.WithConvertedTriviaFrom(node)
+                    End If
                     Select Case type.SpecialType
                         Case SpecialType.System_Object
                             cTypeExpression = Factory.PredefinedCastExpression(CObjKeyword, expr)
@@ -1608,6 +1639,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Sub
 
             Public Overrides Function VisitElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Return Me.WithNativeIntegerConversion(node, Me.ConvertElementAccessExpression(node))
+            End Function
+
+            Private Function ConvertElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If node.ArgumentList.Arguments.Count = 1 AndAlso node.ArgumentList.Arguments(0).Expression.IsKind(CS.SyntaxKind.RangeExpression) Then
                     Return Me.ConvertRangeElementAccess(node, CType(node.ArgumentList.Arguments(0).Expression, CSS.RangeExpressionSyntax))
                 End If
@@ -1957,6 +1992,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Return Me.WithNativeIntegerConversion(node, Me.ConvertInvocationExpression(node))
+            End Function
+
+            Private Function ConvertInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If Me.IsNameOfExpression(node) Then
                     ' VB can't write nameof(List<>), but the compiler already knows the name
                     If node.ArgumentList.Arguments.Single.Expression.DescendantNodesAndSelf.OfType(Of CSS.OmittedTypeArgumentSyntax).Any Then
@@ -2036,12 +2075,47 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' A Char is a number to C# wherever a number is expected (int i = c; c < 100), VB needs AscW for that
+            ''' </summary>
+            Private Function CharToNumber(csNode As CSS.ExpressionSyntax, vbExpression As ExpressionSyntax) As ExpressionSyntax
+                If TypeOf csNode.Parent Is CSS.CastExpressionSyntax Then
+                    Return Nothing
+                End If
+                Dim info As TypeInfo = _semanticModel.GetTypeInfo(csNode)
+                If info.Type Is Nothing OrElse info.ConvertedType Is Nothing OrElse info.Type.SpecialType <> SpecialType.System_Char Then
+                    Return Nothing
+                End If
+                If info.ConvertedType.SpecialType < SpecialType.System_SByte OrElse info.ConvertedType.SpecialType > SpecialType.System_Double OrElse
+                   info.ConvertedType.SpecialType = SpecialType.System_Char Then
+                    Return Nothing
+                End If
+                Dim binary As CSS.BinaryExpressionSyntax = TryCast(csNode.Parent, CSS.BinaryExpressionSyntax)
+                If binary IsNot Nothing Then
+                    ' VB compares two Chars as they are
+                    Dim other As CSS.ExpressionSyntax = If(binary.Left Is csNode, binary.Right, binary.Left)
+                    If _semanticModel.GetTypeInfo(other).Type?.SpecialType = SpecialType.System_Char Then
+                        Return Nothing
+                    End If
+                End If
+                Return FactoryAscW(vbExpression.WithoutTrivia).WithTriviaFrom(vbExpression)
+            End Function
+
+            Private Shared Function IsAscWCall(expression As ExpressionSyntax) As Boolean
+                Dim invocation As InvocationExpressionSyntax = TryCast(expression, InvocationExpressionSyntax)
+                Return invocation IsNot Nothing AndAlso TypeOf invocation.Expression Is IdentifierNameSyntax AndAlso DirectCast(invocation.Expression, IdentifierNameSyntax).Identifier.ValueText = "AscW"
+            End Function
+
+            ''' <summary>
             ''' IntPtr and UIntPtr convert to and from the other numbers only explicitly in VB
             ''' </summary>
             Friend Function WithNativeIntegerConversion(csNode As CSS.ExpressionSyntax, vbNode As VB.VisualBasicSyntaxNode) As VB.VisualBasicSyntaxNode
                 Dim vbExpression As ExpressionSyntax = TryCast(vbNode, ExpressionSyntax)
                 If vbExpression Is Nothing OrElse csNode.Parent Is Nothing Then
                     Return vbNode
+                End If
+                Dim charAsNumber As ExpressionSyntax = Me.CharToNumber(csNode, vbExpression)
+                If charAsNumber IsNot Nothing Then
+                    Return charAsNumber
                 End If
                 Dim info As TypeInfo = _semanticModel.GetTypeInfo(csNode)
                 If info.Type Is Nothing OrElse info.ConvertedType Is Nothing OrElse info.Type.IsErrorType OrElse info.ConvertedType.IsErrorType OrElse SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType) Then
@@ -2199,6 +2273,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Return Me.WithNativeIntegerConversion(node, Me.ConvertMemberAccessAsValue(node))
+            End Function
+
+            Private Function ConvertMemberAccessAsValue(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertMemberAccessExpression(node)
                 ' var f = Console.ReadLine; is a method group, which VB only converts to a delegate with AddressOf
                 If TypeOf node.Parent Is CSS.EqualsValueClauseSyntax AndAlso TypeOf converted Is ExpressionSyntax AndAlso
@@ -2385,6 +2463,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitParenthesizedExpression(node As CSS.ParenthesizedExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Return Me.WithNativeIntegerConversion(node, Me.ConvertParenthesizedExpression(node))
+            End Function
+
+            Private Function ConvertParenthesizedExpression(node As CSS.ParenthesizedExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim expr As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax)
                 If TypeOf expr Is CTypeExpressionSyntax OrElse
                    TypeOf expr Is IdentifierNameSyntax OrElse

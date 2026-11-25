@@ -5632,6 +5632,81 @@ Class S
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCharToNumberConversions()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    int field = 'a';
+    static int Code(char c) => c;
+    static int Code2(char c) { return c; }
+    static long Wide(char c) => c;
+    static void Take(int i) { }
+    static void M(char c, string s)
+    {
+        int a = c;
+        long b = c;
+        double d = c;
+        int e;
+        e = c;
+        Take(c);
+        Take(s[0]);
+        int f = s[1];
+        int[] arr = { 'a', c };
+        var g = (int)c;
+        int h = 'z';
+        int k = c + 1;
+        char back = (char)e;
+        bool cmp = c < 100;
+        bool cmp2 = c == 65;
+        int sum = 0; sum += c;
+        switch (c) { case 'a': break; }
+    }
+}",
+"Class C
+
+    Private field As Integer = AscW(""a""c)
+
+    Private Shared Function Code(c1 As Char) As Integer
+        Return AscW(c1)
+    End Function
+
+    Private Shared Function Code2(c1 As Char) As Integer
+        Return AscW(c1)
+    End Function
+
+    Private Shared Function Wide(c1 As Char) As Long
+        Return AscW(c1)
+    End Function
+
+    Private Shared Sub Take(i As Integer)
+    End Sub
+
+    Private Shared Sub M(c1 As Char, s As String)
+        Dim a As Integer = AscW(c1)
+        Dim b As Long = AscW(c1)
+        Dim d As Double = AscW(c1)
+        Dim e As Integer
+        e = AscW(c1)
+        Take(AscW(c1))
+        Take(AscW(s(0)))
+        Dim f As Integer = AscW(s(1))
+        Dim arr As Integer() = {AscW(""a""c), AscW(c1)}
+        Dim g = AscW(c1)
+        Dim h As Integer = AscW(""z""c)
+        Dim k As Integer = AscW(c1) + 1
+        Dim back = ChrW(e)
+        Dim cmp As Boolean = AscW(c1) < 100
+        Dim cmp2 As Boolean = AscW(c1) = 65
+        Dim sum = 0
+        sum += AscW(c1)
+        Select Case c1
+            Case ""a""c '
+        End Select
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

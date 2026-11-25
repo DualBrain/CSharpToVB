@@ -44,8 +44,8 @@ End Module")
 "Module TestClass
 
     Private Sub Test()
-        Dim a = AscW(""A""c)
-        Dim b As Decimal = AscW(""B""c)
+        Dim a = CByte(AscW(""A""c))
+        Dim b As Decimal = CByte(AscW(""B""c))
     End Sub
 
 End Module")
