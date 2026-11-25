@@ -3997,6 +3997,44 @@ public class Discard27
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbLambdaDiscardParameters()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class Discard100
+{
+    public void M()
+    {
+        Func<int, string, bool> f = (_, _) => true;
+        Action<object, EventArgs> h = (_, _) => { };
+        var d = new Dictionary<int, int>();
+        foreach (var (_, v) in d) Console.WriteLine(v);
+        if (d is { Count: > 0 } && d.TryGetValue(1, out _)) { }
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Discard100
+
+    Public Sub M()
+        Dim f As Func(Of Integer, String, Boolean) = Function(__1, __2) True
+        Dim h As Action(Of Object, EventArgs) = Sub(__1, __2)
+                                                End Sub
+        Dim d As Collections.Generic.Dictionary(Of Integer, Integer) = New Dictionary(Of Integer, Integer)
+        For Each tempTuple In d
+            Dim discard
+            Dim v As Integer
+            Call tempTuple.Deconstruct(discard, v)
+            Console.WriteLine(v)
+        Next
+
+        Dim discard1 As Integer
+        If (d IsNot Nothing AndAlso d.Count > 0) AndAlso d.TryGetValue(1, discard1) Then
+        End If
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

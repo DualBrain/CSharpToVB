@@ -212,6 +212,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim baseIdent As String = If(isBracketNeeded, $"[{csIdentifier.ValueText}]", csIdentifier.ValueText)
                 If baseIdent = "_" Then
                     baseIdent = "__"
+                    Dim discardParameter As CSS.ParameterSyntax = TryCast(csIdentifier.Parent, CSS.ParameterSyntax)
+                    Dim siblingParameters As IEnumerable(Of CSS.ParameterSyntax) = TryCast(discardParameter?.Parent, CSS.ParameterListSyntax)?.Parameters
+                    If siblingParameters IsNot Nothing AndAlso siblingParameters.Count(Function(p As CSS.ParameterSyntax) p.Identifier.ValueText = "_") > 1 Then
+                        ' lambda (_, _) => 0 has several discards, VB needs distinct names
+                        Return Factory.Identifier("__" & (siblingParameters.ToList.IndexOf(discardParameter) + 1).ToString(Globalization.CultureInfo.InvariantCulture)).WithConvertedTriviaFrom(csIdentifier)
+                    End If
                 End If
                 ' Don't Change Qualified Names
                 If isQualifiedNameOrTypeName Then
