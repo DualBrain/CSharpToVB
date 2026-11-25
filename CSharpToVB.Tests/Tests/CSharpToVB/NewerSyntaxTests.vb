@@ -7281,6 +7281,33 @@ End Class")
         Return L + M + big
     End Function
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub IntConstantConvertedToUnsignedKeepsTheType()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void F(uint ui, ulong ul)
+    {
+        var r14 = ui + 1;
+        var r15 = ul * 2;
+        ulong w = 5;
+        ui = ui + 2;
+        var c = ui > 3;
+        var d = ul == 0;
+    }
+}",
+"Class C
+
+    Private Sub F(ui As UInteger, ul As ULong)
+        Dim r14 As UInteger = ui + 1UI
+        Dim r15 As ULong = ul * 2UL
+        Dim w As ULong = 5UL
+        ui = ui + 2UI
+        Dim c1 = ui > 3UI
+        Dim d = ul = 0UL
+    End Sub
+End Class")
         End SubEnd Class
 
 End Namespace

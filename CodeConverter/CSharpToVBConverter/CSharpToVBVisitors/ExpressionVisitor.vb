@@ -2280,7 +2280,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Return Me.WithNativeIntegerConversion(node, Me.ConvertLiteralExpression(node))
+                Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertLiteralExpression(node)
+                If node.IsKind(CS.SyntaxKind.NumericLiteralExpression) AndAlso TypeOf node.Token.Value Is Integer AndAlso TypeOf converted Is LiteralExpressionSyntax Then
+                    ' an int constant that C# converts to uint or ulong stays that type, VB would widen the other operand to Long or Decimal
+                    Dim convertedType As SpecialType = _semanticModel.GetTypeInfo(node).ConvertedType.SpecialType
+                    If convertedType = SpecialType.System_UInt32 OrElse convertedType = SpecialType.System_UInt64 Then
+                        converted = Factory.ParseExpression(converted.ToString().Trim() & If(convertedType = SpecialType.System_UInt32, "UI", "UL")).WithTriviaFrom(converted)
+                    End If
+                End If
+                Return Me.WithNativeIntegerConversion(node, converted)
             End Function
 
             ''' <summary>
