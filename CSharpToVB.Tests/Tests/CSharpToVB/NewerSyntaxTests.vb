@@ -7515,6 +7515,33 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub BitwiseCompoundWithCharOnUnsigned()
+            TestConversionCSharpToVisualBasic("class C
+{
+    ulong Hash(string s) { ulong h = 14695981039346656037UL; foreach (char c in s) { h ^= c; h *= 1099511628211UL; } return h; }
+    uint F(char c, uint u) { u |= c; u &= c; return u; }
+}",
+"Class C
+
+    Private Function Hash(s As String) As ULong
+        Dim h = 14695981039346656037UL
+        For Each c1 In s
+            h = h Xor CULng(AscW(c1))
+            h *= 1099511628211UL
+        Next
+
+        Return h
+    End Function
+
+    Private Function F(c1 As Char, u As UInteger) As UInteger
+        u = u Or CUInt(AscW(c1))
+        u = u And CUInt(AscW(c1))
+        Return u
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

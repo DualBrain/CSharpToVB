@@ -455,7 +455,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                CS.SyntaxKind.OrAssignmentExpression,
                                CS.SyntaxKind.ExclusiveOrAssignmentExpression,
                                CS.SyntaxKind.ModuloAssignmentExpression) Then
-                    Return Factory.SimpleAssignmentStatement(leftNode, Factory.BinaryExpression(kind, leftNode.WithoutTrivia, operatorToken, rightNode.WithoutTrivia))
+                    Dim bitwiseRight As ExpressionSyntax = rightNode.WithoutTrivia
+                    If IsAscWCall(bitwiseRight) Then
+                        ' h ^= c with an unsigned left side: the character code has to be unsigned too
+                        Select Case _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType
+                            Case SpecialType.System_UInt64
+                                bitwiseRight = Factory.ParseExpression($"CULng({bitwiseRight})")
+                            Case SpecialType.System_UInt32
+                                bitwiseRight = Factory.ParseExpression($"CUInt({bitwiseRight})")
+                            Case SpecialType.System_Int64
+                                bitwiseRight = Factory.ParseExpression($"CLng({bitwiseRight})")
+                        End Select
+                    End If
+                    Return Factory.SimpleAssignmentStatement(leftNode, Factory.BinaryExpression(kind, leftNode.WithoutTrivia, operatorToken, bitwiseRight))
                 End If
                 If (kind = VB.SyntaxKind.AddAssignmentStatement OrElse kind = VB.SyntaxKind.SubtractAssignmentStatement) AndAlso
                     _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_Char Then
