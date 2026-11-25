@@ -7124,6 +7124,43 @@ Class C
     End Function
 End Class")
         End Sub
+
+        <Fact>
+        Public Shared Sub UserDefinedEqualityIsNotReferenceComparison()
+            TestConversionCSharpToVisualBasic("class Animal
+{
+    public string Name;
+    public static bool operator ==(Animal a, Animal b) => a.Name == b.Name;
+    public static bool operator !=(Animal a, Animal b) => !(a == b);
+    public override bool Equals(object o) => true;
+    public override int GetHashCode() => 0;
+    bool F(Animal a, Animal b) => a == b || a != null || b == null;
+}",
+"Class Animal
+
+    Public Name As String
+
+    Public Shared Operator =(a As Animal, b As Animal) As Boolean
+        Return a.Name = b.Name
+    End Operator
+
+    Public Shared Operator <>(a As Animal, b As Animal) As Boolean
+        Return Not (a = b)
+    End Operator
+
+    Public Overrides Function Equals(o As Object) As Boolean
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return 0
+    End Function
+
+    Private Function F(a As Animal, b As Animal) As Boolean
+        Return a = b OrElse a IsNot Nothing OrElse b Is Nothing
+    End Function
+End Class")
+        End Sub
 End Class
 
 End Namespace

@@ -1347,6 +1347,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     leftExp = CType(leftNode, ExpressionSyntax).AdjustExpressionTrivia(adjustLeading:=True, directiveNotAllowed:=False)
                     Dim isReferenceType As Boolean = node.Left.IsReferenceComparison(node.Right, _semanticModel)
+                    If isReferenceType AndAlso TypeOf node Is CSS.BinaryExpressionSyntax Then
+                        ' A user defined == or != must be called, Is would compare the references
+                        Dim operatorMethod As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                        If operatorMethod IsNot Nothing AndAlso operatorMethod.MethodKind = MethodKind.UserDefinedOperator Then
+                            isReferenceType = False
+                        End If
+                    End If
                     Dim isIntegerMathOperation As Boolean = False
                     operatorToken = kind.GetOperatorToken(isReferenceType, isIntegerMathOperation).WithConvertedTriviaFrom(node.OperatorToken)
                     If operatorToken.HasLeadingTrivia Then
