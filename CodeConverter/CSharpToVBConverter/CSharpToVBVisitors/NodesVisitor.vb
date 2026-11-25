@@ -31,6 +31,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End Get
             End Property
 
+            ''' <summary>
+            ''' x ?? throw ... is the value of a nullable x, not the nullable
+            ''' </summary>
+            Friend Function ValueOfNullableOperand(csOperand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax) As VBS.ExpressionSyntax
+                Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(csOperand).Type
+                If operandType IsNot Nothing AndAlso operandType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    Return Factory.SimpleMemberAccessExpression(vbOperand.WithoutTrivia, DotToken, Factory.IdentifierName("Value")).WithTriviaFrom(vbOperand)
+                End If
+                Return vbOperand
+            End Function
+
             Friend Function IsObjectExpression(expression As CSS.ExpressionSyntax) As Boolean
                 Dim expressionType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
                 Return expressionType IsNot Nothing AndAlso expressionType.SpecialType = SpecialType.System_Object

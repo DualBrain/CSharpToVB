@@ -1397,6 +1397,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Else
                             variableName = Factory.Identifier(_nodesVisitor.GetUniqueVariableNameInScope(node, "discard", _nodesVisitor._usedIdentifiers))
                             variableType = Nothing
+                            ' the type of the Deconstruct parameter that the discard stands for
+                            Dim deconstructMethod As IMethodSymbol = elementType.GetMembers("Deconstruct").OfType(Of IMethodSymbol).FirstOrDefault(Function(m As IMethodSymbol) m.Parameters.Length = designation.Variables.Count)
+                            If deconstructMethod IsNot Nothing Then
+                                variableType = deconstructMethod.Parameters(e.Index).Type.ConvertToType()
+                            End If
                         End If
                         If elementType.IsTupleType Then
                             deconstruction.Add(FactoryDimStatement(variableName,

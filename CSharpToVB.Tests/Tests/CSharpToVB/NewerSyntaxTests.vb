@@ -4022,7 +4022,7 @@ Public Class Discard100
                                                 End Sub
         Dim d As Collections.Generic.Dictionary(Of Integer, Integer) = New Dictionary(Of Integer, Integer)
         For Each tempTuple In d
-            Dim discard
+            Dim discard As Integer
             Dim v As Integer
             Call tempTuple.Deconstruct(discard, v)
             Console.WriteLine(v)
@@ -5251,6 +5251,65 @@ End Class")
 
         Return tempVar
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbStrictGaps()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+class C
+{
+    int M(int? v) { return v ?? throw new InvalidOperationException(); }
+    void N(Func<object> o, Func<string> g, object x)
+    {
+        Console.WriteLine(""a"" + o() + g() + x);
+        string s = ""v="" + x;
+    }
+    void P()
+    {
+        nint a = 5;
+        nuint b = 7;
+        long l = a;
+    }
+    bool Q(int bar) { return bar == default; }
+    void R(Dictionary<int, int> d)
+    {
+        foreach (var (_, v) in d) Console.WriteLine(v);
+    }
+}",
+"Imports System.Collections.Generic
+
+Class C
+
+    Private Function M(v As Integer?) As Integer
+        If v Is Nothing Then Throw New InvalidOperationException
+        Return v.Value
+    End Function
+
+    Private Sub N(o As Func(Of Object), g As Func(Of String), x As Object)
+        Console.WriteLine(""a"" & Convert.ToString(o()) & g() & Convert.ToString(x))
+        Dim s As String = ""v="" & Convert.ToString(x)
+    End Sub
+
+    Private Sub P()
+        Dim a As IntPtr = CType(5, IntPtr)
+        Dim b As UIntPtr = CType(7, UIntPtr)
+        Dim l As Long = CType(a, Int64)
+    End Sub
+
+    Private Function Q(bar As Integer) As Boolean
+        Return bar = CType(Nothing, Integer)
+    End Function
+
+    Private Sub R(d As Dictionary(Of Integer, Integer))
+        For Each tempTuple In d
+            Dim discard As Integer
+            Dim v As Integer
+            Call tempTuple.Deconstruct(discard, v)
+            Console.WriteLine(v)
+        Next
+    End Sub
 End Class")
         End Sub
 

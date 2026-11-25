@@ -418,7 +418,7 @@ End Class")
 
     Public ReadOnly Property Foo As Boolean
         Get
-            Return (Bar = CType(Nothing, Boolean))
+            Return (Bar = CType(Nothing, Integer))
         End Get
     End Property
 

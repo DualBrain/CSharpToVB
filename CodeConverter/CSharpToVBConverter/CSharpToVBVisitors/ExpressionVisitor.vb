@@ -1046,6 +1046,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return MyBaseExpression
             End Function
 
+            ''' <summary>
+            ''' An Object can't be an operand of & with Option Strict On, Convert.ToString gives what C# concatenates (nothing for null)
+            ''' </summary>
+            Private Function ObjectOperandAsString(csOperand As CSS.ExpressionSyntax, vbOperand As VB.VisualBasicSyntaxNode) As VB.VisualBasicSyntaxNode
+                Dim vbExpression As ExpressionSyntax = TryCast(vbOperand, ExpressionSyntax)
+                If vbExpression IsNot Nothing AndAlso Me.IsObjectExpression(csOperand) Then
+                    Return Factory.ParseExpression($"Convert.ToString({vbExpression.WithoutTrivia})").WithTriviaFrom(vbExpression)
+                End If
+                Return vbOperand
+            End Function
+
             Public Overrides Function VisitBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim operatorToken As SyntaxToken
                 Try
@@ -1081,11 +1092,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 csNodesOrTokens.Add(n)
                             End If
                         Next
-                        Dim vbNode As VB.VisualBasicSyntaxNode = CType(CType(csNodesOrTokens(0), SyntaxNode), CSS.ExpressionSyntax).Accept(Me)
+                        Dim vbNode As VB.VisualBasicSyntaxNode = Me.ObjectOperandAsString(CType(CType(csNodesOrTokens(0), SyntaxNode), CSS.ExpressionSyntax), CType(CType(csNodesOrTokens(0), SyntaxNode), CSS.ExpressionSyntax).Accept(Me))
                         retExp = CType(vbNode.ConvertAndModifyNodeTrivia(csNodesOrTokens, 0, isStatement:=False), ExpressionSyntax)
                         For nodeOrTokenIndex As Integer = 1 To csNodesOrTokens.Count - 1 Step 2
                             operatorToken = AmpersandToken.ConvertAndModifyTokenTrivia(csNodesOrTokens, nodeOrTokenIndex)
-                            vbNode = CType(CType(csNodesOrTokens(nodeOrTokenIndex + 1), SyntaxNode), CSS.ExpressionSyntax).Accept(Me)
+                            vbNode = Me.ObjectOperandAsString(CType(CType(csNodesOrTokens(nodeOrTokenIndex + 1), SyntaxNode), CSS.ExpressionSyntax), CType(CType(csNodesOrTokens(nodeOrTokenIndex + 1), SyntaxNode), CSS.ExpressionSyntax).Accept(Me))
                             rightNode = vbNode.ConvertAndModifyNodeTrivia(csNodesOrTokens, nodeOrTokenIndex + 1, isStatement:=False)
                             retExp = Factory.ConcatenateExpression(retExp,
                                                                    operatorToken,
@@ -1142,7 +1153,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                statements,
                                                                                                elseClause:=Nothing).WithTrailingEol
                                 GetStatementWithIssues(node).AddMarker(ifBlock, StatementHandlingOption.PrependStatement, allowDuplicates:=False)
-                                Return leftNode
+                                Return Me.ValueOfNullableOperand(node.Left, DirectCast(leftNode, ExpressionSyntax))
                             Else
                                 Stop
                             End If
@@ -2021,6 +2032,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Return Me.WithNativeIntegerConversion(node, Me.ConvertLiteralExpression(node))
+            End Function
+
+            ''' <summary>
+            ''' IntPtr and UIntPtr convert to and from the other numbers only explicitly in VB
+            ''' </summary>
+            Friend Function WithNativeIntegerConversion(csNode As CSS.ExpressionSyntax, vbNode As VB.VisualBasicSyntaxNode) As VB.VisualBasicSyntaxNode
+                Dim vbExpression As ExpressionSyntax = TryCast(vbNode, ExpressionSyntax)
+                If vbExpression Is Nothing OrElse csNode.Parent Is Nothing Then
+                    Return vbNode
+                End If
+                Dim info As TypeInfo = _semanticModel.GetTypeInfo(csNode)
+                If info.Type Is Nothing OrElse info.ConvertedType Is Nothing OrElse info.Type.IsErrorType OrElse info.ConvertedType.IsErrorType OrElse SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType) Then
+                    Return vbNode
+                End If
+                Dim fromNative As Boolean = TypeOf info.Type Is INamedTypeSymbol AndAlso DirectCast(info.Type, INamedTypeSymbol).IsNativeIntegerType
+                Dim toNative As Boolean = TypeOf info.ConvertedType Is INamedTypeSymbol AndAlso DirectCast(info.ConvertedType, INamedTypeSymbol).IsNativeIntegerType
+                If (fromNative Xor toNative) AndAlso info.ConvertedType.SpecialType <> SpecialType.System_Object Then
+                    Dim targetName As String = If(toNative, If(info.ConvertedType.SpecialType = SpecialType.System_UIntPtr, "UIntPtr", "IntPtr"), info.ConvertedType.ToString)
+                    Return Factory.CTypeExpression(vbExpression.WithoutTrivia, If(toNative, Factory.ParseTypeName(targetName), If(info.ConvertedType.SpecialType <> SpecialType.None, Factory.ParseTypeName(info.ConvertedType.Name), info.ConvertedType.ConvertToType()))).WithTriviaFrom(vbExpression)
+                End If
+                Return vbNode
+            End Function
+
+            Private Function ConvertLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If node.IsKind(CS.SyntaxKind.Utf8StringLiteralExpression) Then
                     ' "text"u8 is a span of bytes, the encoder gives the same bytes
                     Dim utf8Text As String = node.Token.ValueText.Replace(Quote, DoubleQuote, StringComparison.Ordinal)
@@ -2122,6 +2158,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                       type
                                                       )
                         Case CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression
+                            ' default takes the type of the other operand
+                            Dim comparedType As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                            If comparedType IsNot Nothing AndAlso Not comparedType.IsErrorType AndAlso Not comparedType.IsTupleType AndAlso comparedType.SpecialType <> SpecialType.System_Object Then
+                                Return Factory.CTypeExpression(NothingExpression, ConvertToType(comparedType))
+                            End If
                             Return Factory.CTypeExpression(
                                                       NothingExpression,
                                                       Factory.PredefinedType(BooleanKeyword)

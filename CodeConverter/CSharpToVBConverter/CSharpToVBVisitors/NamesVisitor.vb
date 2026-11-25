@@ -494,6 +494,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
+                Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertIdentifierName(node)
+                If TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse TypeOf node.Parent Is CSS.NameColonSyntax Then
+                    Return converted
+                End If
+                Return Me.WithNativeIntegerConversion(node, converted)
+            End Function
+
+            Private Function ConvertIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
                 End If
