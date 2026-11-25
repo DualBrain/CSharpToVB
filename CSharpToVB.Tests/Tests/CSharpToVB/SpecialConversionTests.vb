@@ -86,7 +86,7 @@ Public Class TestClass
 
     Private prop As Integer
 
-    Property IInterface_Prop As Integer Implements IInterface.Prop
+    Private Property IInterface_Prop As Integer Implements IInterface.Prop
         Get
             Return Me.prop
         End Get

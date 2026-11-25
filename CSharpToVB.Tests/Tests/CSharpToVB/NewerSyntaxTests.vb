@@ -7019,6 +7019,66 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub PropertiesAndConstructorsDefaultToPrivate()
+            TestConversionCSharpToVisualBasic("interface I { int P { get; } }
+class A : I
+{
+    A() { }
+    static A() { }
+    public A(int x) { }
+    int Prop { get; set; }
+    public int Pub { get; set; }
+    internal int Int { get; set; }
+    int I.P => 1;
+    static int SP { get; }
+}
+class B
+{
+    // comment
+    [System.Obsolete] int Q { get; }
+}",
+"Interface I
+
+    ReadOnly Property P As Integer
+
+End Interface
+
+Class A
+    Implements I
+
+    Private Sub New()
+    End Sub
+
+    Shared Sub New()
+    End Sub
+
+    Public Sub New(x As Integer)
+    End Sub
+
+    Private Property Prop As Integer
+
+    Public Property Pub As Integer
+
+    Friend Property Int As Integer
+
+    Private ReadOnly Property I_P As Integer Implements I.P
+        Get
+            Return 1
+        End Get
+    End Property
+
+    Private Shared ReadOnly Property SP As Integer
+End Class
+
+Class B
+
+    ' comment
+    <Obsolete>
+    Private ReadOnly Property Q As Integer
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

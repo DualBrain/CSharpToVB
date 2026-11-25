@@ -8,13 +8,16 @@ Imports Microsoft.CodeAnalysis.VisualBasic.Syntax
 Imports Factory = Microsoft.CodeAnalysis.VisualBasic.SyntaxFactory
 
 ''' <summary>
-''' A type nested in a class, structure or module is private in C# when it has no access modifier, in VB it is public.
+''' A type, property or constructor in a class, structure or module is private in C# when it has no access modifier, in VB it is public.
 ''' </summary>
 Friend Class NestedTypeAccessRewriter
     Inherits VisualBasicSyntaxRewriter
 
+    ''' <summary>Marks a property or constructor written without an access modifier in C#, members the converter makes up have none and stay as they are.</summary>
+    Friend Shared ReadOnly PrivateByDefault As New SyntaxAnnotation("PrivateByDefault")
+
     Private Shared Function NeedsPrivate(node As VisualBasicSyntaxNode, modifiers As SyntaxTokenList) As Boolean
-        Dim container As SyntaxNode = If(TypeOf node Is DelegateStatementSyntax, node.Parent, node.Parent?.Parent)
+        Dim container As SyntaxNode = If(TypeOf node Is DelegateStatementSyntax OrElse (TypeOf node Is PropertyStatementSyntax AndAlso TypeOf node.Parent Is TypeBlockSyntax), node.Parent, node.Parent?.Parent)
         If Not (TypeOf container Is ClassBlockSyntax OrElse TypeOf container Is StructureBlockSyntax OrElse TypeOf container Is ModuleBlockSyntax) Then
             Return False
         End If
@@ -67,6 +70,22 @@ Friend Class NestedTypeAccessRewriter
     Public Overrides Function VisitDelegateStatement(node As DelegateStatementSyntax) As SyntaxNode
         Dim visited As DelegateStatementSyntax = DirectCast(MyBase.VisitDelegateStatement(node), DelegateStatementSyntax)
         If NeedsPrivate(node, node.Modifiers) Then
+            Return WithPrivate(visited, visited.AttributeLists, Function(n) n.Modifiers, Function(n, m) n.WithModifiers(m))
+        End If
+        Return visited
+    End Function
+
+    Public Overrides Function VisitPropertyStatement(node As PropertyStatementSyntax) As SyntaxNode
+        Dim visited As PropertyStatementSyntax = DirectCast(MyBase.VisitPropertyStatement(node), PropertyStatementSyntax)
+        If node.HasAnnotation(PrivateByDefault) AndAlso NeedsPrivate(node, node.Modifiers) AndAlso Not node.Modifiers.Any(SyntaxKind.OverridesKeyword) Then
+            Return WithPrivate(visited, visited.AttributeLists, Function(n) n.Modifiers, Function(n, m) n.WithModifiers(m))
+        End If
+        Return visited
+    End Function
+
+    Public Overrides Function VisitSubNewStatement(node As SubNewStatementSyntax) As SyntaxNode
+        Dim visited As SubNewStatementSyntax = DirectCast(MyBase.VisitSubNewStatement(node), SubNewStatementSyntax)
+        If node.HasAnnotation(PrivateByDefault) AndAlso NeedsPrivate(node, node.Modifiers) AndAlso Not node.Modifiers.Any(SyntaxKind.SharedKeyword) Then
             Return WithPrivate(visited, visited.AttributeLists, Function(n) n.Modifiers, Function(n, m) n.WithModifiers(m))
         End If
         Return visited

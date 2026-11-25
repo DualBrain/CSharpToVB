@@ -131,7 +131,7 @@ End Class")
 
     Private prop2 As String
 
-    ReadOnly Property [Property] As String
+    Private ReadOnly Property [Property] As String
         Get
             Dim z = (Function() 3)()
             Return If(Me.prop, __InlineAssignHelper(Me.prop2, CreateProperty()))

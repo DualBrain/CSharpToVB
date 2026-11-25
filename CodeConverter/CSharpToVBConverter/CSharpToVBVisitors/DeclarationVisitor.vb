@@ -372,6 +372,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                             parameterList
                                            ).WithTrailingEol _
                                             .RestructureAttributesAndModifiers(attrs.Any, modifiers.Any)
+                If Not node.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) Then
+                    subNewStatement = subNewStatement.WithAdditionalAnnotations(NestedTypeAccessRewriter.PrivateByDefault)
+                End If
 
                 Dim endSubStmt As VBS.EndBlockStatementSyntax = Factory.EndSubStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SubKeyword).WithTrailingEol
                 Dim statements As New SyntaxList(Of VBS.StatementSyntax)
@@ -1620,6 +1623,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                 initializer.WithTrailingEol,
                                                                 implementsClauseOrNothing
                                                                 ).WithPrependedLeadingTrivia(prependedTrivia).WithTrailingEol
+                    If Not node.IsParentKind(CS.SyntaxKind.InterfaceDeclaration) AndAlso Not csModifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) Then
+                        propertyStatement = propertyStatement.WithAdditionalAnnotations(NestedTypeAccessRewriter.PrivateByDefault)
+                    End If
                     Dim stmtList As SyntaxList(Of VBS.StatementSyntax) = ReplaceOneStatementWithMarkedStatements(node, propertyStatement)
                     Dim addedLeadingTrivia As New SyntaxTriviaList
                     Select Case stmtList.Count

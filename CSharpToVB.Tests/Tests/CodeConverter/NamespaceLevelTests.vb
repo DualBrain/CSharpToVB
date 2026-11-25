@@ -56,7 +56,7 @@ public interface iDisplay
 }", "Public Class ToBeDisplayed
     Implements iDisplay
 
-    Property iDisplay_Name As String Implements iDisplay.Name
+    Private Property iDisplay_Name As String Implements iDisplay.Name
 
     Private Sub DisplayName() Implements iDisplay.DisplayName
     End Sub

@@ -1332,7 +1332,7 @@ End Module")
 }", "Class TestClass
 
     <DatabaseGenerated(DatabaseGeneratedOption.None)>
-    Property value As Integer
+    Private Property value As Integer
 End Class")
         End Sub
 

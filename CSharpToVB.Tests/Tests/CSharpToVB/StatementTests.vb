@@ -1084,7 +1084,7 @@ End Class")
 
     Private field As Integer
 
-    Sub New(param As Integer)
+    Private Sub New(param As Integer)
         Me.field = param
     End Sub
 
