@@ -359,6 +359,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Return assignmentStmt.With(newLeadingTrivia, node.GetTrailingTrivia.ConvertTriviaList())
                 End If
+                If node.IsKind(CS.SyntaxKind.UnsignedRightShiftAssignmentExpression) Then
+                    Dim shifted As ExpressionSyntax = MakeUnsignedRightShift(_semanticModel.GetTypeInfo(node.Left).Type, leftNode, rightNode)
+                    Return Factory.SimpleAssignmentStatement(leftNode.AdjustNodeTrivia(separatorFollows:=True), shifted)
+                End If
                 Dim kind As VB.SyntaxKind = CS.CSharpExtensions.Kind(node).GetExpressionKind()
                 Dim operatorToken As SyntaxToken = kind.GetOperatorToken(isReferenceType:=False)
                 If node.Right.IsKind(CS.SyntaxKind.CoalesceExpression) Then
@@ -429,9 +433,43 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
                 End If
+                If kind = VB.SyntaxKind.DivideAssignmentStatement AndAlso IsIntegralType(_semanticModel.GetTypeInfo(node.Left).Type) Then
+                    Return Factory.AssignmentStatement(VB.SyntaxKind.IntegerDivideAssignmentStatement,
+                                                       leftNode.AdjustNodeTrivia(separatorFollows:=True), BackslashEqualsToken,
+                                                       rightNode)
+                End If
                 Return Factory.AssignmentStatement(kind,
                                                    leftNode.AdjustNodeTrivia(separatorFollows:=True), kind.GetOperatorToken(isReferenceType:=False),
                                                    rightNode)
+            End Function
+
+            ''' <summary>
+            ''' VB has no unsigned right shift (>>>), so the sign bits that an arithmetic shift fills in are masked off.
+            ''' A shift count of zero is not handled for negative values.
+            ''' </summary>
+            Private Shared Function MakeUnsignedRightShift(leftType As ITypeSymbol, left As ExpressionSyntax, right As ExpressionSyntax) As ExpressionSyntax
+                Dim l As String = left.WithoutTrivia.ToString
+                Dim r As String = right.WithoutTrivia.ToString
+                Dim text As String
+                Select Case leftType?.SpecialType
+                    Case SpecialType.System_UInt32, SpecialType.System_UInt64, SpecialType.System_UInt16, SpecialType.System_Byte
+                        text = $"({l} >> {r})"
+                    Case SpecialType.System_Int64
+                        text = $"(({l} >> {r}) And (Long.MaxValue >> ({r} - 1)))"
+                    Case Else
+                        text = $"CInt((CLng({l}) And &HFFFFFFFFL) >> {r})"
+                End Select
+                Return Factory.ParseExpression(text)
+            End Function
+
+            Private Shared Function IsIntegralType(type As ITypeSymbol) As Boolean
+                If type Is Nothing Then Return False
+                Select Case type.SpecialType
+                    Case SpecialType.System_SByte, SpecialType.System_Byte, SpecialType.System_Int16, SpecialType.System_UInt16,
+                         SpecialType.System_Int32, SpecialType.System_UInt32, SpecialType.System_Int64, SpecialType.System_UInt64
+                        Return True
+                End Select
+                Return False
             End Function
 
             Private Function ReduceArrayUpperBoundExpression(expr As CSS.ExpressionSyntax) As ExpressionSyntax
@@ -691,7 +729,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 If TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax AndAlso
                     TypeOf node.Left IsNot CSS.TupleExpressionSyntax Then
-                    Return Factory.SimpleAssignmentStatement(CType(node.Left.Accept(Me), ExpressionSyntax), CType(node.Right.Accept(Me), ExpressionSyntax))
+                    If node.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                        Return Factory.SimpleAssignmentStatement(CType(node.Left.Accept(Me), ExpressionSyntax), CType(node.Right.Accept(Me), ExpressionSyntax))
+                    End If
+                    Return Me.MakeAssignmentStatement(node, CType(node.Left.Accept(Me), ExpressionSyntax), CType(node.Right.Accept(Me), ExpressionSyntax))
                 End If
                 Dim rightTypeInfo As TypeInfo = _semanticModel.GetTypeInfo(node.Right)
                 Dim isDelegate As Boolean
@@ -966,6 +1007,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Next
                         Return retExp
                     End If
+                    If node.IsKind(CS.SyntaxKind.UnsignedRightShiftExpression) Then
+                        Return MakeUnsignedRightShift(_semanticModel.GetTypeInfo(node.Left).Type, CType(node.Left.Accept(Me), ExpressionSyntax), CType(node.Right.Accept(Me), ExpressionSyntax))
+                    End If
                     Dim kind As VB.SyntaxKind = CS.CSharpExtensions.Kind(node).GetExpressionKind()
                     leftNode = node.Left.Accept(Me)
                     rightNode = node.Right.Accept(Me)
@@ -1110,6 +1154,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                         If(rightNodeIsChar, FactoryAscW(rightExp), rightExp)
                                                         )
 
+                    End If
+                    If kind = VB.SyntaxKind.DivideExpression AndAlso IsIntegralType(_semanticModel.GetTypeInfo(node).Type) Then
+                        ' C# truncates integer division, VB's / produces a Double
+                        Return Factory.IntegerDivideExpression(leftExp, BackslashToken.WithTriviaFrom(operatorToken), rightExp)
                     End If
                     Return Factory.BinaryExpression(kind,
                                                     leftExp,
@@ -1380,6 +1428,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' A range used as a value (System.Range), e.g. Range r = 1..3
+            ''' </summary>
+            Public Overrides Function VisitRangeExpression(node As CSS.RangeExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim startText As String = "Index.Start"
+                If node.LeftOperand IsNot Nothing Then
+                    Dim bound As (Text As String, FromEnd As Boolean) = Me.GetRangeBound(node.LeftOperand)
+                    startText = If(bound.FromEnd, $"New Index({bound.Text}, True)", bound.Text)
+                End If
+                Dim endText As String = "Index.End"
+                If node.RightOperand IsNot Nothing Then
+                    Dim bound As (Text As String, FromEnd As Boolean) = Me.GetRangeBound(node.RightOperand)
+                    endText = If(bound.FromEnd, $"New Index({bound.Text}, True)", bound.Text)
+                End If
+                Return Factory.ParseExpression($"New Range({startText}, {endText})").WithConvertedTriviaFrom(node)
+            End Function
+
+            ''' <summary>
             ''' x[a..b]: Substring for strings, RuntimeHelpers.GetSubArray for arrays.
             ''' </summary>
             Private Function ConvertRangeElementAccess(node As CSS.ElementAccessExpressionSyntax, range As CSS.RangeExpressionSyntax) As VB.VisualBasicSyntaxNode
@@ -1430,6 +1495,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If node.ArgumentList.Arguments.Count = 1 AndAlso node.ArgumentList.Arguments(0).Expression.IsKind(CS.SyntaxKind.RangeExpression) Then
                     Return Me.ConvertRangeElementAccess(node, CType(node.ArgumentList.Arguments(0).Expression, CSS.RangeExpressionSyntax))
+                End If
+                If node.ArgumentList.Arguments.Count = 1 AndAlso TypeOf _semanticModel.GetTypeInfo(node.Expression).Type Is IArrayTypeSymbol AndAlso
+                   _semanticModel.GetTypeInfo(node.ArgumentList.Arguments(0).Expression).Type?.ToString() = "System.Range" Then
+                    ' A System.Range held in a variable
+                    Return Factory.ParseExpression($"System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray({node.Expression.Accept(Me).WithoutTrivia}, {node.ArgumentList.Arguments(0).Expression.Accept(Me).WithoutTrivia})")
                 End If
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
                 Dim expression As ExpressionSyntax
@@ -2108,7 +2178,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     newArgList.Add(argumentList.Arguments(argumentList.Arguments.Count - 1))
                     argumentList = argumentList.WithArguments(Factory.SeparatedList(newArgList, newSeparatorList))
                 End If
-                If argumentList?.Arguments.Count = 0 Then
+                Dim isQualifier As Boolean = (TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.MemberAccessExpressionSyntax).Expression Is node) OrElse
+                                             (TypeOf node.Parent Is CSS.ElementAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.ElementAccessExpressionSyntax).Expression Is node) OrElse
+                                             (TypeOf node.Parent Is CSS.ConditionalAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.ConditionalAccessExpressionSyntax).Expression Is node)
+                If initializer Is Nothing AndAlso isQualifier Then
+                    ' Without the parentheses the member name would be parsed as part of the type
+                    If argumentList Is Nothing Then
+                        argumentList = Factory.ArgumentList()
+                    End If
+                ElseIf argumentList?.Arguments.Count = 0 Then
                     argumentList = Nothing
                 End If
                 Return Factory.ObjectCreationExpression(NewKeyword.WithConvertedTriviaFrom(node.NewKeyword).AdjustTokenTrailingTrivia(removeTrailingLineContinuation:=False), Factory.List(Of AttributeListSyntax)(), type1, argumentList, initializer)
@@ -2276,6 +2354,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 If kind = CS.SyntaxKind.IndexExpression Then
                     Dim operand As VB.VisualBasicSyntaxNode = node.Operand.Accept(Me)
+                    If Not (TypeOf node.Parent Is CSS.ArgumentSyntax AndAlso TypeOf node.Parent.Parent Is CSS.BracketedArgumentListSyntax) Then
+                        ' Used as a value (System.Index), not directly as an indexer argument
+                        Return Factory.ParseExpression($"New Index({operand.WithoutTrivia}, True)").WithConvertedTriviaFrom(node)
+                    End If
                     Return Factory.ParseExpression($"-{operand}")
                 End If
                 Dim vbOperandExpression As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)

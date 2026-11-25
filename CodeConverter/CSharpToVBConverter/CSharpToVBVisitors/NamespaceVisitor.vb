@@ -588,6 +588,13 @@ End Function
                 End If
             End Function
 
+            Private Shared Function ApplyLastMemberTrivia(member As VBS.StatementSyntax, trailingTrivia As SyntaxTriviaList?) As VBS.StatementSyntax
+                If trailingTrivia.HasValue Then
+                    Return member.WithTrailingTrivia(trailingTrivia.Value.ConvertTriviaList())
+                End If
+                Return member
+            End Function
+
             Public Overrides Function VisitEnumDeclaration(node As CSS.EnumDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim members As New List(Of VBS.StatementSyntax)
                 Dim csMembers As SeparatedSyntaxList(Of CSS.EnumMemberDeclarationSyntax) = node.Members
@@ -640,6 +647,8 @@ End Function
                     Else
                         Stop
                     End If
+                    ' The last member is visited as is, a copy would no longer be part of the tree the semantic model knows
+                    Dim lastMemberTrailingTrivia As SyntaxTriviaList? = Nothing
                     If csMovedTrailingSpace.Any Then
                         Dim memberLastTrailingTrivia As SyntaxTriviaList = csMembers.Last.GetTrailingTrivia
                         If csSeparatorTrailingTrivia.Any AndAlso csSeparatorTrailingTrivia(0).IsKind(CS.SyntaxKind.WhitespaceTrivia) Then
@@ -651,15 +660,15 @@ End Function
                                 csMovedTrailingSpace = csMovedTrailingSpace.Add(memberLastTrailingTrivia(0))
                                 memberLastTrailingTrivia = memberLastTrailingTrivia.RemoveAt(0)
                                 memberLastTrailingTrivia = memberLastTrailingTrivia.InsertRange(0, csMovedTrailingSpace)
-                                csMembers = csMembers.Replace(csMembers.Last, csMembers.Last.WithTrailingTrivia(memberLastTrailingTrivia))
+                                lastMemberTrailingTrivia = memberLastTrailingTrivia
                             End If
                         End If
                     End If
 
                     If csMembers.Count = 1 Then
-                        members.Add(DirectCast(csMembers.Last.Accept(Me), VBS.StatementSyntax).WithPrependedLeadingTrivia(leadingTrivia).WithAppendedTrailingTrivia(csSeparatorTrailingTrivia.ConvertTriviaList()))
+                        members.Add(ApplyLastMemberTrivia(DirectCast(csMembers.Last.Accept(Me), VBS.StatementSyntax), lastMemberTrailingTrivia).WithPrependedLeadingTrivia(leadingTrivia).WithAppendedTrailingTrivia(csSeparatorTrailingTrivia.ConvertTriviaList()))
                     Else
-                        members.Add(DirectCast(csMembers.Last.Accept(Me), VBS.StatementSyntax).WithAppendedTrailingTrivia(csSeparatorTrailingTrivia.ConvertTriviaList()))
+                        members.Add(ApplyLastMemberTrivia(DirectCast(csMembers.Last.Accept(Me), VBS.StatementSyntax), lastMemberTrailingTrivia).WithAppendedTrailingTrivia(csSeparatorTrailingTrivia.ConvertTriviaList()))
                     End If
                 End If
 

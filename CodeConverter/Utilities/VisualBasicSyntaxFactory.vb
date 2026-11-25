@@ -70,6 +70,8 @@ Public Module VisualBasicSyntaxFactory
     Public ReadOnly PlusEqualsToken As SyntaxToken = Factory.Token(SyntaxKind.PlusEqualsToken)
     Public ReadOnly PlusToken As SyntaxToken = Factory.Token(SyntaxKind.PlusToken)
     Public ReadOnly SlashEqualsToken As SyntaxToken = Factory.Token(SyntaxKind.SlashEqualsToken)
+    Public ReadOnly BackslashEqualsToken As SyntaxToken = Factory.Token(SyntaxKind.BackslashEqualsToken)
+    Public ReadOnly BackslashToken As SyntaxToken = Factory.Token(SyntaxKind.BackslashToken)
     Public ReadOnly SlashToken As SyntaxToken = Factory.Token(SyntaxKind.SlashToken)
 
 #Region "Options Tokens"

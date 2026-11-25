@@ -1623,6 +1623,494 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbExpressionBodiedCompoundAssignment()
+            TestConversionCSharpToVisualBasic("public class Account
+{
+    private int _total;
+    private string _log;
+    private static Account _instance;
+    public int Balance { get; private set; }
+    public void Deposit(int amount) => Balance += amount;
+    public void Add(ref int total, int amount) => total += amount;
+    public void Remove(int amount) => _total -= amount;
+    public void Note(string s) => _log += s;
+    public void Mask(int m) => _total &= m;
+    public static Account Instance => _instance ??= new Account();
+}",
+"Public Class Account
+
+    Private _total As Integer
+
+    Private _log As String
+
+    Private Shared _instance As Account
+
+    Private _balance As Integer
+
+    Public Property Balance As Integer
+        Get
+            Return _balance
+        End Get
+
+        Private Set(value As Integer)
+            _balance = value
+        End Set
+    End Property
+
+    Public Sub Deposit(amount As Integer)
+        Balance += amount
+    End Sub
+
+    Public Sub Add(ByRef total As Integer, amount As Integer)
+        total += amount
+    End Sub
+
+    Public Sub Remove(amount As Integer)
+        _total -= amount
+    End Sub
+
+    Public Sub Note(s As String)
+        _log &= s
+    End Sub
+
+    Public Sub Mask(m As Integer)
+        _total = _total And m
+    End Sub
+
+    Public Shared ReadOnly Property Instance As Account
+        Get
+            _instance = If(_instance, New Account)
+            Return _instance
+        End Get
+    End Property
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbCoalesceAssignmentExpressionBody()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public static class Nulls
+{
+    public static List<int> Ensure(List<int> l) => l ??= new List<int>();
+}",
+"Imports System.Collections.Generic
+
+Public Module Nulls
+
+    Public Function Ensure(l As List(Of Integer)) As List(Of Integer)
+        l = If(l, New List(Of Integer))
+        Return l
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbForLoopMultipleDeclarators()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public int M()
+    {
+        int t = 0;
+        for (int i = 0, j = 10; i < j; i++, j--)
+            t += i * j;
+        return t;
+    }
+}",
+"Public Class C
+
+    Public Function M() As Integer
+        Dim t As Integer = 0
+        Dim i As Integer = 0, j As Integer = 10
+        While i < j
+            t += i * j
+            i += 1
+            j -= 1
+        End While
+
+        Return t
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbIntegerDivision()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public int M(int a, int b, double d)
+    {
+        int q = a / b;
+        q /= 2;
+        double r = d / b;
+        return q + (int)r + a / 2;
+    }
+}",
+"Public Class C
+
+    Public Function M(a As Integer, b As Integer, d As Double) As Integer
+        Dim q As Integer = a \ b
+        q \= 2
+        Dim r As Double = d / b
+        Return q + CInt(CLng(Fix(r)) Mod Integer.MaxValue) + a \ 2
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbMemberAccessOnObjectCreation()
+            TestConversionCSharpToVisualBasic("public class Outer
+{
+    public class Inner { public int V = 1; public int Get() => V; }
+    public int A() => new Outer.Inner().V;
+    public int B() => new Inner().Get();
+    public int C() => new Inner().V + 1;
+}",
+"Public Class Outer
+
+    Public Class Inner
+
+        Public V As Integer = 1
+
+        Public Function [Get]() As Integer
+            Return V
+        End Function
+    End Class
+
+    Public Function A() As Integer
+        Return New Outer.Inner().V
+    End Function
+
+    Public Function B() As Integer
+        Return New Inner().Get()
+    End Function
+
+    Public Function C() As Integer
+        Return New Inner().V + 1
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpressionOrVarAndTuplePatterns()
+            TestConversionCSharpToVisualBasic("public class P { public int X; }
+public static class Sw
+{
+    public static string Day(System.DayOfWeek d) => d switch { System.DayOfWeek.Saturday or System.DayOfWeek.Sunday => ""weekend"", _ => ""week"" };
+    public static string Sign(int n) => n switch { < 0 => ""neg"", 0 => ""zero"", var m when m > 100 => ""big "" + m, _ => ""pos"" };
+    public static string Name(int a, int b) => (a, b) switch { (0, 0) => ""origin"", (_, 0) => ""x-axis"", (0, _) => ""y-axis"", _ => ""other"" };
+    public static string Kind(P p) => p switch { { X: 0 } => ""zero"", { X: > 0 } => ""pos"", null => ""null"", _ => ""neg"" };
+}",
+"Public Class P
+
+    Public X As Integer
+End Class
+
+Public Module Sw
+
+    Public Function Day(d As DayOfWeek) As String
+        Dim tempVar As String
+        Select Case True
+            Case d = System.DayOfWeek.Saturday OrElse d = System.DayOfWeek.Sunday
+                tempVar = ""weekend""
+            Case Else
+                tempVar = ""week""
+        End Select
+
+        Return tempVar
+    End Function
+    Public Function Sign(n As Integer) As String
+        Dim tempVar1 As String
+        Select Case True
+            Case n < 0
+                tempVar1 = ""neg""
+            Case n = 0
+                tempVar1 = ""zero""
+            Case n > 100
+                Dim m = n
+                tempVar1 = ""big "" & m
+            Case Else
+                tempVar1 = ""pos""
+        End Select
+
+        Return tempVar1
+    End Function
+    Public Function Name(a As Integer, b As Integer) As String
+        Dim patternSubject = (a, b)
+        Dim tempVar2 As String
+        Select Case True
+            Case patternSubject.a = 0 AndAlso patternSubject.b = 0
+                tempVar2 = ""origin""
+            Case True AndAlso patternSubject.b = 0
+                tempVar2 = ""x-axis""
+            Case patternSubject.a = 0 AndAlso True
+                tempVar2 = ""y-axis""
+            Case Else
+                tempVar2 = ""other""
+        End Select
+
+        Return tempVar2
+    End Function
+    Public Function Kind(p1 As P) As String
+        Dim tempVar3 As String
+        Select Case True
+            Case p1 IsNot Nothing AndAlso p1.X = 0
+                tempVar3 = ""zero""
+            Case p1 IsNot Nothing AndAlso p1.X > 0
+                tempVar3 = ""pos""
+            Case p1 Is Nothing
+                tempVar3 = ""null""
+            Case Else
+                tempVar3 = ""neg""
+        End Select
+
+        Return tempVar3
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbUnsignedRightShift()
+            TestConversionCSharpToVisualBasic("public static class Bits
+{
+    public static int Half(int a) => a >>> 1;
+    public static long HalfL(long a, int n) => a >>> n;
+    public static uint HalfU(uint a) => a >>> 3;
+    public static int Run(int a)
+    {
+        a >>>= 2;
+        a <<= 1;
+        return a;
+    }
+}",
+"Public Module Bits
+
+    Public Function Half(a As Integer) As Integer
+        Return CInt((CLng(a) And &HFFFFFFFFL) >> 1)
+    End Function
+    Public Function HalfL(a As Long, n As Integer) As Long
+        Return ((a >> n) And (Long.MaxValue >> (n - 1)))
+    End Function
+    Public Function HalfU(a As UInteger) As UInteger
+        Return (a >> 3)
+    End Function
+    Public Function Run(a As Integer) As Integer
+        a = CInt((CLng(a) And &HFFFFFFFFL) >> 2)
+        a <<= 1
+        Return a
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbIsNotPattern()
+            TestConversionCSharpToVisualBasic("public static class Types
+{
+    public static bool NotStr(object o) => o is not string;
+    public static bool NotNullStr(object o) { if (o is not string) return false; return true; }
+    public static int Len(object o) { if (o is not string s) return 0; return s.Length; }
+}",
+"Public Module Types
+
+    Public Function NotStr(o As Object) As Boolean
+        Return Not TypeOf o Is String
+    End Function
+    Public Function NotNullStr(o As Object) As Boolean
+        If Not TypeOf o Is String Then
+            Return False
+        End If
+
+        Return True
+    End Function
+    Public Function Len(o As Object) As Integer
+        Dim s As String = TryCast(o, String)
+        If s Is Nothing Then
+            Return 0
+        End If
+
+        Return s.Length
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbIndexAndRangeValues()
+            TestConversionCSharpToVisualBasic("public static class Access
+{
+    public static int Pick(int[] a) { System.Index i = ^2; return a[i]; }
+    public static int Last(int[] a) => a[^1];
+    public static int[] Slice(int[] a) { System.Range r = 1..3; return a[r]; }
+    public static System.Range FromEnd() => 2..^1;
+    public static System.Range Open() => ..;
+}",
+"Public Module Access
+
+    Public Function Pick(a As Integer()) As Integer
+        Dim i As New Index(2, True)
+        Return a(i)
+    End Function
+    Public Function Last(a As Integer()) As Integer
+        Return a(a.Length - 1)
+    End Function
+    Public Function Slice(a As Integer()) As Integer()
+        Dim r As New Range(1, 3)
+        Return System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, r)
+    End Function
+    Public Function FromEnd() As Range
+        Return New Range(2, New Index(1, True))
+    End Function
+    Public Function Open() As Range
+        Return New Range(Index.Start, Index.End)
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbEnumMemberReferencingMembers()
+            TestConversionCSharpToVisualBasic("[System.Flags]
+public enum Days { None = 0, Monday = 1, Tuesday = 2, Saturday = 4, Sunday = 8, Weekend = Saturday | Sunday }",
+"<Flags>
+Public Enum Days
+    None = 0
+    Monday = 1
+    Tuesday = 2
+    Saturday = 4
+    Sunday = 8
+    Weekend = Saturday Or Sunday
+End Enum")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchTypePatternsAndNull()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public string M(object o)
+    {
+        switch (o)
+        {
+            case int i: return ""int"";
+            case string s when s.Length > 2: return ""long"";
+            case string: return ""string"";
+            case null: return ""null"";
+            default: return ""?"";
+        }
+    }
+}",
+"Public Class C
+
+    Public Function M(o As Object) As String
+        Select Case True
+            Case TypeOf o Is Integer
+                Dim i As Integer = CType(o, Integer)
+                Return ""int""
+            Case TypeOf o Is String AndAlso (DirectCast(o, String)).Length > 2
+                Dim s As String = CType(o, String)
+                Return ""long""
+            Case TypeOf o Is String
+                Return ""string""
+            Case o Is Nothing
+                Return ""null""
+            Case Else
+                Return ""?""
+        End Select
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbForEachDeconstruction()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class C
+{
+    public int Pairs(Dictionary<string, int> d)
+    {
+        int t = 0;
+        foreach (var (k, v) in d)
+            t += v + k.Length;
+        return t;
+    }
+    public int Tuples(List<(int, int)> l)
+    {
+        int t = 0;
+        foreach (var (a, b) in l)
+        {
+            t += a * b;
+        }
+        foreach (var (first, _) in l)
+            t += first;
+        return t;
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class C
+
+    Public Function Pairs(d As Dictionary(Of String, Integer)) As Integer
+        Dim t As Integer = 0
+        For Each tempTuple In d
+            Dim k As String
+            Dim v As Integer
+            Call tempTuple.Deconstruct(k, v)
+            t += v + k.Length
+        Next
+
+        Return t
+    End Function
+
+    Public Function Tuples(l As List(Of (Integer, Integer))) As Integer
+        Dim t As Integer = 0
+        For Each tempTuple1 In l
+            Dim a As Integer = tempTuple1.Item1
+            Dim b As Integer = tempTuple1.Item2
+            t += a * b
+        Next
+
+        For Each tempTuple2 In l
+            Dim first As Integer = tempTuple2.Item1
+            t += first
+        Next
+
+        Return t
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbDiscards()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public bool IsNumber(string s) { return int.TryParse(s, out _); }
+    public void Read() { _ = System.Console.ReadLine(); }
+    public int Parse(string s) { if (int.TryParse(s, out var n) && !double.TryParse(s, out _)) return n; return 0; }
+}",
+"Public Class C
+
+    Public Function IsNumber(s As String) As Boolean
+        Dim discard As Integer
+        Return Integer.TryParse(s, discard)
+    End Function
+
+    Public Sub Read()
+        Dim discard1 As String
+        discard1 = Console.ReadLine()
+    End Sub
+
+    Public Function Parse(s As String) As Integer
+        Dim n As Integer = Nothing
+        Dim discard2 As Double
+        If Integer.TryParse(s, n) AndAlso Not Double.TryParse(s, discard2) Then
+            Return n
+        End If
+
+        Return 0
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

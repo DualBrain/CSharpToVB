@@ -222,7 +222,7 @@ End Class")
     Private Sub TestMethod()
         Dim x As Integer = 10
         x *= 3
-        x /= 3
+        x \= 3
     End Sub
 End Class")
         End Sub

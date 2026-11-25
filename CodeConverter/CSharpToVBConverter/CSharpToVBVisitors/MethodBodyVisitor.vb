@@ -566,8 +566,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private Function CompareToSwitchValueWhenSelectingTrue(section As CSS.SwitchSectionSyntax, labelExpression As ExpressionSyntax) As ExpressionSyntax
                 Dim switchStatement As CSS.SwitchStatementSyntax = TryCast(section.Parent, CSS.SwitchStatementSyntax)
-                Dim firstLabel As CSS.CasePatternSwitchLabelSyntax = TryCast(switchStatement?.Sections(0).Labels(0), CSS.CasePatternSwitchLabelSyntax)
-                If firstLabel Is Nothing OrElse Not TypeOf firstLabel.Pattern Is CSS.DeclarationPatternSyntax Then
+                If switchStatement Is Nothing OrElse Not SwitchSelectsTrue(switchStatement) Then
                     Return labelExpression
                 End If
                 Dim switchValue As ExpressionSyntax = DirectCast(switchStatement.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
@@ -575,6 +574,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.IsExpression(switchValue, NothingExpression)
                 End If
                 Return Factory.EqualsExpression(switchValue, labelExpression.WithoutTrivia)
+            End Function
+
+            ''' <summary>
+            ''' A switch with a type pattern label can't Select Case on the value, it becomes Select Case True with a condition per label.
+            ''' </summary>
+            Private Shared Function SwitchSelectsTrue(switchStatement As CSS.SwitchStatementSyntax) As Boolean
+                Return switchStatement.Sections.Any(Function(s As CSS.SwitchSectionSyntax) s.Labels.OfType(Of CSS.CasePatternSwitchLabelSyntax).Any(
+                                                        Function(l As CSS.CasePatternSwitchLabelSyntax) TypeOf l.Pattern Is CSS.DeclarationPatternSyntax OrElse TypeOf l.Pattern Is CSS.TypePatternSyntax))
+            End Function
+
+            ''' <summary>
+            ''' Replaces uses of a pattern variable in a condition that is evaluated before the variable is declared.
+            ''' </summary>
+            Private Shared Function ReplacePatternVariable(condition As ExpressionSyntax, name As String, replacement As ExpressionSyntax) As ExpressionSyntax
+                Dim uses As List(Of IdentifierNameSyntax) = condition.DescendantNodesAndSelf().OfType(Of IdentifierNameSyntax)().
+                    Where(Function(i As IdentifierNameSyntax) i.Identifier.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase) AndAlso
+                                                              Not (TypeOf i.Parent Is MemberAccessExpressionSyntax AndAlso DirectCast(i.Parent, MemberAccessExpressionSyntax).Name Is i)).ToList()
+                Dim parenthesized As ExpressionSyntax = Factory.ParenthesizedExpression(replacement)
+                Return condition.ReplaceNodes(uses, Function(original As IdentifierNameSyntax, rewritten As IdentifierNameSyntax) parenthesized)
             End Function
 
             Private Function ConvertSwitchSection(section As CSS.SwitchSectionSyntax) As CaseBlockSyntax
@@ -622,7 +640,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                 Factory.SimpleAsClause(type),
                                                                                 Factory.EqualsValue(Factory.CTypeExpression(switchExpr, type))
                                                                                 ))
-                                    caseLabelExpr = DirectCast(pattern.Designation.Accept(_nodesVisitor), ExpressionSyntax)
+                                    caseLabelExpr = Factory.TypeOfIsExpression(switchExpr.WithoutTrivia, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax))
+                                    If caseLabelWhenExpr IsNot Nothing Then
+                                        ' Part of the condition, so a false condition moves on to the next case
+                                        Dim castSwitchValue As ExpressionSyntax = Factory.DirectCastExpression(switchExpr.WithoutTrivia, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax))
+                                        caseLabelExpr = Factory.AndAlsoExpression(caseLabelExpr, AndAlsoKeyword.WithLeadingTrivia(SpaceTrivia).WithTrailingTrivia(SpaceTrivia),
+                                                                                  ReplacePatternVariable(caseLabelWhenExpr.WithoutTrivia, variableNameToken.ValueText, castSwitchValue))
+                                        caseLabelWhenExpr = Nothing
+                                    End If
+                                End If
+                            ElseIf TypeOf patternLabel.Pattern Is CSS.TypePatternSyntax Then
+                                Dim typeSwitchExpr As ExpressionSyntax = DirectCast(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression.Accept(_nodesVisitor), ExpressionSyntax)
+                                caseLabelExpr = Factory.TypeOfIsExpression(typeSwitchExpr.WithoutTrivia, CType(DirectCast(patternLabel.Pattern, CSS.TypePatternSyntax).Type.Accept(_nodesVisitor), TypeSyntax))
+                                If caseLabelWhenExpr IsNot Nothing Then
+                                    caseLabelExpr = Factory.AndAlsoExpression(caseLabelExpr, AndAlsoKeyword.WithLeadingTrivia(SpaceTrivia).WithTrailingTrivia(SpaceTrivia), caseLabelWhenExpr.WithoutTrivia)
+                                    caseLabelWhenExpr = Nothing
                                 End If
                             ElseIf TypeOf patternLabel.Pattern Is CSS.VarPatternSyntax Then
                                 Dim switchExpression1 As ExpressionSyntax = DirectCast(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression.Accept(_nodesVisitor), ExpressionSyntax)
@@ -1230,6 +1262,58 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return ReplaceOneStatementWithMarkedStatements(node, block)
                 End If
 
+                Dim declaration As CSS.DeclarationExpressionSyntax = TryCast(node.Variable, CSS.DeclarationExpressionSyntax)
+                Dim designation As CSS.ParenthesizedVariableDesignationSyntax = TryCast(declaration?.Designation, CSS.ParenthesizedVariableDesignationSyntax)
+                If designation IsNot Nothing AndAlso designation.Variables.All(Function(v As CSS.VariableDesignationSyntax) TypeOf v Is CSS.SingleVariableDesignationSyntax OrElse TypeOf v Is CSS.DiscardDesignationSyntax) Then
+                    ' foreach (var (a, b) in items): the element is deconstructed at the start of every iteration
+                    Dim elementType As ITypeSymbol = CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType
+                    Dim tempName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "tempTuple", _nodesVisitor._usedIdentifiers)
+                    Dim tempIdentifier As IdentifierNameSyntax = Factory.IdentifierName(tempName)
+                    Dim deconstruction As New List(Of StatementSyntax)
+                    Dim deconstructArguments As New List(Of ArgumentSyntax)
+                    For Each e As IndexClass(Of CSS.VariableDesignationSyntax) In designation.Variables.WithIndex
+                        Dim singleVariable As CSS.SingleVariableDesignationSyntax = TryCast(e.Value, CSS.SingleVariableDesignationSyntax)
+                        If singleVariable Is Nothing AndAlso elementType.IsTupleType Then
+                            Continue For
+                        End If
+                        Dim variableName As SyntaxToken
+                        Dim variableType As TypeSyntax
+                        If singleVariable IsNot Nothing Then
+                            variableName = _nodesVisitor.GenerateSafeVbToken(singleVariable.Identifier, node)
+                            Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(singleVariable), ILocalSymbol)
+                            variableType = If(local Is Nothing, Nothing, local.Type.ConvertToType())
+                        Else
+                            variableName = Factory.Identifier(_nodesVisitor.GetUniqueVariableNameInScope(node, "discard", _nodesVisitor._usedIdentifiers))
+                            variableType = Nothing
+                        End If
+                        If elementType.IsTupleType Then
+                            deconstruction.Add(FactoryDimStatement(variableName,
+                                                                   If(variableType Is Nothing, Nothing, Factory.SimpleAsClause(variableType)),
+                                                                   Factory.EqualsValue(Factory.SimpleMemberAccessExpression(tempIdentifier, DotToken, Factory.IdentifierName($"Item{e.Index + 1}")))).WithTrailingEol)
+                        Else
+                            deconstruction.Add(FactoryDimStatement(variableName,
+                                                                   If(variableType Is Nothing, Nothing, Factory.SimpleAsClause(variableType)),
+                                                                   initializer:=Nothing).WithTrailingEol)
+                            deconstructArguments.Add(Factory.SimpleArgument(Factory.IdentifierName(variableName)))
+                        End If
+                    Next
+                    If Not elementType.IsTupleType Then
+                        ' The Deconstruct method fills the variables through its out parameters
+                        deconstruction.Add(Factory.CallStatement(Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(tempIdentifier, DotToken, Factory.IdentifierName("Deconstruct")),
+                                                                                              Factory.ArgumentList(Factory.SeparatedList(deconstructArguments)))).WithTrailingEol)
+                    End If
+                    Dim eachStatement As ForEachStatementSyntax = Factory.ForEachStatement(Factory.IdentifierName(tempName),
+                                                                                           CType(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)).WithTrailingEol
+                    Dim bodyLeadingTrivia As New SyntaxTriviaList
+                    Dim bodyTrailingTrivia As New SyntaxTriviaList
+                    Dim body As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, bodyLeadingTrivia, bodyTrailingTrivia)
+                    body = body.InsertRange(0, deconstruction)
+                    Dim eachBlock As ForEachBlockSyntax = Factory.ForEachBlock(eachStatement.WithConvertedLeadingTriviaFrom(node.ForEachKeyword),
+                                                                               body,
+                                                                               Factory.NextStatement().WithLeadingTrivia(bodyTrailingTrivia).WithTrailingEol())
+                    Return ReplaceOneStatementWithMarkedStatements(node, eachBlock)
+                End If
+
                 Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node,
                                                                                                  "For Each Variable statement",
                                                                                                  commentOutOriginalStatements:=True))
@@ -1270,7 +1354,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim endWhileStmt As EndBlockStatementSyntax = Factory.EndWhileStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), WhileKeyword).WithLeadingTrivia(closingBraceTrailingTrivia).WithConvertedTrailingTriviaFrom(node.GetBraces.Item2).WithTrailingEol
                     block = Factory.WhileBlock(whileStmt, statements, endWhileStmt)
                     Dim stmtList As SyntaxList(Of StatementSyntax) = Factory.List(node.Initializers.Select(AddressOf Me.ConvertSingleBlock)).Add(block)
-                    If hasVariable Then
+                    If node.Declaration IsNot Nothing Then
                         stmtList = stmtList.Insert(0, node.Declaration.Accept(Me).First.WithConvertedTrailingTriviaFrom(node.FirstSemicolonToken).WithTrailingEol)
                     End If
                     Return ReplaceStatementsWithMarkedStatements(node, stmtList)
@@ -1655,7 +1739,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Dim expression As ExpressionSyntax = Nothing
                     Dim patternSwitch As CSS.CasePatternSwitchLabelSyntax = TryCast(node.Sections(0).Labels(0), CSS.CasePatternSwitchLabelSyntax)
-                    If patternSwitch IsNot Nothing Then
+                    If SwitchSelectsTrue(node) Then
+                        expression = Factory.TrueLiteralExpression(TrueKeyword)
+                    ElseIf patternSwitch IsNot Nothing Then
                         If TypeOf patternSwitch.Pattern Is CSS.DeclarationPatternSyntax Then
                             expression = Factory.TrueLiteralExpression(TrueKeyword)
                         ElseIf TypeOf patternSwitch.Pattern Is CSS.VarPatternSyntax Then

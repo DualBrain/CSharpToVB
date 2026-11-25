@@ -136,7 +136,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Function TryConvertSwitchExpressionToConditions(node As CSS.SwitchExpressionSyntax) As VBS.ExpressionSyntax
                 Dim needsConditions As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax)
                                                                     Return a.Pattern.DescendantNodesAndSelf.Any(Function(n As SyntaxNode) TypeOf n Is CSS.RelationalPatternSyntax OrElse TypeOf n Is CSS.TypePatternSyntax OrElse
-                                                                                                                  TypeOf n Is CSS.UnaryPatternSyntax OrElse TypeOf n Is CSS.ParenthesizedPatternSyntax)
+                                                                                                                  TypeOf n Is CSS.UnaryPatternSyntax OrElse TypeOf n Is CSS.ParenthesizedPatternSyntax OrElse
+                                                                                                                  TypeOf n Is CSS.BinaryPatternSyntax OrElse TypeOf n Is CSS.RecursivePatternSyntax OrElse
+                                                                                                                  (TypeOf n Is CSS.VarPatternSyntax AndAlso TypeOf DirectCast(n, CSS.VarPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax))
                                                                 End Function)
                 If Not needsConditions Then
                     Return Nothing
@@ -149,13 +151,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     subject = subjectName
                 End If
                 Dim conditions As New List(Of String)
+                Dim armVariables As New Dictionary(Of CSS.SwitchExpressionArmSyntax, SyntaxToken)
                 For Each arm As CSS.SwitchExpressionArmSyntax In node.Arms
                     Dim condition As String = Nothing
-                    If Not Me.TryGetPatternCondition(subject, arm.Pattern, condition) Then
+                    Dim varPattern As CSS.VarPatternSyntax = TryCast(arm.Pattern, CSS.VarPatternSyntax)
+                    Dim varDesignation As CSS.SingleVariableDesignationSyntax = TryCast(varPattern?.Designation, CSS.SingleVariableDesignationSyntax)
+                    If varDesignation IsNot Nothing Then
+                        ' var x matches anything, the variable is declared inside the case block
+                        condition = "True"
+                        armVariables.Add(arm, Me.GenerateSafeVbToken(varDesignation.Identifier, node))
+                    ElseIf Not Me.TryGetPatternCondition(subject, arm.Pattern, condition) Then
                         Return Nothing
                     End If
                     If arm.WhenClause IsNot Nothing Then
                         Dim whenText As String = arm.WhenClause.Accept(Me).WithoutTrivia.ToString
+                        If varDesignation IsNot Nothing Then
+                            ' The variable isn't declared yet where the condition is evaluated
+                            whenText = System.Text.RegularExpressions.Regex.Replace(whenText, $"\b{System.Text.RegularExpressions.Regex.Escape(armVariables(arm).ValueText)}\b", subject)
+                        End If
                         condition = If(condition = "True", whenText, $"{condition} AndAlso {whenText}")
                     End If
                     conditions.Add(condition)
@@ -186,6 +199,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         statements = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(resultIdentifier,
                                                                                                                      expr.WithLeadingTrivia(SpaceTrivia).WithTrailingEol
                                                                                                                     ).WithLeadingTrivia(savedLeadingTrivia))
+                    End If
+                    If armVariables.ContainsKey(e.Value) Then
+                        statements = statements.Insert(0, FactoryDimStatement(armVariables(e.Value), asClause:=Nothing, Factory.EqualsValue(Factory.ParseExpression(subject).WithLeadingTrivia(SpaceTrivia))).WithTrailingEol)
                     End If
                     If e.IsLast AndAlso conditions(e.Index) = "True" Then
                         blocks = blocks.Add(Factory.CaseElseBlock(Factory.CaseElseStatement(Factory.ElseCaseClause).WithConvertedLeadingTriviaFrom(e.Value).WithTrailingEol, statements))
@@ -417,10 +433,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                         Dim operatorToken As SyntaxToken = kind.GetOperatorToken(isReferenceType:=False)
                                         Return Factory.BinaryExpression(kind, Factory.NotEqualsExpression(vbExpr, CType(bExpr.Left.Accept(Me), VBS.ExpressionSyntax)), operatorToken, Factory.NotEqualsExpression(vbExpr, CType(bExpr.Right.Accept(Me), VBS.ExpressionSyntax)))
                                     End If
+                                Case TypeOf unaryPattern.Pattern Is CSS.TypePatternSyntax
+                                    Dim notType As VBS.TypeSyntax = CType(DirectCast(unaryPattern.Pattern, CSS.TypePatternSyntax).Type.Accept(Me), VBS.TypeSyntax)
+                                    Return Factory.ParseExpression($"Not TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}")
                                 Case TypeOf unaryPattern.Pattern Is CSS.DeclarationPatternSyntax
-                                    Dim left As VBS.TryCastExpressionSyntax = DirectCast(unaryPattern.Pattern.Accept(Me), VBS.TryCastExpressionSyntax)
-                                    left = left.WithExpression(vbExpr)
-                                    Return Factory.IsExpression(left, NothingExpression)
+                                    Dim notDeclaration As CSS.DeclarationPatternSyntax = DirectCast(unaryPattern.Pattern, CSS.DeclarationPatternSyntax)
+                                    Dim notType As VBS.TypeSyntax = CType(notDeclaration.Type.Accept(Me), VBS.TypeSyntax)
+                                    Dim notDesignation As CSS.SingleVariableDesignationSyntax = TryCast(notDeclaration.Designation, CSS.SingleVariableDesignationSyntax)
+                                    If notDesignation Is Nothing Then
+                                        Return Factory.ParseExpression($"Not TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}")
+                                    End If
+                                    Dim notName As SyntaxToken = Me.GenerateSafeVbToken(notDesignation.Identifier, node)
+                                    Dim notPatternType As ITypeSymbol = _semanticModel.GetTypeInfo(notDeclaration.Type).Type
+                                    If notPatternType IsNot Nothing AndAlso notPatternType.IsReferenceType Then
+                                        Return AddPatternVariable(statementWithIssue, notName, notType, Factory.TryCastExpression(vbExpr, notType), Factory.IsExpression(Factory.IdentifierName(notName).WithoutTrivia, NothingExpression))
+                                    End If
+                                    Dim notInitializer As VBS.ExpressionSyntax = Factory.ParseExpression($"If(TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}, DirectCast({vbExpr.WithoutTrivia}, {notType.WithoutTrivia}), Nothing)")
+                                    Return AddPatternVariable(statementWithIssue, notName, notType, notInitializer, Factory.ParseExpression($"Not TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}"))
                                 Case TypeOf unaryPattern.Pattern Is CSS.RecursivePatternSyntax
                                     Dim emptyStatementWithError As VBS.EmptyStatementSyntax = FlagUnsupportedStatements(statementWithIssue,
                                                                                                                         "Recursive Pattern Syntax",

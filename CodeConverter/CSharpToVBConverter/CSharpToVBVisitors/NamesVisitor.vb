@@ -428,6 +428,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.IdentifierName(Factory.Identifier(PrimaryConstructorFieldName(primaryConstructorParameter.Name)).WithConvertedTriviaFrom(node.Identifier))
                 End If
 
+                ' A discard (_) has no VB equivalent, a variable that is never used takes its place
+                If node.Identifier.Text = "_" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IDiscardSymbol Then
+                    Dim discardType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                    Dim discardName As String = Me.GetUniqueVariableNameInScope(node, "discard", _usedIdentifiers)
+                    Dim discardAsClause As VBS.SimpleAsClauseSyntax = Nothing
+                    If discardType IsNot Nothing AndAlso Not discardType.IsErrorType Then
+                        discardAsClause = Factory.SimpleAsClause(discardType.ConvertToType.WithLeadingTrivia(SpaceTrivia))
+                    End If
+                    GetStatementWithIssues(node).AddMarker(FactoryDimStatement(discardName, discardAsClause, initializer:=Nothing).WithTrailingEol,
+                                                           StatementHandlingOption.PrependStatement,
+                                                           allowDuplicates:=True)
+                    Return Factory.IdentifierName(discardName).WithConvertedTriviaFrom(node)
+                End If
+
                 ' nint and nuint are IntPtr and UIntPtr to VB
                 If node.Identifier.Text = "nint" OrElse node.Identifier.Text = "nuint" Then
                     Dim nativeType As INamedTypeSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, INamedTypeSymbol)

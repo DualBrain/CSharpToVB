@@ -1259,9 +1259,8 @@ End Class")
             Case TypeOf o Is IEnumerable(Of String)
                 Dim s As IEnumerable(Of String) = CType(o, IEnumerable(Of String))
                 Console.WriteLine(""1"")
-            Case TypeOf o Is String
+            Case TypeOf o Is String AndAlso (DirectCast(o, String)).Length > 5
                 Dim s As String = CType(o, String)
-                If s.Length > 5 Then Exit Select
                 Console.WriteLine(""2"")
             Case TypeOf o Is String
                 Dim s As String = CType(o, String)

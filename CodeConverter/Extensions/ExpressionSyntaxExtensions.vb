@@ -232,6 +232,16 @@ Public Module ExpressionSyntaxExtensions
                     TypeOf expressionBody Is VBS.RaiseEventStatementSyntax OrElse
                     TypeOf expressionBody Is VBS.ThrowStatementSyntax Then
             statement = DirectCast(expressionBody, VBS.StatementSyntax).WithTrailingEol
+            Dim assignment As VBS.AssignmentStatementSyntax = TryCast(expressionBody, VBS.AssignmentStatementSyntax)
+            If assignment IsNot Nothing AndAlso Not isReturnVoid AndAlso
+               Not arrowExpressionClause.Parent.IsKind(CS.SyntaxKind.ConstructorDeclaration, CS.SyntaxKind.DestructorDeclaration,
+                                                      CS.SyntaxKind.SetAccessorDeclaration, CS.SyntaxKind.InitAccessorDeclaration,
+                                                      CS.SyntaxKind.AddAccessorDeclaration, CS.SyntaxKind.RemoveAccessorDeclaration) AndAlso
+               assignment.IsKind(VB.SyntaxKind.SimpleAssignmentStatement) Then
+                ' The value of an assignment expression is the assigned value
+                Dim returned As VBS.ExpressionSyntax = DirectCast(assignment.Left.WithoutTrivia, VBS.ExpressionSyntax).WithLeadingTrivia(SpaceTrivia)
+                Return ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, statement.WithTrailingEol).Add(Factory.ReturnStatement(returned).WithTrailingEol)
+            End If
         ElseIf arrowExpressionClause.Parent.IsKind(CS.SyntaxKind.SetAccessorDeclaration) OrElse isReturnVoid Then
             If TypeOf expressionBody Is VBS.ObjectCreationExpressionSyntax Then
                 statement = FactoryDimStatement("tempVar", Factory.AsNewClause(CType(expressionBody, VBS.NewExpressionSyntax)), Nothing).WithPrependedLeadingTrivia(leadingComments)
