@@ -102,7 +102,7 @@
       <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="OptionInfer" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Off</Value>
+      <Value Profile="(Default)">On</Value>
     </Setting>
     <Setting Name="TSFindWhat" Type="System.String" Scope="User">
       <Value Profile="(Default)" />

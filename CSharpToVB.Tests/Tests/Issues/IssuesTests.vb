@@ -50,7 +50,7 @@ Namespace Tests.Issues
         ''' </summary>
         Public Shared Custom Event ButtonClicked As SmallBasicCallback
             AddHandler(value As SmallBasicCallback)
-                Dim tempVar As SmallBasicCallback = TryCast(_buttonClicked(""ButtonClicked""), SmallBasicCallback)
+                Dim tempVar = TryCast(_buttonClicked(""ButtonClicked""), SmallBasicCallback)
                 If tempVar IsNot Nothing Then _buttonClicked.RemoveHandler(""ButtonClicked"", Value)
                 _buttonClicked.AddHandler(""ButtonClicked"", Value)
             End AddHandler
@@ -60,7 +60,7 @@ Namespace Tests.Issues
             End RemoveHandler
 
             RaiseEvent()
-                Dim tempVar3 As SmallBasicCallback = TryCast(_buttonClicked(""ButtonClicked""), SmallBasicCallback)
+                Dim tempVar3 = TryCast(_buttonClicked(""ButtonClicked""), SmallBasicCallback)
                 If tempVar3 IsNot Nothing Then tempVar3.Invoke()
             End RaiseEvent
         End Event

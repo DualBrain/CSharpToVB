@@ -69,7 +69,7 @@ Friend Module BlockExtensions
                         'Dim tempVar As SmallBasicCallback = TryCast(_buttonClicked("ButtonClicked"), SmallBasicCallback)
                         Dim asClause As VBS.AsClauseSyntax = Factory.SimpleAsClause(eventType) 'SmallBasicCallback
                         Dim tryCastExpression As VBS.EqualsValueSyntax = Factory.EqualsValue(Factory.TryCastExpression(eventLookupExpr, eventType))
-                        Dim tryCastEventName As VBS.StatementSyntax = FactoryDimStatement(tempVar.ToString(), asClause, tryCastExpression).WithTrailingEol()
+                        Dim tryCastEventName As VBS.StatementSyntax = FactoryDimStatement(tempVar.ToString(), asClause:=Nothing, tryCastExpression).WithTrailingEol()
                         statements.Add(tryCastEventName)
                         ' If tempVar IsNot Nothing Then _buttonClicked.RemoveHandler("ButtonClicked", tempVar)
                         Dim simpleMemberAccess As VBS.ExpressionSyntax = Factory.InvocationExpression(Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, eventLookupExpr.Expression, DotToken, RemoveHandlerName), argumentList)

@@ -558,7 +558,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     '    Dim tempVar As SmallBasicCallback = TryCast(_buttonClicked("ButtonClicked"), SmallBasicCallback)
                     Dim tempVar As VBS.IdentifierNameSyntax = Factory.IdentifierName(Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers))
                     Dim tryCastExpression As VBS.EqualsValueSyntax = Factory.EqualsValue(Factory.TryCastExpression(GetEventLookupExpr(eventNameToken), typeSyntaxNode))
-                    Dim tryCastEventName As VBS.StatementSyntax = FactoryDimStatement(tempVar.ToString(), asClause, tryCastExpression).WithTrailingEol()
+                    Dim tryCastEventName As VBS.StatementSyntax = FactoryDimStatement(tempVar.ToString(), asClause:=Nothing, tryCastExpression).WithTrailingEol()
                     statementSyntaxes = statementSyntaxes.Add(tryCastEventName)
                     '    If tempVar IsNot Nothing Then tempVar2.Invoke()
                     Dim raiseEventStatement As VBS.StatementSyntax =

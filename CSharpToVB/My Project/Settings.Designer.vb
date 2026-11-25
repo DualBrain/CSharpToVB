@@ -449,7 +449,7 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("Off")>  _
+         Global.System.Configuration.DefaultSettingValueAttribute("On")>  _
         Public Property OptionInfer() As String
             Get
                 Return CType(Me("OptionInfer"),String)
