@@ -7161,6 +7161,27 @@ End Class")
     End Function
 End Class")
         End Sub
+
+        <Fact>
+        Public Shared Sub NullableOutVarOfTypeParameter()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+class C<TK, TV> where TV : struct
+{
+    Dictionary<TK, TV?> d = new Dictionary<TK, TV?>();
+    public TV? Find(TK k) => d.TryGetValue(k, out var v) ? v : null;
+}",
+"Imports System.Collections.Generic
+
+Class C(Of TK, TV As Structure)
+
+    Private d As New Dictionary(Of TK, TV?)
+
+    Public Function Find(k As TK) As TV?
+        Dim v As TV? = Nothing
+        Return If(d.TryGetValue(k, v), v, CType(Nothing, TV?))
+    End Function
+End Class")
+        End Sub
 End Class
 
 End Namespace

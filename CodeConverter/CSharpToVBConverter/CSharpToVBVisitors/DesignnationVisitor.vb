@@ -81,8 +81,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                         Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(memberExpression.Expression)
                                         If typeInf.Type IsNot Nothing AndAlso Not typeInf.Type.IsErrorType Then
                                             typeName = typeInf.Type.ConvertToType
+                                            Dim receiverType As INamedTypeSymbol = TryCast(typeInf.Type, INamedTypeSymbol)
                                             Dim genericName As VBS.GenericNameSyntax = TryCast(typeName, VBS.GenericNameSyntax)
-                                            If genericName IsNot Nothing Then
+                                            If receiverType IsNot Nothing AndAlso receiverType.TypeArguments.Length = 2 Then
+                                                ' from the symbol, the text of T? loses its question mark for a type parameter
+                                                typeName = receiverType.TypeArguments(1).ConvertToType
+                                            ElseIf genericName IsNot Nothing Then
                                                 Dim args As SeparatedSyntaxList(Of VBS.TypeSyntax) = genericName.TypeArgumentList.Arguments
                                                 If args.Count = 2 Then
                                                     typeName = args(1)
