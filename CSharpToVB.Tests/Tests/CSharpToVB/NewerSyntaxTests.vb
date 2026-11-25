@@ -3344,7 +3344,7 @@ Public Class TargetNew6
     Private Shared ReadOnly Home As New Uri(""http://example.com"")
 
     Public Sub M()
-        Dim list1 As New List(Of String) From {""a"", ""b""}
+        Dim list1 As New List(Of String)() From {""a"", ""b""}
         Dim d As New Dictionary(Of Integer, String)() From {{1, ""x""}, {2, ""y""}
         }
         Dim t As (Integer, String) = Nothing
@@ -4483,6 +4483,31 @@ int Twice(int x) => x * 2;",
     End Function
 
 End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTargetTypedNewCollectionInitializer()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class LambdaRet12
+{
+    public void M()
+    {
+        var g = List<int> () => new() { 1 };
+        List<string> l = new() { ""a"", ""b"" };
+        Console.WriteLine(g().Count + l.Count);
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class LambdaRet12
+
+    Public Sub M()
+        Dim g As Func(Of Collections.Generic.List(Of Integer)) = Function() New Collections.Generic.List(Of Integer)() From {1}
+        Dim l As New List(Of String)() From {""a"", ""b""}
+        Console.WriteLine(g().Count + l.Count)
+    End Sub
+End Class")
         End Sub
 
     End Class

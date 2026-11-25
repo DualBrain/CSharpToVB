@@ -349,6 +349,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim initializer As VBS.ObjectCreationInitializerSyntax = CType(vbSyntaxNode, VBS.ObjectCreationInitializerSyntax)
                     Return Factory.ObjectCreationExpression(attributeLists, createdType, argumentList, initializer)
                 ElseIf TypeOf vbSyntaxNode Is VBS.CollectionInitializerSyntax Then
+                    If createdTypeSymbol IsNot Nothing AndAlso Not createdTypeSymbol.IsErrorType AndAlso TypeOf createdTypeSymbol IsNot IArrayTypeSymbol Then
+                        ' new() { 1, 2 } for a collection type is New List(Of Integer) From { 1, 2 }
+                        Return Factory.ObjectCreationExpression(attributeLists, createdType, argumentList, Factory.ObjectCollectionInitializer(initializer:=CType(vbSyntaxNode, VBS.CollectionInitializerSyntax)))
+                    End If
                     Return vbSyntaxNode
                 ElseIf TypeOf vbSyntaxNode Is VBS.ObjectCreationInitializerSyntax Then
                     '	Private Shared ReadOnly s_xmlSettings As New XmlReaderSettings() With {.DtdProcessing = DtdProcessing.Prohibit}
