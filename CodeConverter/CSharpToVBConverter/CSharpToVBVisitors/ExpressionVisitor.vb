@@ -1843,7 +1843,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.FormatClause IsNot Nothing Then
                     formatClause = CType(node.FormatClause.Accept(Me), InterpolationFormatClauseSyntax)
                 End If
-                Return Factory.Interpolation(OpenBraceToken, DirectCast(node.Expression.Accept(Me), ExpressionSyntax), alignmentClause, formatClause, CloseBraceToken).WithConvertedLeadingTriviaFrom(node)
+                Dim interpolatedExpression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax)
+                If node.Expression.ToString.Contains(vbLf) Then
+                    ' VB 16 can't break a line inside a hole, so the expression goes on one line
+                    interpolatedExpression = Factory.ParseExpression(System.Text.RegularExpressions.Regex.Replace(interpolatedExpression.WithoutTrivia.NormalizeWhitespaceEx(useDefaultCasing:=True, indentation:="    ").ToString, "\s*[\r\n]+\s*", " "))
+                ElseIf interpolatedExpression.GetTrailingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.EndOfLineTrivia)) AndAlso Not interpolatedExpression.GetTrailingTrivia.ContainsCommentOrDirectiveTrivia Then
+                    interpolatedExpression = interpolatedExpression.WithoutTrailingTrivia
+                End If
+                Return Factory.Interpolation(OpenBraceToken, interpolatedExpression, alignmentClause, formatClause, CloseBraceToken).WithConvertedLeadingTriviaFrom(node)
             End Function
 
             Public Overrides Function VisitInterpolationAlignmentClause(node As CSS.InterpolationAlignmentClauseSyntax) As VB.VisualBasicSyntaxNode

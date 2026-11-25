@@ -3780,6 +3780,40 @@ Public NotInheritable Class Child77
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbInterpolationHoleNewlines()
+            TestConversionCSharpToVisualBasic("using System;
+public class Interp41
+{
+    public string M(int x, string s) => $""value: {
+        x switch
+        {
+            1 => ""one"",
+            2 => ""two"",
+            _ => ""many""
+        }
+    } and {
+        s.Length
+    }"";
+}",
+"Public Class Interp41
+
+    Public Function M(x As Integer, s As String) As String
+        Dim tempVar As String
+        Select x
+            Case = 1
+                tempVar = ""one""
+            Case = 2
+                tempVar = ""two""
+            Case Else
+                tempVar = ""many""
+        End Select
+
+        Return $""value: {tempVar} and {s.Length}""
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
