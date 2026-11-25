@@ -5979,6 +5979,27 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbDynamicVariableIsObject()
+            TestConversionCSharpToVisualBasic("class Dy
+{
+    void M()
+    {
+        dynamic d = 1;
+        var e = d + 1;
+        var f = d.Foo();
+    }
+}",
+"Class Dy
+
+    Private Sub M()
+        Dim d As Object = 1
+        Dim e As Object = d + 1
+        Dim f As Object = d.Foo()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
