@@ -445,7 +445,7 @@ Public Class Person
     End Function
 
     Public Overrides Function Equals(anotherObject As Object) As Boolean
-        Dim anotherRecord As Object = TryCast(anotherObject, Person)
+        Dim anotherRecord As Person = TryCast(anotherObject, Person)
         If anotherRecord Is Nothing Then Return False
         Return Me.Equals(anotherRecord)
     End Function
@@ -819,7 +819,7 @@ Public Class P
     End Function
 
     Public Overrides Function Equals(anotherObject As Object) As Boolean
-        Dim anotherRecord As Object = TryCast(anotherObject, P)
+        Dim anotherRecord As P = TryCast(anotherObject, P)
         If anotherRecord Is Nothing Then Return False
         Return Me.Equals(anotherRecord)
     End Function
@@ -888,7 +888,7 @@ Public Class P
     End Function
 
     Public Overrides Function Equals(anotherObject As Object) As Boolean
-        Dim anotherRecord As Object = TryCast(anotherObject, P)
+        Dim anotherRecord As P = TryCast(anotherObject, P)
         If anotherRecord Is Nothing Then Return False
         Return Me.Equals(anotherRecord)
     End Function
@@ -2365,6 +2365,37 @@ End Module")
     End Function
 
 End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRecordStruct()
+            TestConversionCSharpToVisualBasic("public record struct Point(int X, int Y);",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Structure Point
+
+    Public Property X As Integer
+    Public Property Y As Integer
+    Sub New(X As Integer, Y As Integer)
+        Me.X = X
+        Me.Y = Y
+    End Sub
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        If Not TypeOf anotherObject Is Point Then Return False
+        Return Me.Equals(DirectCast(anotherObject, Point))
+    End Function
+    Public Overloads Function Equals(anotherRecord As Point) As Boolean
+        If Not Me.X.Equals(anotherRecord.X) Then Return False
+        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        Return True
+    End Function
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+    Public Overrides Function ToString() As String
+        Return $""Point = {{ X = {Me.X}, Y = {Me.Y} }}""
+    End Function
+
+End Structure")
         End Sub
 
         <Fact>

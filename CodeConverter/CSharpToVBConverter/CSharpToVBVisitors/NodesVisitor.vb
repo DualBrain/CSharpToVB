@@ -364,6 +364,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitRecordDeclaration(node As CSS.RecordDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                Dim isRecordStruct As Boolean = node.IsKind(CS.SyntaxKind.RecordStructDeclaration)
                 Dim recordName As SyntaxToken = Me.GenerateSafeVbToken(node.Identifier, node)
                 Dim recordTypeName As VBS.TypeSyntax = Factory.ParseTypeName(recordName.ToString)
                 Dim asRecordName As VBS.SimpleAsClauseSyntax = Factory.SimpleAsClause(recordTypeName)
@@ -413,23 +414,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                  parameterList
                                                 ).WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False)).WithTrailingEol(), constructorStatements))
 
-                ' Finalize Block
+                ' Finalize Block (a Structure can't have one)
                 Dim myBaseInvocationExpr As VBS.InvocationExpressionSyntax
-                myBaseInvocationExpr = Factory.InvocationExpression(Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression,
-                                                                                                   MyBaseExpression,
-                                                                                                   DotToken,
-                                                                                                   Factory.IdentifierName(FinalizeToken)),
-                                                                    Factory.ArgumentList())
-                members.Add(Factory.SubBlock(Factory.SubStatement(Nothing,
-                                                                  ProtectedModifier.Add(OverridesKeyword),
-                                                                  FinalizeToken,
-                                                                  Nothing,
-                                                                  Factory.ParameterList(),
-                                                                  Nothing,
-                                                                  Nothing,
-                                                                  Nothing),
-                                             Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ExpressionStatement(myBaseInvocationExpr))))
-                If Not implementedMembers.Any Then
+                If Not isRecordStruct Then
+                    myBaseInvocationExpr = Factory.InvocationExpression(Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression,
+                                                                                                       MyBaseExpression,
+                                                                                                       DotToken,
+                                                                                                       Factory.IdentifierName(FinalizeToken)),
+                                                                        Factory.ArgumentList())
+                    members.Add(Factory.SubBlock(Factory.SubStatement(Nothing,
+                                                                      ProtectedModifier.Add(OverridesKeyword),
+                                                                      FinalizeToken,
+                                                                      Nothing,
+                                                                      Factory.ParameterList(),
+                                                                      Nothing,
+                                                                      Nothing,
+                                                                      Nothing),
+                                                 Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ExpressionStatement(myBaseInvocationExpr))))
+                End If
+                If Not implementedMembers.Any AndAlso Not isRecordStruct Then
                     ' Function Clone
                     Dim cloneFuncStmt As VBS.MethodStatementSyntax = Factory.FunctionStatement(attributeLists:=Nothing,
                                                                                            FriendModifier,
@@ -471,19 +474,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                   handlesClause:=Nothing,
                                                                                                   implementsClause:=Nothing
                                                                                                  )
-                Dim equalsValue As VBS.EqualsValueSyntax = Factory.EqualsValue(Factory.TryCastExpression(Factory.IdentifierName(Factory.Identifier("anotherObject")),
-                                                                                                         recordTypeName
-                                                                                                        )
-                                                                              )
                 Dim anotherRecordToken As SyntaxToken = Factory.Identifier("anotherRecord")
-                statements = statements.Add(FactoryDimStatement(anotherRecordToken,
-                                                                AsObject,
-                                                                equalsValue
-                                                                )
-                                           )
                 Dim returnFalse As VBS.StatementSyntax = Factory.ReturnStatement(Factory.FalseLiteralExpression(FalseKeyword))
-                statements = statements.Add(Factory.SingleLineIfStatement(Factory.IsExpression(Factory.IdentifierName(anotherRecordToken), NothingExpression), Factory.SingletonList(returnFalse), elseClause:=Nothing))
-                Dim argument As VBS.ArgumentSyntax = Factory.SimpleArgument(Factory.IdentifierName(anotherRecordToken))
+                Dim argument As VBS.ArgumentSyntax
+                If isRecordStruct Then
+                    ' A Structure can't use TryCast
+                    statements = statements.Add(Factory.SingleLineIfStatement(Factory.ParseExpression($"Not TypeOf anotherObject Is {recordTypeName}"), Factory.SingletonList(returnFalse), elseClause:=Nothing))
+                    argument = Factory.SimpleArgument(Factory.ParseExpression($"DirectCast(anotherObject, {recordTypeName})"))
+                Else
+                    Dim equalsValue As VBS.EqualsValueSyntax = Factory.EqualsValue(Factory.TryCastExpression(Factory.IdentifierName(Factory.Identifier("anotherObject")),
+                                                                                                             recordTypeName
+                                                                                                            )
+                                                                                  )
+                    statements = statements.Add(FactoryDimStatement(anotherRecordToken,
+                                                                    asRecordName,
+                                                                    equalsValue
+                                                                    )
+                                               )
+                    statements = statements.Add(Factory.SingleLineIfStatement(Factory.IsExpression(Factory.IdentifierName(anotherRecordToken), NothingExpression), Factory.SingletonList(returnFalse), elseClause:=Nothing))
+                    argument = Factory.SimpleArgument(Factory.IdentifierName(anotherRecordToken))
+                End If
                 Dim arguments As SeparatedSyntaxList(Of VBS.ArgumentSyntax) = Factory.SingletonSeparatedList(argument)
                 Dim argumentList As VBS.ArgumentListSyntax = Factory.ArgumentList(arguments)
                 Dim simpleMemberAccess As VBS.MemberAccessExpressionSyntax = Factory.SimpleMemberAccessExpression(MeExpression, Factory.IdentifierName(EqualsIdentifierToken))
@@ -585,19 +595,32 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim listOfAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim typeParameterList As VBS.TypeParameterListSyntax = DirectCast(node.TypeParameterList?.Accept(Me), VBS.TypeParameterListSyntax)
                 Dim modifiers As SyntaxTokenList = Factory.TokenList(ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Struct))
-                Dim classStmt As VBS.ClassStatementSyntax = DirectCast(Factory.ClassStatement(listOfAttributes,
-                                                                                              Factory.TokenList(modifiers),
-                                                                                              ClassKeyWord.WithConvertedTriviaFrom(node.Keyword),
-                                                                                              recordName,
-                                                                                              typeParameterList
-                                                                                             ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.ClassStatementSyntax).WithTrailingEol
-
-                Dim classBlock As VBS.ClassBlockSyntax = Factory.ClassBlock(classStmt,
-                                                                           Factory.List([inherits]),
-                                                                            [implements]:=Nothing,
-                                                                            members:=Factory.List(members),
-                                                                            Factory.EndClassStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), ClassKeyWord).WithConvertedTriviaFrom(node.CloseBraceToken)
-                                                                           )
+                Dim classBlock As VBS.TypeBlockSyntax
+                If isRecordStruct Then
+                    Dim structureStmt As VBS.StructureStatementSyntax = DirectCast(Factory.StructureStatement(listOfAttributes,
+                                                                                                               Factory.TokenList(modifiers),
+                                                                                                               StructureKeyword.WithConvertedTriviaFrom(node.Keyword),
+                                                                                                               recordName,
+                                                                                                               typeParameterList
+                                                                                                              ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.StructureStatementSyntax).WithTrailingEol
+                    classBlock = Factory.StructureBlock(structureStmt,
+                                                        Factory.List([inherits]),
+                                                        [implements]:=Nothing,
+                                                        members:=Factory.List(members),
+                                                        Factory.EndStructureStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), StructureKeyword).WithConvertedTriviaFrom(node.CloseBraceToken))
+                Else
+                    Dim classStmt As VBS.ClassStatementSyntax = DirectCast(Factory.ClassStatement(listOfAttributes,
+                                                                                                  Factory.TokenList(modifiers),
+                                                                                                  ClassKeyWord.WithConvertedTriviaFrom(node.Keyword),
+                                                                                                  recordName,
+                                                                                                  typeParameterList
+                                                                                                 ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.ClassStatementSyntax).WithTrailingEol
+                    classBlock = Factory.ClassBlock(classStmt,
+                                                    Factory.List([inherits]),
+                                                    [implements]:=Nothing,
+                                                    members:=Factory.List(members),
+                                                    Factory.EndClassStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), ClassKeyWord).WithConvertedTriviaFrom(node.CloseBraceToken))
+                End If
                 Dim errorModifiers As New List(Of String)
                 For Each t As SyntaxToken In node.Modifiers
                     Select Case t.Text

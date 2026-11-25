@@ -1550,7 +1550,7 @@ public class InheritanceExample
         End Function
 
         Public Overrides Function Equals(anotherObject As Object) As Boolean
-            Dim anotherRecord As Object = TryCast(anotherObject, Point)
+            Dim anotherRecord As Point = TryCast(anotherObject, Point)
             If anotherRecord Is Nothing Then Return False
             Return Me.Equals(anotherRecord)
         End Function
@@ -1586,7 +1586,7 @@ public class InheritanceExample
         End Sub
 
         Public Overrides Function Equals(anotherObject As Object) As Boolean
-            Dim anotherRecord As Object = TryCast(anotherObject, NamedPoint)
+            Dim anotherRecord As NamedPoint = TryCast(anotherObject, NamedPoint)
             If anotherRecord Is Nothing Then Return False
             Return Me.Equals(anotherRecord)
         End Function
