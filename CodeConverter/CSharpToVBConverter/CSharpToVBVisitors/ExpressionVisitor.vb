@@ -2629,7 +2629,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     type1 = type1.WithTrailingTrivia(SpaceTrivia)
                 End If
-                Dim possibleInitializer As VB.VisualBasicSyntaxNode = node.Initializer?.Accept(Me)
+                ' an empty initializer adds nothing, and From {} is not valid for a type that is not a collection
+                Dim possibleInitializer As VB.VisualBasicSyntaxNode = If(node.Initializer IsNot Nothing AndAlso node.Initializer.Expressions.Count = 0, Nothing, node.Initializer?.Accept(Me))
                 Dim initializer As ObjectCollectionInitializerSyntax = Nothing
                 If possibleInitializer IsNot Nothing Then
                     type1 = type1.WithTrailingTrivia(SpaceTrivia)

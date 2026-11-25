@@ -7350,6 +7350,39 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub EmptyObjectInitializerIsDropped()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+class Item { public string Name; }
+class C
+{
+    void F()
+    {
+        var j = new Item() { };
+        var k = new Item { };
+        var l = new List<int>() { };
+        var m = new List<Item> { new Item { Name = ""x"" }, new() };
+    }
+}",
+"Imports System.Collections.Generic
+
+Class Item
+
+    Public Name As String
+End Class
+
+Class C
+
+    Private Sub F()
+        Dim j As New Item
+        Dim k As New Item
+        Dim l As New List(Of Integer)
+        Dim m As New List(Of Item) From {New Item With
+            {.Name = ""x""}, New Item()}
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
