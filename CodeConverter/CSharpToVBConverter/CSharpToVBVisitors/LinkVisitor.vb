@@ -109,7 +109,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitOrdering(node As CSS.OrderingSyntax) As VB.VisualBasicSyntaxNode
                 If node.IsKind(CS.SyntaxKind.DescendingOrdering) Then
-                    Return Factory.Ordering(VB.SyntaxKind.DescendingOrdering, DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)).WithConvertedLeadingTriviaFrom(node)
+                    Return Factory.Ordering(VB.SyntaxKind.DescendingOrdering, DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax), Factory.Token(VB.SyntaxKind.DescendingKeyword)).WithConvertedLeadingTriviaFrom(node)
                 Else
                     Return Factory.Ordering(VB.SyntaxKind.AscendingOrdering, DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)).WithConvertedLeadingTriviaFrom(node)
                 End If

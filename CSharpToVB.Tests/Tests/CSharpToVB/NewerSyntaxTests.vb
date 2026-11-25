@@ -3945,7 +3945,7 @@ Public Class Anon91
         Dim q = From n In names
                 Let u = n.ToUpper()
                 Where u.Length > 1
-                Order By u
+                Order By u Descending
                 Group n By Key = n.Length Into g = Group Select New With {Key .Key = Key, Key .Items = g.ToList(), Key .Count = g.Count()}
         For Each x In q
             Console.WriteLine($""{x.Key} {x.Count}"")
@@ -6019,6 +6019,28 @@ Class Q
         Dim f = (From n In nums Select n).Sum()
         Return (From n In nums Where n > 1 Select n).Count() + (From n In nums Select n).ToArray()(0)
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbQueryOrderingDescending()
+            TestConversionCSharpToVisualBasic("using System.Linq;
+class Q
+{
+    void M(int[] nums)
+    {
+        var g = from n in nums orderby n, n descending select n;
+        var h = from n in nums orderby n descending, n ascending select n;
+    }
+}",
+"Imports System.Linq
+
+Class Q
+
+    Private Sub M(nums As Integer())
+        Dim g As Linq.IOrderedEnumerable(Of Integer) = From n In nums Order By n, n Descending Select n
+        Dim h As Linq.IOrderedEnumerable(Of Integer) = From n In nums Order By n Descending, n Select n
+    End Sub
 End Class")
         End Sub
 
