@@ -4319,6 +4319,32 @@ Public Class Email78
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbPositionalPatternOrSwitchExpressionFlagged()
+            TestConversionCSharpToVisualBasic("public class SwitchTuple23
+{
+    public int Rps(string x, string y) => (x, y) switch
+    {
+        (""r"", ""s"") or (""s"", ""p"") or (""p"", ""r"") => 1,
+        var (p, q) when p == q => 0,
+        _ => -1
+    };
+}",
+"Public Class SwitchTuple23
+
+    Public Function Rps(x As String, y As String) As Integer
+        ' TODO: Visual Basic does not support positional patterns combined with or/and, or var (a, b), in a switch expression.
+        ' Original statement:
+        ' => (x, y) switch
+        '     {
+        '         (""r"", ""s"") or (""s"", ""p"") or (""p"", ""r"") => 1,
+        '         var (p, q) when p == q => 0,
+        '         _ => -1
+        '     }
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

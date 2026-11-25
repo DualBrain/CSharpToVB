@@ -732,6 +732,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return conditionSwitch
                 End If
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                ' positional patterns combined with or/and, and var (a, b), have no Case form
+                If node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax) (TypeOf a.Pattern Is CSS.BinaryPatternSyntax AndAlso a.Pattern.DescendantNodes().Any(Function(d As Microsoft.CodeAnalysis.SyntaxNode) TypeOf d Is CSS.RecursivePatternSyntax OrElse TypeOf d Is CSS.ListPatternSyntax)) OrElse
+                                                 (TypeOf a.Pattern Is CSS.VarPatternSyntax AndAlso TypeOf DirectCast(a.Pattern, CSS.VarPatternSyntax).Designation Is CSS.ParenthesizedVariableDesignationSyntax)) Then
+                    statementWithIssue.AddMarker(FlagUnsupportedStatements(statementWithIssue, "positional patterns combined with or/and, or var (a, b), in a switch expression", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                    Return NothingExpression
+                End If
                 Dim governingExpression As VBS.ExpressionSyntax = CType(node.GoverningExpression.Accept(Me), VBS.ExpressionSyntax)
                 ' type patterns can only be tested with TypeOf ... Is, which needs Select Case True
                 Dim selectOnTrue As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax) TypeOf a.Pattern Is CSS.DeclarationPatternSyntax)
