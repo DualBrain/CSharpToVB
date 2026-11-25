@@ -1626,6 +1626,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.ConditionalAccessExpression(expression, QuestionToken.WithTrailingTrivia(trailingTriviaList), whenNotNull).WithConvertedTriviaFrom(node)
             End Function
 
+            Private Shared Function CommentsWithoutContinuation(trivia As SyntaxTriviaList) As SyntaxTriviaList
+                If Not trivia.ContainsCommentTrivia Then
+                    Return SyntaxTriviaList.Empty
+                End If
+                Dim kept As New List(Of SyntaxTrivia)
+                For Each t As SyntaxTrivia In trivia
+                    If Not t.IsKind(VB.SyntaxKind.LineContinuationTrivia) Then
+                        kept.Add(t)
+                    End If
+                Next
+                If kept.Count = 0 OrElse Not kept.Last.IsKind(VB.SyntaxKind.EndOfLineTrivia) Then
+                    kept.Add(Factory.CarriageReturnLineFeed)
+                End If
+                Return Factory.TriviaList(kept)
+            End Function
+
             Public Overrides Function VisitConditionalExpression(node As CSS.ConditionalExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim nodesOrTokens As New List(Of SyntaxNodeOrToken) From {
                     node.Condition,
@@ -1659,6 +1675,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim ifKeywordWithTrivia As SyntaxToken = IfKeyword.WithConvertedLeadingTriviaFrom(node.Condition.GetFirstToken)
                 Dim secondCommaToken As SyntaxToken = CommaToken.ConvertAndModifyTokenTrivia(nodesOrTokens, index:=3)
+                ' A comment after an operand goes after the comma that follows it, VB cannot continue a line with _ before a comma
+                Dim commentsAfterCondition As SyntaxTriviaList = CommentsWithoutContinuation(condition.GetTrailingTrivia)
+                If commentsAfterCondition.Any Then
+                    firstCommaToken = firstCommaToken.WithTrailingTrivia(commentsAfterCondition)
+                End If
+                If whenTrue IsNot Nothing Then
+                    Dim commentsAfterWhenTrue As SyntaxTriviaList = CommentsWithoutContinuation(whenTrue.GetTrailingTrivia)
+                    If commentsAfterWhenTrue.Any Then
+                        whenTrue = whenTrue.WithTrailingTrivia(SyntaxTriviaList.Empty)
+                        secondCommaToken = secondCommaToken.WithTrailingTrivia(commentsAfterWhenTrue)
+                    End If
+                End If
                 If Not secondCommaToken.TrailingTrivia.ContainsCommentOrDirectiveTrivia AndAlso (whenFalse Is Nothing OrElse Not whenFalse.GetLeadingTrivia.Any) Then
                     secondCommaToken = secondCommaToken.WithTrailingTrivia(SpaceTrivia)
                 End If

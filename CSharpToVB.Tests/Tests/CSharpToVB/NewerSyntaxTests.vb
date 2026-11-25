@@ -7383,6 +7383,27 @@ Class C
 End Class")
         End Sub
 
-    End Class
+        <Fact>
+        Public Shared Sub CommentsInsideAConditionalExpression()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int F(int i)
+    {
+        var q = i > 0 // cond
+            ? 1 // yes
+            : 2; // no
+        return q;
+    }
+}",
+"Class C
+
+    Private Function F(i As Integer) As Integer
+        Dim q As Integer = If(i > 0, ' cond
+            1, ' yes
+            2) ' no
+        Return q
+    End Function
+End Class")
+        End SubEnd Class
 
 End Namespace
