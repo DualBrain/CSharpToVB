@@ -99,7 +99,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Body IsNot Nothing Then
                     statements = node.Body.GetEventBodyStatements(Me, New MethodBodyVisitor(_semanticModel, Me), eventLoopupExpr, eventType)
                 ElseIf node.ExpressionBody IsNot Nothing Then
-                    statements = node.ExpressionBody.GetExpressionBodyStatements(False, Me)
+                    statements = node.ExpressionBody.GetExpressionBodyStatements(True, Me)
                 End If
                 Dim attributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, localIsModule, TokenContext.Local).ToList
@@ -465,7 +465,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Body IsNot Nothing Then
                     body = node.Body.GetBodyStatements(New MethodBodyVisitor(_semanticModel, Me))
                 Else
-                    body = node.ExpressionBody.GetExpressionBodyStatements(False, Me)
+                    body = node.ExpressionBody.GetExpressionBodyStatements(True, Me)
                 End If
                 Return Factory.SubBlock(subOrFunctionStatement:=Factory.SubStatement(
                                               attributeLists,

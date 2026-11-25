@@ -3357,6 +3357,89 @@ End Class")
         End Sub
 
         <Fact>
+        Public Shared Sub CSharpToVbNestedCollectionInitializerFlagged()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class IdxInit84
+{
+    public int[] Arr = new int[3];
+    public Dictionary<string, int> D = new();
+    public void M()
+    {
+        var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
+        var l = new List<int> { 1, 2, 3 };
+        var d = new Dictionary<int, string> { { 1, ""a"" }, { 2, ""b"" } };
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class IdxInit84
+
+    Public Arr As Integer() = New Integer(2) {}
+
+    Public D As New Dictionary(Of String, Integer)()
+
+    Public Sub M()
+        ' TODO: Visual Basic does not support nested collection initializers in an object initializer.
+        ' Original statement:
+        ' var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
+
+        Dim l As Collections.Generic.List(Of Integer) = New List(Of Integer) From {1, 2, 3}
+        Dim d1 As Collections.Generic.Dictionary(Of Integer, String) = New Dictionary(Of Integer, String) From {{1, ""a""}, {2, ""b""}}
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbScopedParametersAndRefFields()
+            TestConversionCSharpToVisualBasic("using System;
+public ref struct Window61
+{
+    private ref int _first;
+    public ref int First => ref _first;
+    public Window61(ref int f) { _first = ref f; }
+}
+public class Scoped61
+{
+    public int M(scoped ref int r, scoped Span<int> s) { return r + s.Length; }
+    public void N()
+    {
+        int x = 1;
+        var w = new Window61(ref x);
+        w.First = 2;
+        scoped Span<int> s = stackalloc int[2];
+    }
+}",
+"Public Structure Window61
+
+    Private _first As Integer
+    Public ReadOnly Property First As Integer
+        Get
+            Return _first
+        End Get
+    End Property
+    Public Sub New(ByRef f As Integer)
+        _first = f
+    End Sub
+
+End Structure
+
+Public Class Scoped61
+
+    Public Function M(ByRef r As Integer, s As Span(Of Integer)) As Integer
+        Return r + s.Length
+    End Function
+
+    Public Sub N()
+        Dim x As Integer = 1
+        Dim w As New Window61(x)
+        w.First = 2
+        Dim s As Span(Of Integer) = New Integer(1) {}
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
         Public Shared Sub CSharpToVbListPatternSwitchExpressionFlagged()
             TestConversionCSharpToVisualBasic("using System;
 using System.Collections.Generic;
@@ -3456,89 +3539,6 @@ public class SwitchStmt93
                 Console.WriteLine(s)
             Case Else
         End Select
-    End Sub
-End Class")
-        End Sub
-
-        <Fact>
-        Public Shared Sub CSharpToVbScopedParametersAndRefFields()
-            TestConversionCSharpToVisualBasic("using System;
-public ref struct Window61
-{
-    private ref int _first;
-    public ref int First => ref _first;
-    public Window61(ref int f) { _first = ref f; }
-}
-public class Scoped61
-{
-    public int M(scoped ref int r, scoped Span<int> s) { return r + s.Length; }
-    public void N()
-    {
-        int x = 1;
-        var w = new Window61(ref x);
-        w.First = 2;
-        scoped Span<int> s = stackalloc int[2];
-    }
-}",
-"Public Structure Window61
-
-    Private _first As Integer
-    Public ReadOnly Property First As Integer
-        Get
-            Return _first
-        End Get
-    End Property
-    Public Sub New(ByRef f As Integer)
-        _first = f
-    End Sub
-
-End Structure
-
-Public Class Scoped61
-
-    Public Function M(ByRef r As Integer, s As Span(Of Integer)) As Integer
-        Return r + s.Length
-    End Function
-
-    Public Sub N()
-        Dim x As Integer = 1
-        Dim w As New Window61(x)
-        w.First = 2
-        Dim s As Span(Of Integer) = New Integer(1) {}
-    End Sub
-End Class")
-        End Sub
-
-        <Fact>
-        Public Shared Sub CSharpToVbNestedCollectionInitializerFlagged()
-            TestConversionCSharpToVisualBasic("using System;
-using System.Collections.Generic;
-public class IdxInit84
-{
-    public int[] Arr = new int[3];
-    public Dictionary<string, int> D = new();
-    public void M()
-    {
-        var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
-        var l = new List<int> { 1, 2, 3 };
-        var d = new Dictionary<int, string> { { 1, ""a"" }, { 2, ""b"" } };
-    }
-}",
-"Imports System.Collections.Generic
-
-Public Class IdxInit84
-
-    Public Arr As Integer() = New Integer(2) {}
-
-    Public D As New Dictionary(Of String, Integer)()
-
-    Public Sub M()
-        ' TODO: Visual Basic does not support nested collection initializers in an object initializer.
-        ' Original statement:
-        ' var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
-
-        Dim l As Collections.Generic.List(Of Integer) = New List(Of Integer) From {1, 2, 3}
-        Dim d1 As Collections.Generic.Dictionary(Of Integer, String) = New Dictionary(Of Integer, String) From {{1, ""a""}, {2, ""b""}}
     End Sub
 End Class")
         End Sub
@@ -4032,6 +4032,77 @@ Public Class Discard100
         If (d IsNot Nothing AndAlso d.Count > 0) AndAlso d.TryGetValue(1, discard1) Then
         End If
     End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbExpressionBodiedFinalizerAndEventAccessors()
+            TestConversionCSharpToVisualBasic("using System;
+public class ExprBody89
+{
+    private int _x;
+    public ExprBody89() => _x = 1;
+    ~ExprBody89() => Console.WriteLine(""bye"");
+    public int X { get => _x; set => _x = value; }
+    public int this[int i] { get => _x + i; set => _x = value - i; }
+    public event EventHandler? E { add => Console.WriteLine(""a""); remove => Console.WriteLine(""r""); }
+    public static ExprBody89 operator +(ExprBody89 a, ExprBody89 b) => new() { X = a.X + b.X };
+    public static implicit operator int(ExprBody89 a) => a._x;
+}",
+"Public Class ExprBody89
+
+    Private _x As Integer
+
+    Public Sub New()
+        _x = 1
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        Call Console.WriteLine(""bye"")
+    End Sub
+
+    Public Property X As Integer
+        Get
+            Return _x
+        End Get
+
+        Set(value As Integer)
+            _x = value
+        End Set
+    End Property
+
+    Default Public Property item(i As Integer) As Integer
+        Get
+            Return _x + i
+        End Get
+
+        Set(value As Integer)
+            _x = value - i
+        End Set
+    End Property
+
+    Public Custom Event E As EventHandler
+        AddHandler(value As EventHandler)
+            Call Console.WriteLine(""a"")
+        End AddHandler
+
+        RemoveHandler(value As EventHandler)
+            Call Console.WriteLine(""r"")
+        End RemoveHandler
+
+        RaiseEvent()
+            RaiseEvent E
+        End RaiseEvent
+    End Event
+
+    Public Shared Operator +(a As ExprBody89, b As ExprBody89) As ExprBody89
+        Return New ExprBody89() With
+            {.X = a.X + b.X}
+    End Operator
+
+    Public Shared Widening Operator CType(a As ExprBody89) As Integer
+        Return a._x
+    End Operator
 End Class")
         End Sub
 
