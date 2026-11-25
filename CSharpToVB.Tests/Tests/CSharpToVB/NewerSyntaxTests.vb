@@ -1185,9 +1185,9 @@ public class C { Point p; Ints i; }",
 ' using Ints = int[];
 Public Class C
 
-    Private p As Point
+    Private p As (X As Integer, Y As Integer)
 
-    Private i As Ints
+    Private i As Integer()
 End Class")
         End Sub
 
@@ -4736,6 +4736,33 @@ public class TypePat19
         End Select
 
         Return tempVar
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbUsingAliasOfTupleAndArray()
+            TestConversionCSharpToVisualBasic("using Point = (int X, int Y);
+using Numbers = int[];
+public class AliasAny16
+{
+    public Point Origin() => (0, 0);
+    public Numbers Items() => new[] { 1 };
+}",
+"' TODO: Visual Basic does not support using alias of a tuple, array, pointer or nullable type.
+' Original statement:
+' using Point = (int X, int Y);
+' TODO: Visual Basic does not support using alias of a tuple, array, pointer or nullable type.
+' Original statement:
+' using Numbers = int[];
+Public Class AliasAny16
+
+    Public Function Origin() As (X As Integer, Y As Integer)
+        Return (0, 0)
+    End Function
+
+    Public Function Items() As Integer()
+        Return {1}
     End Function
 End Class")
         End Sub

@@ -498,6 +498,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Throw New ArgumentNullException(NameOf(node))
                 End If
 
+                ' VB can't alias a tuple, array or nullable type, so the aliased type is written out
+                Dim aliasSymbol As IAliasSymbol = _semanticModel.GetAliasInfo(node)
+                Dim aliasedType As ITypeSymbol = TryCast(aliasSymbol?.Target, ITypeSymbol)
+                If aliasedType IsNot Nothing AndAlso (aliasedType.IsTupleType OrElse TypeOf aliasedType Is IArrayTypeSymbol OrElse
+                                                       aliasedType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T) Then
+                    Return aliasedType.ConvertToType().WithConvertedTriviaFrom(node)
+                End If
                 Dim primaryConstructorParameter As IParameterSymbol = Me.GetPrimaryConstructorParameter(node)
                 If primaryConstructorParameter IsNot Nothing Then
                     Return Factory.IdentifierName(Factory.Identifier(PrimaryConstructorFieldName(primaryConstructorParameter.Name, primaryConstructorParameter.ContainingSymbol.ContainingType)).WithConvertedTriviaFrom(node.Identifier))
