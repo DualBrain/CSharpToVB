@@ -5701,7 +5701,40 @@ class C
         Dim sum = 0
         sum += AscW(c1)
         Select Case c1
-            Case ""a""c '
+            Case ""a""c
+        End Select
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbOneLineSwitchHasNoEmptyComment()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void M(char c, int n)
+    {
+        switch (c) { case 'a': break; }
+        switch (n) { case 1: break; }
+        switch (c)
+        {
+            case 'b':
+                break;
+        }
+    }
+}",
+"Class C
+
+    Private Sub M(c1 As Char, n As Integer)
+        Select Case c1
+            Case ""a""c
+        End Select
+
+        Select Case n
+            Case 1
+        End Select
+
+        Select Case c1
+            Case ""b""c
         End Select
     End Sub
 End Class")

@@ -791,7 +791,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End Select
                 Next
                 Dim trailingTrivia As New SyntaxTriviaList
-                If commentString.Length > 0 Then
+                If commentString.ToString.Trim.Length > 0 Then
                     trailingTrivia = trailingTrivia.AddRange({Factory.CommentTrivia($"'{commentString.ToString.Trim}"), VbEolTrivia})
                 End If
                 Return Factory.CaseBlock(Factory.CaseStatement(Factory.SeparatedList(labelList)) _
