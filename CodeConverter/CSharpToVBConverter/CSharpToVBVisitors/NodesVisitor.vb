@@ -598,6 +598,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 ' Public Overrides Function ToString() As String
                 ' NamedPoint { X = 5, Y = 3, Name = A }
+                Dim userDefinesToString As Boolean = node.Members.OfType(Of CSS.MethodDeclarationSyntax).Any(Function(m As CSS.MethodDeclarationSyntax) m.Identifier.ValueText = "ToString" AndAlso m.ParameterList.Parameters.Count = 0)
                 Dim toStringIdent As VBS.SimpleNameSyntax = Factory.IdentifierName("ToString")
                 Dim toStringFuncStmt As VBS.MethodStatementSyntax = Factory.FunctionStatement(attributeLists:=Nothing,
                                                                                            PublicModifier.Add(OverridesKeyword),
@@ -624,7 +625,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim interpolatedString As VBS.ExpressionSyntax = Factory.InterpolatedStringExpression(contents)
                 Dim toStringStatement As SyntaxList(Of VBS.StatementSyntax) = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(interpolatedString))
-                members.Add(Factory.FunctionBlock(toStringFuncStmt, toStringStatement))
+                If Not userDefinesToString Then
+                    members.Add(Factory.FunctionBlock(toStringFuncStmt, toStringStatement))
+                End If
 
                 Dim listOfAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim typeParameterList As VBS.TypeParameterListSyntax = DirectCast(node.TypeParameterList?.Accept(Me), VBS.TypeParameterListSyntax)
