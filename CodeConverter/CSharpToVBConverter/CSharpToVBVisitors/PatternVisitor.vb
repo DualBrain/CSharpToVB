@@ -107,6 +107,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim constantExpression As CSS.ExpressionSyntax = DirectCast(pattern, CSS.ConstantPatternSyntax).Expression
                         If constantExpression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
                             condition = $"{subject} Is Nothing"
+                        ElseIf TypeOf constantExpression IsNot CSS.LiteralExpressionSyntax AndAlso Not _semanticModel.GetConstantValue(constantExpression).HasValue AndAlso
+                               (TypeOf _semanticModel.GetSymbolInfo(constantExpression).Symbol Is ITypeSymbol) Then
+                            ' a bare type, as in Action => ..., is a type test
+                            condition = $"TypeOf {subject} Is {constantExpression.Accept(Me).WithoutTrivia}"
                         Else
                             condition = $"{subject} = {constantExpression.Accept(Me).WithoutTrivia}"
                         End If

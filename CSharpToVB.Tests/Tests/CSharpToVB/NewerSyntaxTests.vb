@@ -4707,6 +4707,39 @@ End Class")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpressionBareTypePatterns()
+            TestConversionCSharpToVisualBasic("using System;
+public class TypePat19
+{
+    public string M(object o) => o switch
+    {
+        int => ""int"",
+        Action => ""action"",
+        null => ""null"",
+        _ => ""other""
+    };
+}",
+"Public Class TypePat19
+
+    Public Function M(o As Object) As String
+        Dim tempVar As String
+        Select Case True
+            Case TypeOf o Is Integer
+                tempVar = ""int""
+            Case TypeOf o Is Action
+                tempVar = ""action""
+            Case o Is Nothing
+                tempVar = ""null""
+            Case Else
+                tempVar = ""other""
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
