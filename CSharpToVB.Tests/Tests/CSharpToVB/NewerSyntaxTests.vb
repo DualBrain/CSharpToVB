@@ -1944,7 +1944,7 @@ End Module")
 
     Public Function Pick(a As Integer()) As Integer
         Dim i As New Index(2, True)
-        Return a(i)
+        Return a(i.GetOffset(a.Length))
     End Function
     Public Function Last(a As Integer()) As Integer
         Return a(a.Length - 1)
@@ -4342,6 +4342,34 @@ End Class")
         '         _ => -1
         '     }
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbIndexAndRangeVariables()
+            TestConversionCSharpToVisualBasic("using System;
+public class IndexRange22
+{
+    public void M(string text)
+    {
+        int[] a = { 1, 2, 3 };
+        Index i = ^2;
+        Range r = 1..3;
+        var s = text[r];
+        var t = a[i];
+        var u = text[i];
+    }
+}",
+"Public Class IndexRange22
+
+    Public Sub M(text As String)
+        Dim a As Integer() = {1, 2, 3}
+        Dim i As New Index(2, True)
+        Dim r As New Range(1, 3)
+        Dim s As String = text.Substring(r.Start.GetOffset(text.Length), r.End.GetOffset(text.Length) - r.Start.GetOffset(text.Length))
+        Dim t As Integer = a(i.GetOffset(a.Length))
+        Dim u As Char = text(i.GetOffset(text.Length))
+    End Sub
 End Class")
         End Sub
 

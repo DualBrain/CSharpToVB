@@ -1545,6 +1545,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' A System.Range held in a variable
                     Return Factory.ParseExpression($"System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray({node.Expression.Accept(Me).WithoutTrivia}, {node.ArgumentList.Arguments(0).Expression.Accept(Me).WithoutTrivia})")
                 End If
+                If node.ArgumentList.Arguments.Count = 1 AndAlso Not node.ArgumentList.Arguments(0).Expression.IsKind(CS.SyntaxKind.IndexExpression) AndAlso (TypeOf node.Expression Is CSS.IdentifierNameSyntax OrElse node.Expression.IsKind(CS.SyntaxKind.StringLiteralExpression)) Then
+                    ' A System.Index or System.Range held in a variable, applied to an array or a string
+                    Dim receiverType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                    Dim argumentType As String = _semanticModel.GetTypeInfo(node.ArgumentList.Arguments(0).Expression).Type?.ToString()
+                    If receiverType IsNot Nothing AndAlso (TypeOf receiverType Is IArrayTypeSymbol OrElse receiverType.SpecialType = SpecialType.System_String) Then
+                        Dim receiver As String = node.Expression.Accept(Me).WithoutTrivia.ToString
+                        Dim argument As String = node.ArgumentList.Arguments(0).Expression.Accept(Me).WithoutTrivia.ToString
+                        If argumentType = "System.Index" Then
+                            Return Factory.ParseExpression($"{receiver}({argument}.GetOffset({receiver}.Length))")
+                        ElseIf argumentType = "System.Range" AndAlso receiverType.SpecialType = SpecialType.System_String Then
+                            Return Factory.ParseExpression($"{receiver}.Substring({argument}.Start.GetOffset({receiver}.Length), {argument}.End.GetOffset({receiver}.Length) - {argument}.Start.GetOffset({receiver}.Length))")
+                        End If
+                    End If
+                End If
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
                 Dim expression As ExpressionSyntax
                 If node.Expression.IsKind(CS.SyntaxKind.BaseExpression) Then
