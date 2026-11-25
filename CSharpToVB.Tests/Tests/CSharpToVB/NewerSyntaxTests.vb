@@ -7426,6 +7426,44 @@ class C
         Return a
     End Function
 End Class")
-        End SubEnd Class
+        End Sub
+
+        <Fact>
+        Public Shared Sub IncrementAsLambdaBodyIsAStatement()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+class C
+{
+    void F()
+    {
+        int total = 0;
+        var acts = new List<Action>();
+        acts.Add(() => total++);
+        acts.Add(() => --total);
+        Action<Action> twice = a => { a(); a(); };
+        twice(() => total++);
+        Func<int> f = () => total++;
+    }
+}",
+"Imports System.Collections.Generic
+
+Class C
+
+    Private Sub F()
+        Dim total = 0
+        Dim acts As New List(Of Action)
+        acts.Add(Sub() total += 1)
+        acts.Add(Sub() total -= 1)
+        Dim twice As Action(Of Action) = Sub(a)
+                                             a()
+                                             a()
+                                         End Sub
+        twice(Sub() total += 1)
+        Dim f1 As Func(Of Integer) = Function() Math.Min(Threading.Interlocked.Increment(total), total - 1)
+    End Sub
+End Class")
+        End Sub
+
+    End Class
 
 End Namespace

@@ -187,6 +187,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim cSharpNode As CS.CSharpSyntaxNode = TryCast(block, CS.CSharpSyntaxNode)
                     If cSharpNode IsNot Nothing Then
                         Dim body As VB.VisualBasicSyntaxNode = cSharpNode.Accept(Me)
+                        If Not isFunction AndAlso cSharpNode.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PostDecrementExpression, CS.SyntaxKind.PreDecrementExpression) Then
+                            ' () => i++ is a Sub, its value is not used
+                            Dim isIncrement As Boolean = cSharpNode.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PreIncrementExpression)
+                            Dim step1 As VB.SyntaxKind = If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement)
+                            body = Factory.AssignmentStatement(step1, DirectCast(If(TypeOf cSharpNode Is CSS.PostfixUnaryExpressionSyntax, DirectCast(cSharpNode, CSS.PostfixUnaryExpressionSyntax).Operand, DirectCast(cSharpNode, CSS.PrefixUnaryExpressionSyntax).Operand).Accept(Me), ExpressionSyntax), step1.GetOperatorToken(isReferenceType:=False), OneExpression)
+                        End If
                         If TypeOf block Is CSS.ThrowExpressionSyntax Then
                             statements = Factory.SingletonList(DirectCast(body, StatementSyntax).WithTrailingEol)
                             statements = Me.AdjustUsingIfNeeded(statements)
