@@ -499,6 +499,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         If isStringType Then
                             kind = VB.SyntaxKind.ConcatenateAssignmentStatement
+                            If TypeOf rightNode Is ExpressionSyntax Then
+                                rightNode = DirectCast(Me.ObjectOperandAsString(node.Right, rightNode), ExpressionSyntax)
+                            End If
                         End If
                     End If
                 End If
@@ -1101,7 +1104,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private Function ObjectOperandAsString(csOperand As CSS.ExpressionSyntax, vbOperand As VB.VisualBasicSyntaxNode) As VB.VisualBasicSyntaxNode
                 Dim vbExpression As ExpressionSyntax = TryCast(vbOperand, ExpressionSyntax)
-                If vbExpression IsNot Nothing AndAlso Me.IsObjectExpression(csOperand) Then
+                If vbExpression IsNot Nothing AndAlso Me.NeedsToStringInConcatenation(csOperand) Then
                     Return Factory.ParseExpression($"Convert.ToString({vbExpression.WithoutTrivia})").WithTriviaFrom(vbExpression)
                 End If
                 Return vbOperand

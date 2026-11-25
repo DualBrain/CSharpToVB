@@ -86,6 +86,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return expressionType IsNot Nothing AndAlso expressionType.SpecialType = SpecialType.System_Object
             End Function
 
+            ''' <summary>
+            ''' An operand of + with a string that VB's & can't convert on its own: an Object, or a class, struct or enum that C# turns into text with ToString
+            ''' </summary>
+            Friend Function NeedsToStringInConcatenation(expression As CSS.ExpressionSyntax) As Boolean
+                Dim expressionType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
+                If expressionType Is Nothing OrElse expressionType.TypeKind = TypeKind.Error Then
+                    Return False
+                End If
+                If expressionType.SpecialType = SpecialType.System_Object Then
+                    Return True
+                End If
+                If expressionType.SpecialType <> SpecialType.None OrElse expressionType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    Return False
+                End If
+                Return expressionType.TypeKind = TypeKind.Struct OrElse expressionType.TypeKind = TypeKind.Class OrElse expressionType.TypeKind = TypeKind.Enum OrElse expressionType.TypeKind = TypeKind.Interface
+            End Function
+
             Friend Function IsStringExpression(expression As CSS.ExpressionSyntax) As Boolean
                 Dim expressionType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
                 Return expressionType IsNot Nothing AndAlso expressionType.SpecialType = SpecialType.System_String

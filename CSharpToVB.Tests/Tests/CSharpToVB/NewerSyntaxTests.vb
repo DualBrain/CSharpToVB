@@ -6514,7 +6514,7 @@ End Class")
     Private Sub M(s As String, ch As Char, n As Integer, o As Object)
         s &= ch
         s &= n
-        s &= o
+        s &= Convert.ToString(o)
         s &= ""x""
         s &= n + 1
         Dim total = 0
@@ -7461,6 +7461,57 @@ Class C
         twice(Sub() total += 1)
         Dim f1 As Func(Of Integer) = Function() Math.Min(Threading.Interlocked.Increment(total), total - 1)
     End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub ConcatenatingStructClassAndEnumOperands()
+            TestConversionCSharpToVisualBasic("using System;
+struct Tok { public override string ToString() => ""t""; }
+class P { }
+enum E { A, B }
+class C
+{
+    string F(Tok t, P p, E e, DayOfWeek d, int? n, object o, DateTime dt)
+    {
+        var a = ""Unexpected "" + t;
+        var b = ""p"" + p + ""q"";
+        var c = ""e"" + e;
+        var d2 = d + ""x"";
+        var f = ""n"" + n + dt + o;
+        string s = ""s""; s += e; s += t;
+        return a + b + c;
+    }
+}",
+"Structure Tok
+
+    Public Overrides Function ToString() As String
+        Return ""t""
+    End Function
+
+End Structure
+
+Class P
+End Class
+
+Enum E
+    A
+    B
+End Enum
+
+Class C
+
+    Private Function F(t As Tok, p1 As P, e1 As E, d As DayOfWeek, n As Integer?, o As Object, dt As DateTime) As String
+        Dim a = ""Unexpected "" & Convert.ToString(t)
+        Dim b = ""p"" & Convert.ToString(p1) & ""q""
+        Dim c1 = ""e"" & Convert.ToString(e1)
+        Dim d2 = Convert.ToString(d) & ""x""
+        Dim f1 = ""n"" & n & dt & Convert.ToString(o)
+        Dim s = ""s""
+        s &= Convert.ToString(e1)
+        s &= Convert.ToString(t)
+        Return a & b & c1
+    End Function
 End Class")
         End Sub
 
