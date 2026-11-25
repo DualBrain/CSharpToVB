@@ -410,6 +410,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Parent.IsKind(CS.SyntaxKind.ObjectCreationExpression) Then
                     Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=False, isTypeName:=True).WithTrailingTrivia, typeArguments), node)
                 End If
+                Dim accessedParent As CSS.MemberAccessExpressionSyntax = TryCast(node.Parent, CSS.MemberAccessExpressionSyntax)
+                If (accessedParent IsNot Nothing AndAlso accessedParent.Name Is node) OrElse TypeOf node.Parent Is CSS.MemberBindingExpressionSyntax Then
+                    ' Array.Empty<T>() is a member of another type, a local of the same name does not rename it
+                    Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=True, isTypeName:=False).WithTrailingTrivia, typeArguments), node)
+                End If
                 Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node).WithTrailingTrivia, typeArguments), node)
             End Function
 

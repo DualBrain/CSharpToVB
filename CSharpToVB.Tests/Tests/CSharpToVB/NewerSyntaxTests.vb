@@ -6854,6 +6854,26 @@ class A
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub GenericMethodNameNotRenamedByLocal()
+            TestConversionCSharpToVisualBasic("using System;
+class A
+{
+    void M()
+    {
+        var empty = Array.Empty<string>();
+        var e2 = Array.Empty<int>().Length;
+    }
+}",
+"Class A
+
+    Private Sub M()
+        Dim empty1 = Array.Empty(Of String)()
+        Dim e2 = Array.Empty(Of Integer)().Length
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
