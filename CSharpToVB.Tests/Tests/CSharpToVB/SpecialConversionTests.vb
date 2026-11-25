@@ -185,17 +185,17 @@ End Module")
         AddHandler(value As EventHandler)
             Dim teSt1 As Object = 5
             Dim tesT2 As Integer = CInt(CLng(Fix(teSt1)) Mod Integer.MaxValue)
-            AddHandler _test, value
+            _test = CType([Delegate].Combine(_test, value), EventHandler)
         End AddHandler
 
         RemoveHandler(value As EventHandler)
             Dim teSt1 As Object = 5
             Dim tesT2 As Integer = CInt(CLng(Fix(teSt1)) Mod Integer.MaxValue)
-            RemoveHandler _test, value
+            _test = CType([Delegate].Remove(_test, value), EventHandler)
         End RemoveHandler
 
-        RaiseEvent()
-            RaiseEvent Test
+        RaiseEvent(sender As Object, e As EventArgs)
+            _test?.Invoke(sender, e)
         End RaiseEvent
     End Event
 End Class")
@@ -416,15 +416,15 @@ public class TestClass {
 
     Public Custom Event Value As EventHandler
         AddHandler(value As EventHandler)
-            AddHandler Me._value, value
+            Me._value = CType([Delegate].Combine(Me._value, value), EventHandler)
         End AddHandler
 
         RemoveHandler(value As EventHandler)
-            RemoveHandler Me._value, value
+            Me._value = CType([Delegate].Remove(Me._value, value), EventHandler)
         End RemoveHandler
 
-        RaiseEvent()
-            RaiseEvent Value
+        RaiseEvent(sender As Object, e As EventArgs)
+            Me._value?.Invoke(sender, e)
         End RaiseEvent
     End Event
 End Class")

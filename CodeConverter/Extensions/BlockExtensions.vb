@@ -56,6 +56,12 @@ Friend Module BlockExtensions
             If cssExpr IsNot Nothing Then
                 Dim assignStmt As CSS.AssignmentExpressionSyntax = TryCast(cssExpr.Expression, CSS.AssignmentExpressionSyntax)
                 If assignStmt IsNot Nothing Then
+                    ' A delegate field backing the event is an ordinary variable, only a real event needs the handler list
+                    Dim backingSymbol As ISymbol = nodeVisitor._semanticModel?.GetSymbolInfo(assignStmt.Left).Symbol
+                    If backingSymbol IsNot Nothing AndAlso backingSymbol.Kind <> SymbolKind.Event Then
+                        statements.AddRange(s.Accept(bodyVisitor))
+                        Continue For
+                    End If
                     Dim tempVar As VBS.IdentifierNameSyntax = Factory.IdentifierName(nodeVisitor.GetUniqueVariableNameInScope(block, "tempVar", nodeVisitor._usedIdentifiers))
                     Dim argumentList As VBS.ArgumentListSyntax = Factory.ParseArgumentList($"({eventLookupExpr.ArgumentList.Arguments(0)}, Value)")
                     If assignStmt.Kind = CS.SyntaxKind.SimpleAssignmentExpression AndAlso

@@ -1125,9 +1125,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If delegateType IsNot Nothing AndAlso delegateType.TypeKind = TypeKind.Delegate AndAlso TypeOf delegateSymbol IsNot IEventSymbol AndAlso delegateSymbol IsNot Nothing Then
                         Dim delegateLeft As String = refAssignment.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
                         Dim delegateRight As String = refAssignment.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
-                        Dim delegateTypeName As String = delegateType.ConvertToType.ToString
+                        Dim delegateTypeName As String = delegateType.ConvertToType.ToString.WithoutLeadingSystemDot
+                        ' a value that is already the delegate type needs no cast, a lambda or method group does
+                        Dim delegateOperand As String = If(SymbolEqualityComparer.Default.Equals(_semanticModel.GetTypeInfo(refAssignment.Right).Type, delegateType), delegateRight, $"CType({delegateRight}, {delegateTypeName})")
                         Dim combineMethod As String = If(refAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression), "Combine", "Remove")
-                        Dim combineStatement As StatementSyntax = Factory.ParseExecutableStatement($"{delegateLeft} = CType([Delegate].{combineMethod}({delegateLeft}, CType({delegateRight}, {delegateTypeName})), {delegateTypeName})")
+                        Dim combineStatement As StatementSyntax = Factory.ParseExecutableStatement($"{delegateLeft} = CType([Delegate].{combineMethod}({delegateLeft}, {delegateOperand}), {delegateTypeName})")
                         Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(combineStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
                     End If
                 End If

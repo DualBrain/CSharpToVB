@@ -3099,8 +3099,8 @@ Public Class Sample
 
     Public Sub M(callback As Action)
         Dim d As Action = Nothing
-        d = CType([Delegate].Combine(d, CType(callback, System.Action)), System.Action)
-        d = CType([Delegate].Remove(d, CType(callback, System.Action)), System.Action)
+        d = CType([Delegate].Combine(d, callback), Action)
+        d = CType([Delegate].Remove(d, callback), Action)
         Dim x As Object = 5
         Dim temps As Single() = {1.5F, 2.5F}
         Dim jagged As String()() = {New String() {""a""}, New String() {""b""}}
@@ -4090,8 +4090,7 @@ public class ExprBody89
             Call Console.WriteLine(""r"")
         End RemoveHandler
 
-        RaiseEvent()
-            RaiseEvent E
+        RaiseEvent(sender As Object, e As EventArgs)
         End RaiseEvent
     End Event
 
@@ -4967,6 +4966,99 @@ Dim arr = {0, 1, 2, 3, 4, 5}
 Assert.IsTrue(arr.ElementAt(arr.Length - 2) = 4) ' Take the second element from the end
 Console.WriteLine(1)
 Console.WriteLine(2)", wrapTopLevelStatements:=False)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbCustomEventAccessors()
+            TestConversionCSharpToVisualBasic("using System;
+
+public delegate void SmallBasicCallback();
+
+public static class Controls
+{
+    private static SmallBasicCallback _buttonClicked;
+
+    public static event SmallBasicCallback ButtonClicked
+    {
+        add
+        {
+            _buttonClicked = null;
+            _buttonClicked += value;
+        }
+        remove
+        {
+            _buttonClicked -= value;
+        }
+    }
+
+    public static void Click()
+    {
+        _buttonClicked?.Invoke();
+        if (_buttonClicked != null) _buttonClicked();
+    }
+}
+
+public class Widget
+{
+    private EventHandler _changed;
+    public event EventHandler Changed
+    {
+        add { _changed += value; }
+        remove { _changed -= value; }
+    }
+    protected void OnChanged() { _changed?.Invoke(this, EventArgs.Empty); }
+}",
+"Public Delegate Sub SmallBasicCallback()
+
+Public Module Controls
+
+    Private _buttonClicked As SmallBasicCallback
+
+    Public Custom Event ButtonClicked As SmallBasicCallback
+        AddHandler(value As SmallBasicCallback)
+            _buttonClicked = Nothing
+            _buttonClicked = CType([Delegate].Combine(_buttonClicked, value), SmallBasicCallback)
+        End AddHandler
+
+        RemoveHandler(value As SmallBasicCallback)
+            _buttonClicked = CType([Delegate].Remove(_buttonClicked, value), SmallBasicCallback)
+        End RemoveHandler
+
+        RaiseEvent()
+            _buttonClicked?.Invoke()
+        End RaiseEvent
+    End Event
+    Public Sub Click()
+        _buttonClicked?.Invoke()
+        If _buttonClicked IsNot Nothing Then
+            _buttonClicked()
+        End If
+    End Sub
+
+End Module
+
+Public Class Widget
+
+    Private _changed As EventHandler
+
+    Public Custom Event Changed As EventHandler
+        AddHandler(value As EventHandler)
+            _changed = CType([Delegate].Combine(_changed, value), EventHandler)
+        End AddHandler
+
+        RemoveHandler(value As EventHandler)
+            _changed = CType([Delegate].Remove(_changed, value), EventHandler)
+        End RemoveHandler
+
+        RaiseEvent(sender As Object, e As EventArgs)
+            _changed?.Invoke(sender, e)
+        End RaiseEvent
+    End Event
+
+    Protected Sub OnChanged()
+        _changed?.Invoke(Me, EventArgs.Empty)
+    End Sub
+End Class")
         End Sub
 
     End Class

@@ -829,15 +829,15 @@ class TestClass {
 
     Public Custom Event MyEvent As EventHandler
         AddHandler(value As EventHandler)
-            AddHandler Me.backingField, value
+            Me.backingField = CType([Delegate].Combine(Me.backingField, value), EventHandler)
         End AddHandler
 
         RemoveHandler(value As EventHandler)
-            RemoveHandler Me.backingField, value
+            Me.backingField = CType([Delegate].Remove(Me.backingField, value), EventHandler)
         End RemoveHandler
 
-        RaiseEvent()
-            RaiseEvent MyEvent
+        RaiseEvent(sender As Object, e As EventArgs)
+            Me.backingField?.Invoke(sender, e)
         End RaiseEvent
     End Event
 
@@ -864,15 +864,15 @@ class TestClass {
 
     Public Custom Event MyEvent As EventHandler
         AddHandler(value As EventHandler)
-            AddHandler _backingField, value
+            _backingField = CType([Delegate].Combine(_backingField, value), EventHandler)
         End AddHandler
 
         RemoveHandler(value As EventHandler)
-            RemoveHandler _backingField, value
+            _backingField = CType([Delegate].Remove(_backingField, value), EventHandler)
         End RemoveHandler
 
-        RaiseEvent()
-            RaiseEvent MyEvent
+        RaiseEvent(sender As Object, e As EventArgs)
+            _backingField?.Invoke(sender, e)
         End RaiseEvent
     End Event
 End Class")
@@ -904,8 +904,8 @@ class TestClass {
             RemoveHandler backingField, value
         End RemoveHandler
 
-        RaiseEvent()
-            RaiseEvent MyEvent
+        RaiseEvent(sender As Object, e As EventArgs)
+            RaiseEvent backingField(sender, e)
         End RaiseEvent
     End Event
 End Class")

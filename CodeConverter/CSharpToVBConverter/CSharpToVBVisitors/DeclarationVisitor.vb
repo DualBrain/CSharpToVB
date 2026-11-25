@@ -524,10 +524,36 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         parameterList = Factory.ParseParameterList("(sender As Object, e As EventArgs)")
                         eventArgumentList = Factory.ParseArgumentList("(sender, e)")
                     End If
+                    Dim invokeMethod As IMethodSymbol = namedType?.DelegateInvokeMethod
+                    If invokeMethod IsNot Nothing AndAlso invokeMethod.Parameters.Any Then
+                        parameterList = Factory.ParseParameterList("(" & String.Join(", ", invokeMethod.Parameters.Select(Function(p As IParameterSymbol) $"{MakeVbSafeName(p.Name)} As {ConvertToType(p.Type).ToString.WithoutLeadingSystemDot}")) & ")")
+                        eventArgumentList = Factory.ParseArgumentList("(" & String.Join(", ", invokeMethod.Parameters.Select(Function(p As IParameterSymbol) MakeVbSafeName(p.Name))) & ")")
+                    End If
                 End If
+                ' A delegate field behind the accessors is what raises the event
+                Dim backingField As String = Nothing
+                Dim backingEvent As String = Nothing
+                For Each accessor As CSS.AccessorDeclarationSyntax In node.AccessorList.Accessors
+                    For Each assignment As CSS.AssignmentExpressionSyntax In accessor.DescendantNodes().OfType(Of CSS.AssignmentExpressionSyntax)
+                        Dim backingSymbol As ISymbol = _semanticModel.GetSymbolInfo(assignment.Left).Symbol
+                        If backingSymbol IsNot Nothing AndAlso backingSymbol.Kind = SymbolKind.Event AndAlso Not SymbolEqualityComparer.Default.Equals(backingSymbol, declaredSymbol) AndAlso backingEvent Is Nothing Then
+                            backingEvent = DirectCast(assignment.Left.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                        ElseIf backingSymbol IsNot Nothing AndAlso backingSymbol.Kind <> SymbolKind.Event AndAlso Not TypeOf backingSymbol Is IParameterSymbol AndAlso Not TypeOf backingSymbol Is ILocalSymbol Then
+                            backingField = DirectCast(assignment.Left.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                            Exit For
+                        End If
+                    Next
+                    If backingField IsNot Nothing Then
+                        Exit For
+                    End If
+                Next
                 Dim eventExists As Boolean = False
                 Dim statementSyntaxes As New SyntaxList(Of VBS.StatementSyntax)
-                If _eventList.TryGetValue(GetEventLookupExpr(eventNameToken).ToString(), eventExists) Then
+                If backingField IsNot Nothing Then
+                    statementSyntaxes = statementSyntaxes.Add(Factory.ParseExecutableStatement($"{backingField}?.Invoke{eventArgumentList}").WithTrailingEol)
+                ElseIf backingEvent IsNot Nothing AndAlso Not _eventList.ContainsKey(GetEventLookupExpr(eventNameToken).ToString()) Then
+                    statementSyntaxes = statementSyntaxes.Add(Factory.ParseExecutableStatement($"RaiseEvent {backingEvent}{eventArgumentList}").WithTrailingEol)
+                ElseIf _eventList.TryGetValue(GetEventLookupExpr(eventNameToken).ToString(), eventExists) Then
 
                     '    Dim tempVar As SmallBasicCallback = TryCast(_buttonClicked("ButtonClicked"), SmallBasicCallback)
                     Dim tempVar As VBS.IdentifierNameSyntax = Factory.IdentifierName(Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers))
@@ -542,9 +568,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim condition As VBS.ExpressionSyntax = Factory.IsNotExpression(tempVar, NothingExpression)
                     Dim ifStatement As VBS.StatementSyntax = Factory.SingleLineIfStatement(condition, Factory.SingletonList(raiseEventStatement), elseClause:=Nothing)
                     statementSyntaxes = statementSyntaxes.Add(ifStatement)
-                Else
-                    statementSyntaxes = statementSyntaxes.Add(Factory.RaiseEventStatement(Factory.IdentifierName(eventNameToken)))
                 End If
+                ' With nothing behind the accessors there is nothing to raise (raising the event itself would never end)
                 Dim accessorStatement As VBS.AccessorStatementSyntax = Factory.RaiseEventAccessorStatement(Nothing, Nothing, parameterList)
                 accessors.Add(Factory.RaiseEventAccessorBlock(accessorStatement, statementSyntaxes))
                 Return Factory.EventBlock(eventStmt, Factory.List(accessors)).WithConvertedTriviaFrom(node)
