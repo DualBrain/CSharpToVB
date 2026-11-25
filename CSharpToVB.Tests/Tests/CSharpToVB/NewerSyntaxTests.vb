@@ -5960,6 +5960,25 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbKeywordNamedVariableMemberAccess()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int M(int String)
+    {
+        var @string = ""s"";
+        return @string.Length + String;
+    }
+}",
+"Class C
+
+    Private Function M([String] As Integer) As Integer
+        Dim string1 = ""s""
+        Return string1.Length + [String]
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

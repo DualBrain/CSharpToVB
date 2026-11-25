@@ -223,6 +223,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Factory.Identifier("__" & (siblingParameters.ToList.IndexOf(discardParameter) + 1).ToString(Globalization.CultureInfo.InvariantCulture)).WithConvertedTriviaFrom(csIdentifier)
                     End If
                 End If
+                If isQualifiedNameOrTypeName AndAlso TypeOf csIdentifier.Parent Is CSS.IdentifierNameSyntax AndAlso _semanticModel.SyntaxTree Is csIdentifier.SyntaxTree Then
+                    ' The receiver of a member access is not a type name when it is a variable
+                    Dim referredTo As ISymbol = _semanticModel.GetSymbolInfo(DirectCast(csIdentifier.Parent, CSS.IdentifierNameSyntax)).Symbol
+                    If referredTo IsNot Nothing AndAlso (referredTo.Kind = SymbolKind.Local OrElse referredTo.Kind = SymbolKind.Parameter) Then
+                        isQualifiedNameOrTypeName = False
+                    End If
+                End If
                 ' Don't Change Qualified Names
                 If isQualifiedNameOrTypeName Then
                     If Not _usedIdentifiers.ContainsKey(baseIdent) Then
