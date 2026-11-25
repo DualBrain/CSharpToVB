@@ -1487,6 +1487,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ElseIf Me.FitsInInteger(node.Expression) Then
                                 ' nothing to truncate: an enum, a number of up to 32 bits or a user defined conversion
                                 cTypeExpression = Factory.PredefinedCastExpression(CIntKeyword, expr).WithTrailingTrivia(newTrailingTrivia)
+                            ElseIf sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Int64 OrElse sourceType.SpecialType = SpecialType.System_UInt32 OrElse sourceType.SpecialType = SpecialType.System_UInt64) Then
+                                ' C# drops the high bits: keep the low 32 and give bit 31 its sign, without ever overflowing
+                                Dim low32 As String = If(sourceType.SpecialType = SpecialType.System_UInt64, $"CLng({expr.WithoutTrivia} And &HFFFFFFFFUL)", $"({expr.WithoutTrivia} And &HFFFFFFFFL)")
+                                cTypeExpression = Factory.ParseExpression($"CInt(({low32} Xor &H80000000L) - &H80000000L)").WithTrailingTrivia(newTrailingTrivia)
                             Else
                                 Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr)))
                                 cTypeExpression = Factory.PredefinedCastExpression(CLngKeyword, Factory.InvocationExpression(fixExpr, argumentList))

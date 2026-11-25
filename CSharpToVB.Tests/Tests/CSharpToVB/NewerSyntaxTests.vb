@@ -6124,7 +6124,7 @@ Class C
         Dim a = CInt(Neg.C)
         Dim c1 = CInt(q)
         Dim e As Integer = CInt(s) + CInt(b)
-        Dim f = CInt(CLng(Fix(l)) Mod Integer.MaxValue)
+        Dim f = CInt(((l And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
         Dim g = CInt(Fix(d))
     End Sub
 End Class")
@@ -6457,7 +6457,7 @@ class C
         Dim b = CInt(Fix(Math.Round(d)))
         Dim c1 = CInt(Fix((f * 2)))
         Dim e = CInt(Fix(m1))
-        Dim g = CInt(CLng(Fix(l)) Mod Integer.MaxValue)
+        Dim g = CInt(((l And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
     End Sub
 End Class")
         End Sub
@@ -6870,6 +6870,29 @@ class A
     Private Sub M()
         Dim empty1 = Array.Empty(Of String)()
         Dim e2 = Array.Empty(Of Integer)().Length
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub LongToIntKeepsLowBits()
+            TestConversionCSharpToVisualBasic("class A
+{
+    void M(long l, ulong ul, uint ui)
+    {
+        int a = (int)l;
+        int b = (int)(l ^ (l >> 32));
+        int c = (int)ul;
+        int d = (int)ui;
+    }
+}",
+"Class A
+
+    Private Sub M(l As Long, ul As ULong, ui As UInteger)
+        Dim a1 = CInt(((l And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Dim b = CInt((((l Xor (l >> 32)) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Dim c = CInt((CLng(ul And &HFFFFFFFFUL) Xor &H80000000L) - &H80000000L)
+        Dim d = CInt(((ui And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
     End Sub
 End Class")
         End Sub
