@@ -3848,6 +3848,49 @@ Public Class Log33
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNullConditionalChainAssignment()
+            TestConversionCSharpToVisualBasic("using System;
+public class Node59 { public int V; public Node59? Next; public string? Name { get; set; } public int[]? Arr; }
+public class NullCondAssign59
+{
+    public void M(Node59? n, int[]? a)
+    {
+        n?.V = 5;
+        n?.Next = new Node59();
+        n?.Name = ""x"";
+        n?.V += 2;
+        n?.Arr?[0] = 1;
+        a?[0] = 9;
+    }
+}",
+"Public Class Node59
+
+    Public V As Integer
+
+    Public [Next] As Node59
+
+    Public Property Name As String
+
+    Public Arr As Integer?()
+End Class
+
+Public Class NullCondAssign59
+
+    Public Sub M(n As Node59, a As Integer?())
+        If n IsNot Nothing Then n.V = 5
+        If n IsNot Nothing Then n.[Next] = New Node59
+        If n IsNot Nothing Then n.Name = ""x""
+        If n IsNot Nothing Then n.V += 2
+        ' TODO: Visual Basic does not support null-conditional assignment.
+        ' Original statement:
+        ' n?.Arr?[0] = 1;
+
+        If a IsNot Nothing Then a(0) = 9
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

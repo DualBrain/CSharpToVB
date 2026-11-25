@@ -1098,6 +1098,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' a?.b = c is parsed as a?.(b = c), it only assigns when a isn't Nothing
                 Dim nullConditionalAccess As CSS.ConditionalAccessExpressionSyntax = TryCast(node.Expression, CSS.ConditionalAccessExpressionSyntax)
                 Dim nullConditionalAssignment As CSS.AssignmentExpressionSyntax = TryCast(nullConditionalAccess?.WhenNotNull, CSS.AssignmentExpressionSyntax)
+                If nullConditionalAccess IsNot Nothing AndAlso nullConditionalAssignment Is Nothing AndAlso
+                   nullConditionalAccess.WhenNotNull.DescendantNodesAndSelf().OfType(Of CSS.AssignmentExpressionSyntax).Any(Function(a As CSS.AssignmentExpressionSyntax) a.Parent Is nullConditionalAccess.WhenNotNull OrElse a.Parent.IsKind(CS.SyntaxKind.ConditionalAccessExpression)) Then
+                    ' a?.b?[i] = c, a chain with more than one ?
+                    Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "null-conditional assignment", commentOutOriginalStatements:=True))
+                End If
                 Dim nullConditionalRaiseEvent As RaiseEventStatementSyntax = Nothing
                 If nullConditionalAccess IsNot Nothing AndAlso _nodesVisitor.TryCreateNullConditionalRaiseEvent(nullConditionalAccess, nullConditionalRaiseEvent) Then
                     Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(Of StatementSyntax)(nullConditionalRaiseEvent.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
