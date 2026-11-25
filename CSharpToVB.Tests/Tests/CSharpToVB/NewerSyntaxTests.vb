@@ -3466,6 +3466,55 @@ public class SwitchStmt93
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbScopedParametersAndRefFields()
+            TestConversionCSharpToVisualBasic("using System;
+public ref struct Window61
+{
+    private ref int _first;
+    public ref int First => ref _first;
+    public Window61(ref int f) { _first = ref f; }
+}
+public class Scoped61
+{
+    public int M(scoped ref int r, scoped Span<int> s) { return r + s.Length; }
+    public void N()
+    {
+        int x = 1;
+        var w = new Window61(ref x);
+        w.First = 2;
+        scoped Span<int> s = stackalloc int[2];
+    }
+}",
+"Public Structure Window61
+
+    Private _first As Integer
+    Public ReadOnly Property First As Integer
+        Get
+            Return _first
+        End Get
+    End Property
+    Public Sub New(ByRef f As Integer)
+        _first = f
+    End Sub
+
+End Structure
+
+Public Class Scoped61
+
+    Public Function M(ByRef r As Integer, s As Span(Of Integer)) As Integer
+        Return r + s.Length
+    End Function
+
+    Public Sub N()
+        Dim x As Integer = 1
+        Dim w As New Window61(x)
+        w.First = 2
+        Dim s As Span(Of Integer) = New Integer(1) {}
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

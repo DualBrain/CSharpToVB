@@ -67,6 +67,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.TypeConstraint(Factory.ParseTypeName("[default]").WithTrailingTrivia(commentTrivia))
             End Function
 
+            Public Overrides Function VisitScopedType(node As CSS.ScopedTypeSyntax) As VB.VisualBasicSyntaxNode
+                ' scoped only restricts escape analysis, the type is the same
+                Return node.Type.Accept(Me).WithConvertedTriviaFrom(node)
+            End Function
+
             Public Overrides Function VisitNullableType(node As CSS.NullableTypeSyntax) As VB.VisualBasicSyntaxNode
                 Dim elementType As VB.VisualBasicSyntaxNode = node.ElementType.Accept(Me)
                 Dim arrayType As VBS.ArrayTypeSyntax = TryCast(elementType, VBS.ArrayTypeSyntax)
