@@ -2662,6 +2662,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     operatorToken = operatorToken.WithoutTrivia.WithTrailingTrivia(operatorTrailingTrivia)
                     name = name.WithLeadingTrivia(SpaceTrivia)
                 End If
+                ' 5.Times() reads as a line label or a floating point number in VB
+                If expression.IsKind(VB.SyntaxKind.NumericLiteralExpression) Then
+                    expression = Factory.ParenthesizedExpression(expression.WithoutTrivia).WithTriviaFrom(expression)
+                End If
                 Dim expressionName As MemberAccessExpressionSyntax = Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, expression, operatorToken, name)
                 Return expressionName.WithConvertedTriviaFrom(node)
             End Function

@@ -7542,6 +7542,47 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub NumericLiteralReceiverOfExtensionMethod()
+            TestConversionCSharpToVisualBasic("public static class Ext
+{
+    public static void Times(this int n, System.Action<int> a) { for (int i = 0; i < n; i++) a(i); }
+    public static int Twice(this int n) => n * 2;
+}
+public class C
+{
+    public void M()
+    {
+        5.Times(i => System.Console.WriteLine(i));
+        var x = 15.Twice();
+    }
+}",
+"Imports System.Runtime.CompilerServices
+
+Public Module Ext
+
+    <Extension()>
+    Public Sub Times(n As Integer, a As Action(Of Integer))
+        For i As Integer = 0 To n - 1
+            a(i)
+        Next
+    End Sub
+    <Extension()>
+    Public Function Twice(n As Integer) As Integer
+        Return n * 2
+    End Function
+
+End Module
+
+Public Class C
+
+    Public Sub M()
+        (5).Times(Sub(i) Console.WriteLine(i))
+        Dim x = (15).Twice()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
