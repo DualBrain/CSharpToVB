@@ -6836,6 +6836,24 @@ Class A
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UnboxingToDateIsDirectCast()
+            TestConversionCSharpToVisualBasic("using System;
+class A
+{
+    void M(object o)
+    {
+        var dt = (DateTime)o;
+    }
+}",
+"Class A
+
+    Private Sub M(o As Object)
+        Dim dt = DirectCast(o, DateTime)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

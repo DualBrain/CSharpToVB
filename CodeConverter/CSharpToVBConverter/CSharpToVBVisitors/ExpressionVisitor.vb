@@ -1409,7 +1409,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim fixExpr As ExpressionSyntax = Factory.IdentifierName("Fix")
                     Dim sourceType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
                     If sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Object OrElse sourceType.TypeKind = TypeKind.Dynamic) AndAlso
-                       type.SpecialType >= SpecialType.System_Boolean AndAlso type.SpecialType <= SpecialType.System_Decimal Then
+                       ((type.SpecialType >= SpecialType.System_Boolean AndAlso type.SpecialType <= SpecialType.System_Decimal) OrElse type.SpecialType = SpecialType.System_DateTime) Then
                         ' unboxing: the value has to be of exactly this type, which is what DirectCast checks
                         Return Factory.DirectCastExpression(expr, DirectCast(node.Type.Accept(Me), TypeSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
                     End If
