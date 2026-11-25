@@ -7712,6 +7712,38 @@ End Class")
         Next
     End Sub
 End Class")
-        End SubEnd Class
+        End Sub
+
+        <Fact>
+        Public Shared Sub TypeParameterNamedLikeALocal()
+            TestConversionCSharpToVisualBasic("public static class R
+{
+    public static string Describe(object o) { var t = o.GetType(); return t.Name; }
+    public static T Create<T>() where T : new() => new T();
+    public static bool Is<T>(object o) => o is T;
+    public static void Swap<T>(ref T a, ref T b) { T t = a; a = b; b = t; }
+}",
+"Public Module R
+
+    Public Function Describe(o As Object) As String
+        Dim t = o.[GetType]()
+        Return t.Name
+    End Function
+    Public Function Create(Of T As New)() As T
+        Return New T
+    End Function
+    Public Function [Is](Of T)(o As Object) As Boolean
+        Return TypeOf o Is T
+    End Function
+    Public Sub Swap(Of T)(ByRef a As T, ByRef b As T)
+        Dim t = a
+        a = b
+        b = t
+    End Sub
+
+End Module")
+        End Sub
+
+    End Class
 
 End Namespace

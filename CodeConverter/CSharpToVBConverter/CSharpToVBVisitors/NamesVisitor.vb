@@ -235,6 +235,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         isQualifiedNameOrTypeName = False
                     End If
                 End If
+                ' a type parameter keeps the name it is declared with, a local named like it elsewhere is the one to rename
+                If Not isQualifiedNameOrTypeName AndAlso TypeOf csIdentifier.Parent Is CSS.IdentifierNameSyntax AndAlso _semanticModel.SyntaxTree Is csIdentifier.SyntaxTree AndAlso
+                   _semanticModel.GetSymbolInfo(DirectCast(csIdentifier.Parent, CSS.IdentifierNameSyntax)).Symbol?.Kind = SymbolKind.TypeParameter Then
+                    isQualifiedNameOrTypeName = True
+                End If
                 ' Don't Change Qualified Names
                 If isQualifiedNameOrTypeName Then
                     If Not _usedIdentifiers.ContainsKey(baseIdent) Then
