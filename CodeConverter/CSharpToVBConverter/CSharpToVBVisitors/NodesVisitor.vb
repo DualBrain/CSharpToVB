@@ -329,6 +329,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim createdType As VBS.TypeSyntax = PredefinedTypeObject
                 Dim createdTypeSymbol As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
                 If createdTypeSymbol IsNot Nothing AndAlso Not createdTypeSymbol.IsErrorType Then
+                    If createdTypeSymbol.IsTupleType AndAlso node.Initializer Is Nothing AndAlso node.ArgumentList.Arguments.Count = 0 Then
+                        ' new() of a tuple is its default value
+                        Return NothingExpression
+                    End If
                     createdType = createdTypeSymbol.ConvertToType()
                 End If
                 If TypeOf vbSyntaxNode Is VBS.ObjectCreationExpressionSyntax Then
@@ -336,9 +340,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.ObjectCreationExpression(attributeLists, createdType, argumentList, initializer)
                 ElseIf TypeOf vbSyntaxNode Is VBS.CollectionInitializerSyntax Then
                     Return vbSyntaxNode
-                ElseIf TypeOf vbSyntaxNode Is VBS.ObjectMemberInitializerSyntax Then
+                ElseIf TypeOf vbSyntaxNode Is VBS.ObjectCreationInitializerSyntax Then
                     '	Private Shared ReadOnly s_xmlSettings As New XmlReaderSettings() With {.DtdProcessing = DtdProcessing.Prohibit}
-                    Dim initializer As VBS.ObjectMemberInitializerSyntax = CType(vbSyntaxNode, VBS.ObjectMemberInitializerSyntax)
+                    Dim initializer As VBS.ObjectCreationInitializerSyntax = CType(vbSyntaxNode, VBS.ObjectCreationInitializerSyntax)
                     Return Factory.ObjectCreationExpression(newKeyword:=NewKeyword, attributeLists, createdType, argumentList, initializer)
 
                 ElseIf vbSyntaxNode Is Nothing Then

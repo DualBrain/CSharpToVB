@@ -212,6 +212,10 @@ Friend Module VariableDeclarationExtensions
                                                                                             Nothing,
                                                                                             Factory.ObjectCollectionInitializer(FromKeyword,
                                                                                                                                 CType(vbSyntaxNode, VBS.CollectionInitializerSyntax))))
+                        Case TypeOf vbSyntaxNode Is VBS.LiteralExpressionSyntax
+                            ' new() of a tuple is Nothing, it keeps the declared type
+                            asClause = Factory.SimpleAsClause(vbType)
+                            csInitializer = Nothing
                     End Select
                 Else
                     asClause = Factory.SimpleAsClause(vbType)

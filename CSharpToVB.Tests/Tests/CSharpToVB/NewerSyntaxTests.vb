@@ -3324,6 +3324,44 @@ Public Structure Buf
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTargetTypedNewTupleAndDictionary()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class TargetNew6
+{
+    private readonly Dictionary<string, List<int>> _map = new();
+    private static readonly Uri Home = new(""http://example.com"");
+    public void M()
+    {
+        List<string> list = new() { ""a"", ""b"" };
+        Dictionary<int, string> d = new() { [1] = ""x"", [2] = ""y"" };
+        (int, string) t = new();
+        M2(new());
+    }
+    private void M2(object o) { }
+}",
+"Imports System.Collections.Generic
+
+Public Class TargetNew6
+
+    Private ReadOnly _map As New Dictionary(Of String, List(Of Integer))()
+
+    Private Shared ReadOnly Home As New Uri(""http://example.com"")
+
+    Public Sub M()
+        Dim list1 As New List(Of String) From {""a"", ""b""}
+        Dim d As New Dictionary(Of Integer, String)() From {{1, ""x""}, {2, ""y""}
+        }
+        Dim t As (Integer, String) = Nothing
+        M2(New Object())
+    End Sub
+
+    Private Sub M2(o As Object)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
