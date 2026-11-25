@@ -497,22 +497,6 @@ End Function
                     Else
                         classKeywordWithTrivia = classKeywordWithTrivia.WithTrailingTrivia(SpaceTrivia)
                     End If
-                    If methodCount > 0 AndAlso
-                        staticMethodCount = methodCount AndAlso
-                        Not classModifiers.Contains(VB.SyntaxKind.StaticKeyword, VB.SyntaxKind.NotInheritableKeyword) Then
-                        If classModifiers.Count = 0 Then
-                            classModifiers.Add(NotInheritableKeyword.WithLeadingTrivia(classKeywordWithTrivia.LeadingTrivia))
-                            classKeywordWithTrivia = classKeywordWithTrivia.WithLeadingTrivia(SpaceTrivia)
-                        Else
-                            Dim sharedIndex As Integer = classModifiers.IndexOf(VB.SyntaxKind.SharedKeyword)
-
-                            If sharedIndex = -1 Then
-                                classModifiers.Add(NotInheritableKeyword)
-                            Else
-                                classModifiers(sharedIndex) = NotInheritableKeyword.WithTriviaFrom(classModifiers(sharedIndex))
-                            End If
-                        End If
-                    End If
                     Dim prependedTrivia As SyntaxTriviaList = node.DedupLeadingTrivia(classKeywordWithTrivia, listOfAttributes.ToList, classModifiers)
                     Dim classStmt As VBS.ClassStatementSyntax = DirectCast(Factory.ClassStatement(
                                                                             listOfAttributes,

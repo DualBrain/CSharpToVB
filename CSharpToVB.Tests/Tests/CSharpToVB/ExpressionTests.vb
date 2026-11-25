@@ -178,7 +178,7 @@ End Class")
         int[] numbers = { 7, 9, 5, 3, 6 };           // Test
 
     }
-}", "NotInheritable Class TestClass
+}", "Class TestClass
 
     Private Shared Sub SimpleQuery()
         Dim numbers As Integer() = {7, 9, 5, 3, 6}           ' Test
@@ -737,7 +737,7 @@ End Class")
         foreach (var n in res)
             Console.WriteLine(n);
     }
-}", "NotInheritable Class TestClass
+}", "Class TestClass
 
     Private Shared Sub SimpleQuery()
         Dim numbers As Integer() = {7, 9, 5, 3, 6}
@@ -775,7 +775,7 @@ End Class")
             }
         }
     }
-}", "NotInheritable Class TestClass
+}", "Class TestClass
 
     Public Shared Sub Linq40()
         Dim numbers As Integer() = {5, 4, 1, 3, 9, 8, 6, 7, 2, 0}
@@ -818,7 +818,7 @@ End Class")
             }
         }
     }
-}", "NotInheritable Class TestClass
+}", "Class TestClass
 
     Public Shared Sub Linq40()
         Dim numbers As Integer() = {5, 4, 1, 3, 9, 8, 6, 7, 2, 0}
@@ -1328,7 +1328,7 @@ End Class")
         y = y << 1;
         y = y >> 1;
     }
-}", "Public NotInheritable Class Test
+}", "Public Class Test
 
     Public Shared Sub Main()
         Dim y As Integer = 1
@@ -1527,7 +1527,7 @@ public class InheritanceExample
         Console.WriteLine(p2 is NamedPoint);  // output: True
         Console.WriteLine(p2);  // output: NamedPoint { X = 5, Y = 3, Name = A }
     }
-}", "Public NotInheritable Class InheritanceExample
+}", "Public Class InheritanceExample
 
     ' TODO TASK: VB has no direct equivalent to C# Records
     Public Class Point

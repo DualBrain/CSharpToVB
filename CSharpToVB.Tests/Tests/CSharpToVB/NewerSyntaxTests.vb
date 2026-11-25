@@ -1165,7 +1165,7 @@ Public Structure RefHolder
 
 End Structure
 
-Public NotInheritable Class C
+Public Class C
 
     Private Shared Sub Show(ByRef x As Integer)
     End Sub

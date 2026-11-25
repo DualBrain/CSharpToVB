@@ -284,7 +284,7 @@ End Class")
             Console.WriteLine(x);
         }
     }
-}", "NotInheritable Class TestClass
+}", "Class TestClass
 
     Public Shared Sub TestMethod()
         If True Then
@@ -898,7 +898,7 @@ End Class")
             Console.WriteLine(""Press any key to exit."");
             Console.ReadKey();
         }
-    }", "NotInheritable Class GotoTest1
+    }", "Class GotoTest1
 
     Public Shared Sub Main()
         Dim x As Integer = 200, y As Integer = 4

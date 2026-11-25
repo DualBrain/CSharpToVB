@@ -290,7 +290,7 @@ End Class")
     }
 }", "Imports System.Runtime.InteropServices
 
-NotInheritable Class TestClass
+Class TestClass
 
     Public Shared Sub TestMethod(Of T As {Class, New}, T2 As Structure, T3)(<Out> ByRef argument As T, ByRef argument2 As T2, argument3 As T3)
         argument = Nothing
@@ -1464,7 +1464,7 @@ End Sub")
     }
 }", "Imports System.Runtime.InteropServices
 
-NotInheritable Class TestClass
+Class TestClass
 
     Public Shared Sub TestMethod(Of T As {Class, New}, T2 As Structure, T3)(<Out> ByRef argument As T, ByRef argument2 As T2, argument3 As T3)
         argument = Nothing
