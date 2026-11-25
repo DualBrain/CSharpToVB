@@ -243,6 +243,12 @@ Public Module ExpressionSyntaxExtensions
                 Return ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, statement.WithTrailingEol).Add(Factory.ReturnStatement(returned).WithTrailingEol)
             End If
         ElseIf arrowExpressionClause.Parent.IsKind(CS.SyntaxKind.SetAccessorDeclaration) OrElse isReturnVoid Then
+            Dim raiseStatement As VBS.RaiseEventStatementSyntax = Nothing
+            Dim conditionalAccess As CSS.ConditionalAccessExpressionSyntax = TryCast(arrowExpressionClause.Expression, CSS.ConditionalAccessExpressionSyntax)
+            If conditionalAccess IsNot Nothing AndAlso visitor.TryCreateNullConditionalRaiseEvent(conditionalAccess, raiseStatement) Then
+                ' void OnClick() => Click?.Invoke(this, e);
+                Return ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, raiseStatement.WithPrependedLeadingTrivia(leadingComments).WithTrailingEol)
+            End If
             If TypeOf expressionBody Is VBS.ObjectCreationExpressionSyntax Then
                 statement = FactoryDimStatement("tempVar", Factory.AsNewClause(CType(expressionBody, VBS.NewExpressionSyntax)), Nothing).WithPrependedLeadingTrivia(leadingComments)
             ElseIf TypeOf expressionBody Is VBS.InvocationExpressionSyntax Then

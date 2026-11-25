@@ -5548,6 +5548,32 @@ End Sub", wrapTopLevelStatements:=False)
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbExpressionBodiedRaiseEvent()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    public event EventHandler Click;
+    public event Action<int> Changed;
+    void OnClick() => Click?.Invoke(this, EventArgs.Empty);
+    protected virtual void OnChanged(int v) => Changed?.Invoke(v);
+}",
+"Class C
+
+    Public Event Click As EventHandler
+
+    Public Event Changed As Action(Of Integer)
+
+    Private Sub OnClick()
+        RaiseEvent Click(Me, EventArgs.Empty)
+    End Sub
+
+    Protected Overridable Sub OnChanged(v As Integer)
+        RaiseEvent Changed(v)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
