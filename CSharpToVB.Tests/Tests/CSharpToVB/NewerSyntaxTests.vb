@@ -6702,6 +6702,29 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub NotOperandOfComparison()
+            TestConversionCSharpToVisualBasic("class A
+{
+    void M(int a, int b, bool p, bool q)
+    {
+        var x = !(a > b) != (b > a);
+        var y = !p == q;
+        var z = !p && q;
+        var w = !(p) | q;
+    }
+}",
+"Class A
+
+    Private Sub M(a1 As Integer, b As Integer, p As Boolean, q As Boolean)
+        Dim x = (Not (a1 > b)) <> (b > a1)
+        Dim y = (Not p) = q
+        Dim z = Not p AndAlso q
+        Dim w = Not p Or q
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

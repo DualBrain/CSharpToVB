@@ -1128,6 +1128,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If leftChild IsNot Nothing AndAlso VbPrecedence(leftChild.Kind) <> 0 AndAlso VbPrecedence(leftChild.Kind) < parentLevel Then
                     left = Factory.ParenthesizedExpression(leftChild.WithoutTrivia).WithTriviaFrom(leftChild)
                 End If
+                ' Not binds looser than the comparisons and arithmetic, so (Not a) <> b needs its parentheses
+                Dim leftNot As UnaryExpressionSyntax = TryCast(left, UnaryExpressionSyntax)
+                If leftNot IsNot Nothing AndAlso leftNot.Kind = VB.SyntaxKind.NotExpression AndAlso parentLevel > 3 Then
+                    left = Factory.ParenthesizedExpression(leftNot.WithoutTrivia).WithTriviaFrom(leftNot)
+                End If
                 If rightChild IsNot Nothing AndAlso VbPrecedence(rightChild.Kind) <> 0 AndAlso VbPrecedence(rightChild.Kind) <= parentLevel Then
                     right = Factory.ParenthesizedExpression(rightChild.WithoutTrivia).WithTriviaFrom(rightChild)
                 End If
