@@ -603,6 +603,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim modifierList As New List(Of SyntaxToken)
                 modifierList.AddRange(ConvertModifiers(node.Modifiers, Me.IsModule, variableOrConstOrReadonly))
+                ' An init accessor is a plain Set in VB, which can't assign a ReadOnly field
+                If node.Modifiers.Any(CS.SyntaxKind.ReadOnlyKeyword) AndAlso node.Parent IsNot Nothing AndAlso
+                   node.Parent.DescendantNodes().OfType(Of CSS.AccessorDeclarationSyntax).Any(
+                       Function(acc As CSS.AccessorDeclarationSyntax) acc.IsKind(CS.SyntaxKind.InitAccessorDeclaration) AndAlso
+                           acc.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(
+                               Function(i As CSS.IdentifierNameSyntax) node.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) v.Identifier.ValueText = i.Identifier.ValueText))) Then
+                    modifierList.RemoveAll(Function(m As SyntaxToken) m.IsKind(VB.SyntaxKind.ReadOnlyKeyword))
+                End If
                 If modifierList.Count = 0 Then
                     modifierList.Add(PrivateKeyword.WithLeadingTrivia(node.Declaration.Type.GetLeadingTrivia.ConvertTriviaList()))
                 End If

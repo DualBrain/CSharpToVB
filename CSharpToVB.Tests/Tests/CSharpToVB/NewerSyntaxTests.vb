@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -4665,6 +4665,29 @@ Public NotInheritable Class Child77
     Public Overrides Function GetHashCode() As Integer
         Return MyBase.GetHashCode()
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbInitAccessorAssignsReadonlyField()
+            TestConversionCSharpToVisualBasic("public class InitOnly4
+{
+    private readonly int _v;
+    public int V { get => _v; init => _v = value; }
+}",
+"Public Class InitOnly4
+
+    Private _v As Integer
+
+    Public Property V As Integer
+        Get
+            Return _v
+        End Get
+
+        Set(value As Integer)
+            _v = value
+        End Set
+    End Property
 End Class")
         End Sub
 
