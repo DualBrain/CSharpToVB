@@ -120,6 +120,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return (Factory.Identifier("value"), False)
                 End If
                 If _usedIdentifiers.ContainsKey(baseVbIdent) Then
+                    ' the name was seen in another type, where it did not clash with a member
+                    Dim memberClash As String = Me.GetNameClashingWithMember(csIdentifier)
+                    If memberClash IsNot Nothing Then
+                        Return (Factory.Identifier(memberClash).WithConvertedTriviaFrom(csIdentifier), False)
+                    End If
                     Dim symbolTableEntry As SymbolTableEntry = _usedIdentifiers(baseVbIdent)
                     Return (Factory.Identifier(symbolTableEntry.Name).WithConvertedTriviaFrom(csIdentifier), symbolTableEntry.IsProperty)
                 End If
@@ -142,7 +147,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ' We have an exact match stop looking
                             Return (Factory.Identifier(ident.Key), ident.Value.IsProperty)
                         End If
-                        If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 Then
+                        If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not (Not ident.Value.IsType AndAlso Me.IsMemberOfSourceType(csIdentifier)) Then
                             ' If we are here we have seen the variable in a different case so fix it
                             Dim uniqueName As String = Me.GetNewUniqueName(baseVbIdent, _usedIdentifiers, isQualifiedNameOrTypeName, GetScopingBlock(node))
                             If _usedIdentifiers(ident.Key).IsType Then
@@ -255,6 +260,65 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
 
                 Return Me.GetSymbolTableEntry(csIdentifier, baseIdent, node, isQualifiedNameOrTypeName, isField).IdentToken
+            End Function
+
+            ''' <summary>
+            ''' A field or property of a type of this file, declared or used by its simple name.
+            ''' </summary>
+            Private Function IsMemberOfSourceType(id As SyntaxToken) As Boolean
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim symbol As ISymbol = Nothing
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.PropertyDeclarationSyntax Then
+                    symbol = _semanticModel.GetDeclaredSymbol(idParent)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
+                End If
+                Return symbol IsNot Nothing AndAlso (symbol.Kind = SymbolKind.Field OrElse symbol.Kind = SymbolKind.Property) AndAlso Not symbol.IsImplicitlyDeclared AndAlso symbol.DeclaringSyntaxReferences.Any
+            End Function
+
+            ''' <summary>
+            ''' VB names are case insensitive, so a local or parameter x hides the field or property X of its type.
+            ''' </summary>
+            ''' <returns>The new name, or Nothing if the name is fine</returns>
+            Private Function GetNameClashingWithMember(id As SyntaxToken) As String
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim symbol As ISymbol = Nothing
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.ParameterSyntax Then
+                    symbol = _semanticModel.GetDeclaredSymbol(idParent)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
+                End If
+                If symbol Is Nothing OrElse (symbol.Kind <> SymbolKind.Local AndAlso symbol.Kind <> SymbolKind.Parameter) Then
+                    Return Nothing
+                End If
+                Dim containingType As INamedTypeSymbol = symbol.ContainingType
+                If containingType Is Nothing OrElse containingType.TypeKind = TypeKind.Enum Then
+                    Return Nothing
+                End If
+                Dim clashes As Boolean = containingType.GetMembers.Any(
+                    Function(m As ISymbol) As Boolean
+                        If (m.Kind <> SymbolKind.Field AndAlso m.Kind <> SymbolKind.Property) OrElse m.IsImplicitlyDeclared OrElse
+                           Not String.Equals(m.Name, symbol.Name, StringComparison.OrdinalIgnoreCase) OrElse String.Equals(m.Name, symbol.Name, StringComparison.Ordinal) Then
+                            Return False
+                        End If
+                        ' a field that is renamed because of its own clash no longer hides the name
+                        Dim declarator As CSS.VariableDeclaratorSyntax = TryCast(m.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.VariableDeclaratorSyntax)
+                        If declarator IsNot Nothing AndAlso Me.GetFieldNameWithoutCaseClash(declarator.Identifier) IsNot Nothing Then
+                            Return False
+                        End If
+                        ' it only matters when the member is used by its simple name next to the variable
+                        Dim owner As SyntaxNode = symbol.ContainingSymbol?.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax
+                        Return owner IsNot Nothing AndAlso owner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
+                            Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText.Equals(m.Name, StringComparison.Ordinal) AndAlso
+                                                                    SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol, m))
+                    End Function)
+                Return If(clashes, symbol.Name & "1", Nothing)
             End Function
 
             ''' <summary>

@@ -7770,6 +7770,60 @@ End Module")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub FieldNamedLikeALocalOfAnotherType()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class Heap
+{
+    private List<int> a = new List<int>();
+    public void Add(int x) { a.Add(x); }
+    public int Take() { foreach (var x in a) return x; return 0; }
+}
+public struct Vec
+{
+    public readonly double X, Y;
+    public Vec(double x, double y) { X = x; Y = y; }
+    public static Vec operator +(Vec a, Vec b) => new Vec(a.X + b.X, a.Y + b.Y);
+    public void Deconstruct(out double x, out double y) { x = X; y = Y; }
+}",
+"Imports System.Collections.Generic
+Imports System.Runtime.InteropServices
+
+Public Class Heap
+
+    Private a As New List(Of Integer)
+
+    Public Sub Add(x As Integer)
+        a.Add(x)
+    End Sub
+
+    Public Function Take() As Integer
+        For Each x In a
+            Return x
+        Next
+
+        Return 0
+    End Function
+End Class
+
+Public Structure Vec
+
+    Public ReadOnly X, Y As Double
+    Public Sub New(x1 As Double, y1 As Double)
+        Me.X = x1
+        Me.Y = y1
+    End Sub
+    Public Shared Operator +(a As Vec, b As Vec) As Vec
+        Return New Vec(a.X + b.X, a.Y + b.Y)
+    End Operator
+    Public Sub Deconstruct(<Out> ByRef x1 As Double, <Out> ByRef y1 As Double)
+        x1 = X
+        y1 = Y
+    End Sub
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace
