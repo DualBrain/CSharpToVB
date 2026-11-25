@@ -6495,6 +6495,34 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbStringPlusAssignAppends()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void M(string s, char ch, int n, object o)
+    {
+        s += ch;
+        s += n;
+        s += o;
+        s += ""x"";
+        s += n + 1;
+        int total = 0; total += n;
+    }
+}",
+"Class C
+
+    Private Sub M(s As String, ch As Char, n As Integer, o As Object)
+        s &= ch
+        s &= n
+        s &= o
+        s &= ""x""
+        s &= n + 1
+        Dim total = 0
+        total += n
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

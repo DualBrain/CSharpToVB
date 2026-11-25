@@ -465,6 +465,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If Not typeRight._Error Then
                             isStringType = isStringType AndAlso typeRight._ITypeSymbol.ToString = "String"
                         End If
+                        If _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_String Then
+                            ' s += 1 appends to the string in C#, in VB + would try to add numbers
+                            isStringType = True
+                        End If
                         If isStringType Then
                             kind = VB.SyntaxKind.ConcatenateAssignmentStatement
                         End If
