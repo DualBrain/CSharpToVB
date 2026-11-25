@@ -27,6 +27,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private ReadOnly _reportException As Action(Of Exception)
             Private _membersList As SyntaxList(Of VBS.StatementSyntax)
             Private ReadOnly _globalStatements As New List(Of VBS.StatementSyntax)
+            Private ReadOnly _globalMethods As New List(Of VBS.StatementSyntax)
             Friend ReadOnly _eventList As New Dictionary(Of String, Boolean)
             Friend ReadOnly _semanticModel As SemanticModel
             Friend _neededEndUsingCount As Integer
@@ -173,7 +174,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Next
 
                 ' Top-level statements are the body of Main in a Module
-                If _globalStatements.Any Then
+                If _globalStatements.Any OrElse _globalMethods.Any Then
                     If _globalStatements.Any(Function(s As VBS.StatementSyntax) s.DescendantNodesAndSelf().OfType(Of VBS.AwaitExpressionSyntax).Any) Then
                         ' VB has no async Main, so Main waits for an async function that holds the statements
                         Dim asyncModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf &
@@ -185,14 +186,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                            "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
                         Dim asyncBlock As VBS.MethodBlockSyntax = DirectCast(asyncModule.Members(1), VBS.MethodBlockSyntax)
                         asyncBlock = asyncBlock.WithStatements(Factory.List(_globalStatements))
-                        _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock)))
+                        _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods)))
                     Else
                         Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
                         Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
                         mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
-                        _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock)))
+                        _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods)))
                     End If
                     _globalStatements.Clear()
+                    _globalMethods.Clear()
                 End If
                 Dim listOfAttributes As List(Of VBS.AttributesStatementSyntax) = node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) Factory.AttributesStatement(Factory.SingletonList(DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))).ToList
                 ' Usings VB can't express are kept as comments in front of the first member
@@ -312,7 +314,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitGlobalStatement(node As CSS.GlobalStatementSyntax) As VB.VisualBasicSyntaxNode
                 ' Executable statements go into Main, anything that is really a member stays a member
                 For Each globalStatement As VBS.StatementSyntax In node.Statement.Accept(New MethodBodyVisitor(_semanticModel, Me))
-                    If TypeOf globalStatement Is VBS.DeclarationStatementSyntax OrElse TypeOf globalStatement Is VBS.EmptyStatementSyntax Then
+                    If TypeOf globalStatement Is VBS.MethodBlockSyntax Then
+                        ' a local function declared among the top-level statements
+                        _globalMethods.Add(globalStatement)
+                    ElseIf TypeOf globalStatement Is VBS.DeclarationStatementSyntax OrElse TypeOf globalStatement Is VBS.EmptyStatementSyntax Then
                         _membersList = _membersList.Add(globalStatement)
                     Else
                         _globalStatements.Add(globalStatement)

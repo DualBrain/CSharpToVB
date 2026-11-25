@@ -4458,6 +4458,33 @@ public class TupleEq96
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevelLocalFunctions()
+            TestConversionCSharpToVisualBasic("using System;
+
+var names = new[] { ""b"", ""a"" };
+Array.Sort(names);
+Console.WriteLine(Twice(names.Length));
+void Say(string s) { Console.WriteLine(s); }
+int Twice(int x) => x * 2;",
+"Module Program
+
+    Sub Main(args As String())
+
+        Dim names = {""b"", ""a""}
+        Array.Sort(names)
+        Console.WriteLine(Twice(names.Length))
+    End Sub
+    Sub Say(s As String)
+        Console.WriteLine(s)
+    End Sub
+    Function Twice(x As Integer) As Integer
+        Return x * 2
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace

@@ -1737,7 +1737,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Throw UnreachableException()
                     End If
                 End If
-                If TypeOf node.Parent Is CSS.GlobalStatementSyntax Then
+                If TypeOf node.Parent Is CSS.GlobalStatementSyntax AndAlso Not node.Identifier.IsMissing Then
+                    ' A top-level local function is a member of the module that holds Main
+                    Dim memberStatement As MethodStatementSyntax
+                    Dim memberBlock As MethodBlockSyntax
+                    If iSReturnVoid Then
+                        memberStatement = Factory.SubStatement(Nothing, modifiers, nameToken, Nothing, parameterList, Nothing, Nothing, Nothing).WithTrailingEol
+                        memberBlock = Factory.MethodBlock(VB.SyntaxKind.SubBlock, memberStatement, body, Factory.EndSubStatement.WithTrailingEol)
+                    Else
+                        memberStatement = Factory.FunctionStatement(Nothing, modifiers, nameToken, Nothing, parameterList, Factory.SimpleAsClause(returnType), Nothing, Nothing).WithTrailingEol
+                        memberBlock = Factory.MethodBlock(VB.SyntaxKind.FunctionBlock, memberStatement, body, Factory.EndFunctionStatement.WithTrailingEol)
+                    End If
+                    Return Factory.SingletonList(Of StatementSyntax)(memberBlock)
+                ElseIf TypeOf node.Parent Is CSS.GlobalStatementSyntax Then
                     Return body
                 End If
                 If typeList.Any Then
