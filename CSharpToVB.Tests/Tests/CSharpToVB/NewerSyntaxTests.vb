@@ -4812,6 +4812,33 @@ return 0;",
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbAsyncLambdaReturningTask()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+public class AsyncLambda97
+{
+    public void M()
+    {
+        Func<Task> f = async () => await Task.Delay(1);
+        Func<int, Task<int>> g = async x => await Task.FromResult(x);
+        Action a = async () => await Task.Yield();
+    }
+}",
+"Imports System.Threading.Tasks
+
+Public Class AsyncLambda97
+
+    Public Sub M()
+        Dim f As Func(Of Task) = Async Function()
+                                     Await Task.Delay(1)
+                                 End Function
+        Dim g As Func(Of Integer, Task(Of Integer)) = Async Function(x) Await Task.FromResult(x)
+        Dim a As Action = Async Sub() Await Task.Yield()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

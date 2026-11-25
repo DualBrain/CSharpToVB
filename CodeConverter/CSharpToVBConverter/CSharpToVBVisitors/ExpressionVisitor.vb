@@ -105,6 +105,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return foundEol
             End Function
 
+            ''' <summary>
+            ''' Async Function() Await Task.Delay(1) has no value to return, so a lambda that returns a plain Task needs the multi-line form.
+            ''' </summary>
+            Private Function ExpandAsyncTaskLambda(node As CSS.AnonymousFunctionExpressionSyntax, converted As LambdaExpressionSyntax) As LambdaExpressionSyntax
+                If converted.IsKind(VB.SyntaxKind.SingleLineFunctionLambdaExpression) AndAlso node.AsyncKeyword.IsKind(CS.SyntaxKind.AsyncKeyword) Then
+                    Dim lambdaSymbol As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                    Dim taskType As INamedTypeSymbol = TryCast(lambdaSymbol?.ReturnType, INamedTypeSymbol)
+                    If taskType IsNot Nothing AndAlso taskType.Name = "Task" AndAlso Not taskType.IsGenericType Then
+                        Dim singleLine As SingleLineLambdaExpressionSyntax = DirectCast(converted, SingleLineLambdaExpressionSyntax)
+                        Dim expandedText As String = singleLine.SubOrFunctionHeader.WithoutTrivia.ToString & vbCrLf & singleLine.Body.WithoutTrivia.ToString & vbCrLf & "End Function"
+                        Dim expanded As ExpressionSyntax = Factory.ParseExpression(expandedText)
+                        If TypeOf expanded Is LambdaExpressionSyntax AndAlso Not expanded.ContainsDiagnostics Then
+                            Return DirectCast(expanded, LambdaExpressionSyntax).WithTriviaFrom(converted)
+                        End If
+                    End If
+                End If
+                Return converted
+            End Function
+
             Private Function ConvertLambdaExpression(node As CSS.AnonymousFunctionExpressionSyntax, block As Object, parameters As SeparatedSyntaxList(Of CSS.ParameterSyntax), modifiers As SyntaxTokenList) As LambdaExpressionSyntax
                 Dim vbNodes As New List(Of ParameterSyntax)
                 Dim vbSeparators As New List(Of SyntaxToken)
@@ -2409,7 +2428,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim lambdaStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                     lambdaStatement.AddMarker(FlagUnsupportedStatements(lambdaStatement, "lambda parameters with default values or params", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
                 End If
-                Return Me.ConvertLambdaExpression(node, node.Body, node.ParameterList.Parameters, Factory.TokenList(node.AsyncKeyword))
+                Return Me.ExpandAsyncTaskLambda(node, Me.ConvertLambdaExpression(node, node.Body, node.ParameterList.Parameters, Factory.TokenList(node.AsyncKeyword)))
             End Function
 
             Public Overrides Function VisitPostfixUnaryExpression(node As CSS.PostfixUnaryExpressionSyntax) As VB.VisualBasicSyntaxNode
@@ -2528,7 +2547,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitSimpleLambdaExpression(node As CSS.SimpleLambdaExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Return Me.ConvertLambdaExpression(node, node.Body, Factory.SingletonSeparatedList(node.Parameter), Factory.TokenList(node.AsyncKeyword)).WithConvertedTriviaFrom(node)
+                Return Me.ExpandAsyncTaskLambda(node, Me.ConvertLambdaExpression(node, node.Body, Factory.SingletonSeparatedList(node.Parameter), Factory.TokenList(node.AsyncKeyword))).WithConvertedTriviaFrom(node)
             End Function
 
             ''' <summary>
