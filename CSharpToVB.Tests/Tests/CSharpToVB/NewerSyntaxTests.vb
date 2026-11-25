@@ -3549,6 +3549,156 @@ Public Class IdxInit84
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRecordInheritanceAbstractSealed()
+            TestConversionCSharpToVisualBasic("using System;
+public abstract record ShapeRec(string Name);
+public sealed record CircleRec(double Radius) : ShapeRec(""circle"");
+public record RectRec(double W, double H) : ShapeRec(""rect"")
+{
+    public double Area => W * H;
+    public override string ToString() => $""Rect {W}x{H}"";
+}
+public class RecInh2
+{
+    public double Describe(ShapeRec s) => s switch { CircleRec c => c.Radius, RectRec r => r.Area, _ => 0 };
+}",
+"Public MustInherit Class ShapeRec
+
+    Public Property Name As String
+
+    Sub New(Name As String)
+        Me.Name = Name
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As ShapeRec
+        Return DirectCast(Me.MemberwiseClone, ShapeRec)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As ShapeRec = TryCast(anotherObject, ShapeRec)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As ShapeRec) As Boolean
+        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""ShapeRec = {{ Name = {Me.Name} }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public NotInheritable Class CircleRec
+    Inherits ShapeRec
+
+    Public Property Radius As Double
+
+    Sub New(Radius As Double)
+        MyBase.New(""circle"")
+        Me.Radius = Radius
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As CircleRec = TryCast(anotherObject, CircleRec)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As CircleRec) As Boolean
+        If Not Me.Radius.Equals(anotherRecord.Radius) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""CircleRec = {{ Radius = {Me.Radius} }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Class RectRec
+    Inherits ShapeRec
+
+    Public ReadOnly Property Area As Double
+        Get
+            Return W * H
+        End Get
+    End Property
+
+    Public Overrides Function ToString() As String
+        Return $""Rect {W}x{H}""
+    End Function
+
+    Public Property W As Double
+
+    Public Property H As Double
+
+    Sub New(W As Double, H As Double)
+        MyBase.New(""rect"")
+        Me.W = W
+        Me.H = H
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As RectRec = TryCast(anotherObject, RectRec)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As RectRec) As Boolean
+        If Not Me.W.Equals(anotherRecord.W) Then Return False
+        If Not Me.H.Equals(anotherRecord.H) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+End Class
+
+Public Class RecInh2
+
+    Public Function Describe(s As ShapeRec) As Double
+        Dim tempVar As Double
+        Select True
+            Case TypeOf s Is CircleRec
+                Dim c As CircleRec = DirectCast(s, CircleRec)
+                tempVar = c.Radius
+            Case TypeOf s Is RectRec
+                Dim r As RectRec = DirectCast(s, RectRec)
+                tempVar = r.Area
+            Case Else
+                tempVar = 0
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

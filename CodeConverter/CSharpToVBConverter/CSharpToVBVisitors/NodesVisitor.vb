@@ -72,6 +72,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim argumentList As New SeparatedSyntaxList(Of VBS.ArgumentSyntax)
                 For Each e As (Type As VBS.TypeSyntax, ArgumentNames As List(Of String)) In propertyList
                     For Each argumentName As String In e.ArgumentNames
+                        If Not VB.SyntaxFacts.IsValidIdentifier(argumentName) Then
+                            ' a literal or expression for the base constructor, passed by position
+                            argumentList = argumentList.Add(Factory.SimpleArgument(Factory.ParseExpression(argumentName)))
+                            Continue For
+                        End If
                         Dim argument As VBS.IdentifierNameSyntax = Factory.IdentifierName(argumentName)
                         argumentList = argumentList.Add(Factory.SimpleArgument(Factory.NameColonEquals(argument), argument))
                     Next
@@ -623,7 +628,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim listOfAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim typeParameterList As VBS.TypeParameterListSyntax = DirectCast(node.TypeParameterList?.Accept(Me), VBS.TypeParameterListSyntax)
-                Dim modifiers As SyntaxTokenList = Factory.TokenList(ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Struct))
+                Dim modifiers As SyntaxTokenList = Factory.TokenList(ConvertModifiers(node.Modifiers, Me.IsModule, If(isRecordStruct, TokenContext.Struct, TokenContext.Global)))
                 Dim classBlock As VBS.TypeBlockSyntax
                 If isRecordStruct Then
                     Dim structureStmt As VBS.StructureStatementSyntax = DirectCast(Factory.StructureStatement(listOfAttributes,
@@ -699,7 +704,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 Dim governingExpression As VBS.ExpressionSyntax = CType(node.GoverningExpression.Accept(Me), VBS.ExpressionSyntax)
-                Dim selectCaseStatement As VBS.SelectStatementSyntax = Factory.SelectStatement(governingExpression.WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(governingExpression.GetLeadingTrivia)
+                ' type patterns can only be tested with TypeOf ... Is, which needs Select Case True
+                Dim selectOnTrue As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax) TypeOf a.Pattern Is CSS.DeclarationPatternSyntax)
+                Dim selectCaseStatement As VBS.SelectStatementSyntax
+                If selectOnTrue Then
+                    selectCaseStatement = Factory.SelectStatement(Factory.TrueLiteralExpression(TrueKeyword).WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(governingExpression.GetLeadingTrivia)
+                Else
+                    selectCaseStatement = Factory.SelectStatement(governingExpression.WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(governingExpression.GetLeadingTrivia)
+                End If
                 Dim resultNameToken As SyntaxToken = Factory.Identifier(Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers))
                 Dim resultIdentifier As VBS.IdentifierNameSyntax = Factory.IdentifierName(resultNameToken)
                 Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(node.Arms(0).Expression)
@@ -733,8 +745,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     If TypeOf arm.Pattern Is CSS.ConstantPatternSyntax Then
                         Dim constantPatternExpression As VBS.ExpressionSyntax = CType(arm.Pattern.Accept(Me), VBS.ExpressionSyntax)
-                        Dim relationalCaseClause As VBS.RelationalCaseClauseSyntax = Factory.CaseEqualsClause(CType(arm.Pattern.Accept(Me), VBS.ExpressionSyntax).WithLeadingTrivia(SpaceTrivia))
-                        caseStatement = Factory.CaseStatement(relationalCaseClause).WithPrependedLeadingTrivia(constantPatternExpression.GetLeadingTrivia)
+                        If selectOnTrue Then
+                            caseStatement = Factory.CaseStatement(Factory.SimpleCaseClause(Factory.EqualsExpression(governingExpression.WithoutTrivia, constantPatternExpression.WithoutTrivia))).WithPrependedLeadingTrivia(constantPatternExpression.GetLeadingTrivia)
+                        Else
+                            Dim relationalCaseClause As VBS.RelationalCaseClauseSyntax = Factory.CaseEqualsClause(CType(arm.Pattern.Accept(Me), VBS.ExpressionSyntax).WithLeadingTrivia(SpaceTrivia))
+                            caseStatement = Factory.CaseStatement(relationalCaseClause).WithPrependedLeadingTrivia(constantPatternExpression.GetLeadingTrivia)
+                        End If
                     ElseIf TypeOf arm.Pattern Is CSS.DiscardPatternSyntax Then
                         If arm.WhenClause IsNot Nothing Then
                             whenClause = CType(e.Value.WhenClause.Accept(Me), VBS.ExpressionSyntax)
@@ -768,7 +784,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Else
                                 caseClause = New SeparatedSyntaxList(Of VBS.CaseClauseSyntax)
                             End If
-                            caseClause = caseClause.Insert(0, Factory.SimpleCaseClause(Factory.EqualsExpression(tryCastExpr, Factory.TrueLiteralExpression(TrueKeyword))))
+                            caseClause = caseClause.Insert(0, Factory.SimpleCaseClause(Factory.TypeOfIsExpression(governingExpression.WithoutTrivia, variableType.WithLeadingTrivia(SpaceTrivia))))
                         ElseIf pattern.Designation.IsKind(CS.SyntaxKind.DiscardDesignation) Then
                             Dim armExpression As VBS.ExpressionSyntax = CType(arm.Expression.Accept(Me), VBS.ExpressionSyntax)
                             Dim right As VBS.ExpressionSyntax = armExpression.AdjustExpressionTrivia(adjustLeading:=True, directiveNotAllowed:=False)
@@ -780,7 +796,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                 equalsTokenWithTrivia,
                                                                                                 right
                                                                                                ).WithTrailingEol)
-                            caseClause = Factory.SingletonSeparatedList(Of VBS.CaseClauseSyntax)(Factory.SimpleCaseClause(Factory.EqualsExpression(tryCastExpr, Factory.TrueLiteralExpression(TrueKeyword))))
+                            caseClause = Factory.SingletonSeparatedList(Of VBS.CaseClauseSyntax)(Factory.SimpleCaseClause(Factory.TypeOfIsExpression(governingExpression.WithoutTrivia, variableType.WithLeadingTrivia(SpaceTrivia))))
                         Else
                             Throw UnexpectedValue(pattern.Designation, NameOf(pattern.Designation))
                         End If
