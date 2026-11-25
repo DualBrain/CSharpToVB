@@ -1609,6 +1609,20 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbGlobalUsing()
+            TestConversionCSharpToVisualBasic("global using System.Linq;
+public class C { public int M(int[] a) => a.Count(); }",
+"Imports System.Linq
+
+Public Class C
+
+    Public Function M(a As Integer()) As Integer
+        Return a.Count()
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
