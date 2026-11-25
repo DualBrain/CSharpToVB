@@ -1508,7 +1508,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                 asClause,
                                                                 initializer:=Nothing)
                                                         )
-                                    Dim dimStatement As VBS.StatementSyntax = Factory.LocalDeclarationStatement(Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia)), declarators).WithConvertedLeadingTriviaFrom(node).WithTrailingEol
+                                    Dim dimStatement As VBS.StatementSyntax = Factory.LocalDeclarationStatement(If(node.Modifiers.Contains(CS.SyntaxKind.StaticKeyword) AndAlso Not localIsModule, Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia), SharedKeyword.WithTrailingTrivia(SpaceTrivia)), Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia))), declarators).WithConvertedLeadingTriviaFrom(node).WithTrailingEol
                                     Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                                     stmtWithIssues.AddMarker(dimStatement, StatementHandlingOption.PrependStatement, allowDuplicates:=False)
                                     Dim stmt As VBS.AccessorStatementSyntax = Factory.GetAccessorStatement(Nothing, Factory.TokenList(getModifiers), parameterList:=Nothing)

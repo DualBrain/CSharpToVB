@@ -6667,6 +6667,41 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub StaticPropertyWithPrivateSetIsShared()
+            TestConversionCSharpToVisualBasic("class A
+{
+    public static int Count { get; private set; }
+    public int Id { get; protected set; }
+}",
+"Class A
+
+    Private Shared _count As Integer
+
+    Public Shared Property Count As Integer
+        Get
+            Return _count
+        End Get
+
+        Private Set(value As Integer)
+            _count = value
+        End Set
+    End Property
+
+    Private _id As Integer
+
+    Public Property Id As Integer
+        Get
+            Return _id
+        End Get
+
+        Protected Set(value As Integer)
+            _id = value
+        End Set
+    End Property
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

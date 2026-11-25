@@ -1275,7 +1275,7 @@ End Class")
     public int Count { get; private set; };
 }", "Class TestClass
 
-    Private _text As String
+    Private Shared _text As String
 
     Public Shared Property Text As String
         Get
