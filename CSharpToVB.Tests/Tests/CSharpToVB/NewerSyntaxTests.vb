@@ -7232,6 +7232,36 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub ControlCharacterLiteralsAreChars()
+            TestConversionCSharpToVisualBasic("class C
+{
+    char F(string s, char c)
+    {
+        var a = s.Length > 0 ? s[0] : '\0';
+        switch (c) { case '\n': case '\t': return '\r'; }
+        if (c == '\0' || c == '\b' || c == '\f' || c == '\v') return c;
+        return a;
+    }
+}",
+"Class C
+
+    Private Function F(s As String, c1 As Char) As Char
+        Dim a As Char = If(s.Length > 0, s(0), Microsoft.VisualBasic.ControlChars.NullChar)
+        Select Case c1
+            Case Microsoft.VisualBasic.ControlChars.Lf, Microsoft.VisualBasic.ControlChars.Tab
+                Return Microsoft.VisualBasic.ControlChars.Cr
+        End Select
+
+        If c1 = Microsoft.VisualBasic.ControlChars.NullChar OrElse c1 = Microsoft.VisualBasic.ControlChars.Back OrElse c1 = Microsoft.VisualBasic.ControlChars.FormFeed OrElse c1 = Microsoft.VisualBasic.ControlChars.VerticalTab Then
+            Return c1
+        End If
+
+        Return a
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -221,6 +221,23 @@ Public Module ConvertLiteralSupport
                 If token.Text.StartsWith("'\u", StringComparison.OrdinalIgnoreCase) Then
                     Return Factory.ParseExpression($"ChrW(&H{token.Text.RemoveAll("'").Substring(2)})")
                 End If
+                Select Case AscW(CChar(value))
+                    Case 0
+                        ' vbNullChar and vbLf are Strings in VB, ControlChars are Chars
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.NullChar")
+                    Case 8
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.Back")
+                    Case 9
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.Tab")
+                    Case 10
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.Lf")
+                    Case 11
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.VerticalTab")
+                    Case 12
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.FormFeed")
+                    Case 13
+                        Return Factory.ParseExpression("Microsoft.VisualBasic.ControlChars.Cr")
+                End Select
                 Return Factory.LiteralExpression(VB.SyntaxKind.CharacterLiteralExpression, Factory.Literal(CChar(value)))
             Case CS.SyntaxKind.DefaultKeyword
                 Dim methodStatement As CSS.MethodDeclarationSyntax = token.Parent.GetAncestor(Of CSS.MethodDeclarationSyntax)
