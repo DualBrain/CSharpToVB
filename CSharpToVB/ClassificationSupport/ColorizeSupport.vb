@@ -9,47 +9,6 @@ Imports Microsoft.CodeAnalysis.Emit
 
 Public Module ColorizeSupport
 
-    Private Function FilterOutTopLevelStatementCode(textToCompile As String) As String
-        If Not My.Settings.IncludeTopLevelStmtProtoInCode AndAlso textToCompile.Contains("Top Level Code boilerplate is included,") Then
-            Dim filteredCode As New StringBuilder
-            Dim skipNext As Boolean
-            Dim skipBlank As Boolean
-            For Each e As IndexClass(Of String) In textToCompile.SplitLines.WithIndex
-                Dim stmt As String = e.Value
-                If String.IsNullOrEmpty(stmt) Then
-                    If Not skipBlank Then
-                        filteredCode.AppendLine()
-                        skipBlank = True
-                    End If
-                    Continue For
-                End If
-                skipBlank = False
-                Select Case True
-                    Case stmt.Trim.StartsWith("' Top Level Code boilerplate is included")
-                        skipBlank = True
-                    Case stmt.Trim.StartsWith("Namespace Application")
-                    Case stmt.Trim.StartsWith("NotInheritable Class Program")
-                    Case stmt.Trim.StartsWith("Private Shared ")
-                    Case stmt.Trim.StartsWith("Public Shared ")
-                        skipBlank = True
-                        skipNext = True
-                    Case stmt.Trim.StartsWith("End Sub")
-                    Case stmt.Trim.StartsWith("End Class")
-                    Case stmt.Trim.StartsWith("End Namespace")
-                    Case stmt.StartsWith("            ")
-                        filteredCode.AppendLine(stmt.Substring(12))
-                    Case skipNext
-                        skipNext = False
-                    Case Else
-                        filteredCode.AppendLine(stmt)
-                End Select
-            Next
-            textToCompile = filteredCode.ToString
-        End If
-
-        Return textToCompile
-    End Function
-
     ''' <summary>
     ''' This function only colorizes 1 range it is an optimization to handle editing and is not perfect
     ''' </summary>
@@ -153,14 +112,7 @@ Public Module ColorizeSupport
         Dim compileResult As (Success As Boolean, EmitResult As EmitResult) = CompileVisualBasicString(textToCompile, vbPreprocessorSymbols, DiagnosticSeverity.Error, mainForm._resultOfConversion)
 
         mainForm.LabelErrorCount.Text = $"Number of Errors:  {mainForm._resultOfConversion.GetFilteredListOfFailures().Count}"
-        If Not My.Settings.IncludeTopLevelStmtProtoInCode Then
-            mainForm._inColorize = True
-
-            mainForm._inColorize = False
-        End If
-
         If compileResult.Success AndAlso compileResult.EmitResult.Success Then
-            textToCompile = FilterOutTopLevelStatementCode(textToCompile)
             If My.Settings.ColorizeOutput Then
                 Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length)
                 mainForm.ConversionOutput.Select(0, 0)
@@ -169,7 +121,6 @@ Public Module ColorizeSupport
             End If
         Else
             If Not mainForm._resultOfConversion.GetFilteredListOfFailures().Any Then
-                textToCompile = FilterOutTopLevelStatementCode(textToCompile)
                 mainForm._resultOfConversion.ResultStatus = ResultTriState.Success
                 If My.Settings.ColorizeOutput Then
                     Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length, mainForm._resultOfConversion.GetFilteredListOfFailures())

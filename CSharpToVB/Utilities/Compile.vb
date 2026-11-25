@@ -103,7 +103,17 @@ Public Module Compile
                 ' Ignore fatal compiler errors
             End Try
         End Using
-        resultOfConversion.SetFilteredListOfFailures(FilterDiagnostics(diags:=compilation.GetParseDiagnostics(), severity:=severityToReport))
+        Dim parseDiagnostics As ImmutableArray(Of Diagnostic) = compilation.GetParseDiagnostics()
+        If parseDiagnostics.Any(Function(d As Diagnostic) d.Id = "BC30689") Then
+            ' A snippet of statements has nothing to sit in; judge it as a script instead
+            Dim scriptTree As SyntaxTree = VisualBasicSyntaxTree.ParseText(text:=stringToBeCompiled,
+                                                                           options:=New VisualBasicParseOptions(LanguageVersion.Latest,
+                                                                                                                DocumentationMode.Diagnose,
+                                                                                                                kind:=SourceCodeKind.Script,
+                                                                                                                preprocessorSymbols))
+            parseDiagnostics = scriptTree.GetDiagnostics().ToImmutableArray()
+        End If
+        resultOfConversion.SetFilteredListOfFailures(FilterDiagnostics(diags:=parseDiagnostics, severity:=severityToReport))
         Return (compileSuccess, compileResult)
     End Function
 

@@ -48,7 +48,6 @@ Partial Class OptionsDialog
         Me.SampleTextBox = New TextBox()
         Me.UpdateBackground_Button = New Button()
         Me.ResetThemeButton = New Button()
-        Me.CheckBoxTopLevelStatements = New CheckBox()
         Me.TableLayoutPanel1.SuspendLayout()
         Me.SuspendLayout()
         '
@@ -299,18 +298,6 @@ Partial Class OptionsDialog
         Me.ResetThemeButton.Text = "Reset Theme"
         Me.ResetThemeButton.UseVisualStyleBackColor = True
         '
-        'CheckBoxTopLevelStatements
-        '
-        Me.CheckBoxTopLevelStatements.AutoSize = True
-        Me.CheckBoxTopLevelStatements.Checked = True
-        Me.CheckBoxTopLevelStatements.CheckState = CheckState.Checked
-        Me.CheckBoxTopLevelStatements.Location = New Point(336, 95)
-        Me.CheckBoxTopLevelStatements.Name = "CheckBoxTopLevelStatements"
-        Me.CheckBoxTopLevelStatements.Size = New Size(137, 19)
-        Me.CheckBoxTopLevelStatements.TabIndex = 26
-        Me.CheckBoxTopLevelStatements.Text = "Top Level Statements"
-        Me.CheckBoxTopLevelStatements.UseVisualStyleBackColor = True
-        '
         'OptionsDialog
         '
         Me.AcceptButton = Me.OK_Button
@@ -318,7 +305,6 @@ Partial Class OptionsDialog
         Me.AutoScaleMode = AutoScaleMode.Font
         Me.CancelButton = Me.Cancel_Button
         Me.ClientSize = New Size(486, 380)
-        Me.Controls.Add(Me.CheckBoxTopLevelStatements)
         Me.Controls.Add(Me.ResetThemeButton)
         Me.Controls.Add(Me.UpdateBackground_Button)
         Me.Controls.Add(Me.SampleTextBox)
@@ -371,7 +357,6 @@ Partial Class OptionsDialog
     Friend WithEvents CheckBoxExplicit As CheckBox
     Friend WithEvents ComboBoxStrict As ComboBox
     Friend WithEvents CheckBoxStrict As CheckBox
-    Friend WithEvents CheckBoxTopLevelStatements As CheckBox
     Friend WithEvents ComboBoxInfer As ComboBox
     Friend WithEvents CheckBoxInfer As CheckBox
     Friend WithEvents Label3 As Label

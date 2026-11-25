@@ -175,18 +175,6 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("True")>  _
-        Public Property IncludeTopLevelStmtProtoInCode() As Boolean
-            Get
-                Return CType(Me("IncludeTopLevelStmtProtoInCode"),Boolean)
-            End Get
-            Set
-                Me("IncludeTopLevelStmtProtoInCode") = value
-            End Set
-        End Property
-        
-        <Global.System.Configuration.UserScopedSettingAttribute(),  _
-         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("")>  _
         Public Property LastPath() As String
             Get

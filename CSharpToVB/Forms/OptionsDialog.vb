@@ -60,7 +60,6 @@ Public Class OptionsDialog
         Me.Cursor = Cursors.Default
         My.Settings.EditorFont = Me.MainForm.ConversionInput.Font
         My.Settings.EditorFontName = Me.MainForm.ConversionInput.Font.Name
-        My.Settings.IncludeTopLevelStmtProtoInCode = Me.CheckBoxTopLevelStatements.Checked
         My.Settings.OptionCompare = Me.ComboBoxCompare.SelectedItem.ToString
         My.Settings.OptionCompareIncludeInCode = Me.CheckBoxCompare.Checked
         My.Settings.OptionExplicit = Me.ComboBoxExplicit.SelectedItem.ToString
@@ -101,7 +100,6 @@ Public Class OptionsDialog
         Me.CheckBoxCompare.Checked = My.Settings.OptionCompareIncludeInCode
         Me.CheckBoxExplicit.Checked = My.Settings.OptionExplicitIncludeInCode
         Me.CheckBoxInfer.Checked = My.Settings.OptionInferIncludeInCode
-        Me.CheckBoxTopLevelStatements.Checked = My.Settings.IncludeTopLevelStmtProtoInCode
         Me.CheckBoxStrict.Checked = My.Settings.OptionStrictIncludeInCode
     End Sub
 
