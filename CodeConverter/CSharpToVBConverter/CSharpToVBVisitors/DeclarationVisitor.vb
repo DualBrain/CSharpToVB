@@ -757,6 +757,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                Dim convertedMethod As VB.VisualBasicSyntaxNode = Me.ConvertMethodDeclaration(node)
+                Dim droppedConstraints As List(Of String) = node.ConstraintClauses.SelectMany(
+                    Function(c As CSS.TypeParameterConstraintClauseSyntax) c.Constraints.OfType(Of CSS.TypeConstraintSyntax).Where(AddressOf IsDelegateOrEnumConstraint).Select(
+                        Function(t As CSS.TypeConstraintSyntax) $"{c.Name}: {t.Type}")).ToList
+                If convertedMethod Is Nothing OrElse Not droppedConstraints.Any Then
+                    Return convertedMethod
+                End If
+                Dim todo As SyntaxTriviaList = Factory.TriviaList(Factory.CommentTrivia($"' TODO: Visual Basic does not support the constraint {String.Join(", ", droppedConstraints)}, it was removed."), VbEolTrivia)
+                Return convertedMethod.WithPrependedLeadingTrivia(todo)
+            End Function
+
+            Private Function ConvertMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.Modifiers.Contains(CS.SyntaxKind.UnsafeKeyword) Then
                     Return FlagUnsupportedStatements(node, "unsafe Functions", commentOutOriginalStatements:=True)
                 End If

@@ -3285,6 +3285,26 @@ public class Sample
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbDelegateEnumConstraintDropped()
+            TestConversionCSharpToVisualBasic("using System;
+public class Sample
+{
+    public static void Run<T>(T value) where T : Delegate { }
+    public static void Names<T>() where T : Enum { }
+}",
+"Public Class Sample
+
+    ' TODO: Visual Basic does not support the constraint T: Delegate, it was removed.
+    Public Shared Sub Run(Of T)(_value As T)
+    End Sub
+
+    ' TODO: Visual Basic does not support the constraint T: Enum, it was removed.
+    Public Shared Sub Names(Of T)()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

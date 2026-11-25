@@ -173,6 +173,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                              typeParameterConstraintClause).WithConvertedTriviaFrom(node)
             End Function
 
+            Friend Shared Function IsDelegateOrEnumConstraint(constraint As CSS.TypeConstraintSyntax) As Boolean
+                Return constraint IsNot Nothing AndAlso {"Delegate", "System.Delegate", "Enum", "System.Enum"}.Contains(constraint.Type.ToString)
+            End Function
+
             Public Overrides Function VisitTypeParameterConstraintClause(node As CSS.TypeParameterConstraintClauseSyntax) As VB.VisualBasicSyntaxNode
                 Dim braces As (openBrace As SyntaxToken, closeBrace As SyntaxToken) = node.GetBraces
                 Dim constraints As New List(Of VBS.ConstraintSyntax)
@@ -185,6 +189,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ElseIf constraintName = "unmanaged" Then
                         constraints.Add(Factory.StructureConstraint(StructureKeyword))
                     ElseIf TypeOf constraint Is CSS.AllowsConstraintClauseSyntax Then
+                        Continue For
+                    ElseIf IsDelegateOrEnumConstraint(typeConstraint) Then
+                        ' VB doesn't accept System.Delegate or System.Enum as a constraint
                         Continue For
                     Else
                         constraints.Add(DirectCast(constraint.Accept(Me), VBS.ConstraintSyntax))
