@@ -5791,6 +5791,54 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbHoistedForVariablesDoNotClash()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void M(int[] a)
+    {
+        for (int i = 0; i < 3; i++) { }
+        for (int i = 0, n = a.Length; i < n; ++i) { }
+        foreach (var n in a) { }
+        for (int i = 0, j = 5; i < j; i++, j--) { }
+        int k;
+        for (k = 0; k < 2; k++) { }
+        for (int x = 0; x < 2; x++) { }
+        int x2 = 1;
+    }
+}",
+"Class C
+
+    Private Sub M(a As Integer())
+        For i As Integer = 0 To 3 - 1
+        Next
+
+        Dim i1 As Integer = 0, n1 As Integer = a.Length
+        While i1 < n1
+            i1 += 1
+        End While
+
+        For Each n In a
+        Next
+
+        Dim i2 As Integer = 0, j As Integer = 5
+        While i2 < j
+            i2 += 1
+            j -= 1
+        End While
+
+        Dim k As Integer
+        For k = 0 To 2 - 1
+        Next
+
+        For x As Integer = 0 To 2 - 1
+        Next
+
+        Dim x2 = 1
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

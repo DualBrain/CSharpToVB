@@ -1466,27 +1466,82 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Me.ConvertForToSimpleForNext(node, block, hasVariable) Then
                     Return ReplaceOneStatementWithMarkedStatements(node, block)
                 Else
-                    Dim openBraceLeadingTrivia As New SyntaxTriviaList
-                    Dim closingBraceTrailingTrivia As New SyntaxTriviaList
-                    Dim statements As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia).AddRange(node.Incrementors.Select(AddressOf Me.ConvertSingleBlock))
-
-                    Dim trailingTrivia As SyntaxTriviaList = node.SecondSemicolonToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True)
-                    trailingTrivia = trailingTrivia.AddRange(node.CloseParenToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True))
-                    trailingTrivia = trailingTrivia.AddRange(node.GetBraces.Item1.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True))
-                    Dim condition As ExpressionSyntax = If(node.Condition Is Nothing, Factory.TrueLiteralExpression(TrueKeyword).WithTrailingTrivia(trailingTrivia), DirectCast(node.Condition.Accept(_nodesVisitor), ExpressionSyntax))
-
-                    Dim whileStmt As WhileStatementSyntax = Factory.WhileStatement(WhileKeyword.WithConvertedLeadingTriviaFrom(node.ForKeyword),
-                                                                                                condition
-                                                                                                ).WithTrailingEol
-                    whileStmt = CType(PrependStatementWithMarkedStatementTrivia(node, whileStmt), WhileStatementSyntax)
-                    Dim endWhileStmt As EndBlockStatementSyntax = Factory.EndWhileStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), WhileKeyword).WithLeadingTrivia(closingBraceTrailingTrivia).WithConvertedTrailingTriviaFrom(node.GetBraces.Item2).WithTrailingEol
-                    block = Factory.WhileBlock(whileStmt, statements, endWhileStmt)
-                    Dim stmtList As SyntaxList(Of StatementSyntax) = Factory.List(node.Initializers.Select(AddressOf Me.ConvertSingleBlock)).Add(block)
+                    ' The variables of the for become locals of the enclosing block, which VB does not allow to share a name with
+                    ' a local in any block inside of it, as the other for loops have
+                    Dim savedEntries As New List(Of KeyValuePair(Of String, SymbolTableEntry))
                     If node.Declaration IsNot Nothing Then
-                        stmtList = stmtList.Insert(0, node.Declaration.Accept(Me).First.WithConvertedTrailingTriviaFrom(node.FirstSemicolonToken).WithTrailingEol)
+                        Dim declaredNames As HashSet(Of String) = node.Declaration.Variables.Select(Function(v As CSS.VariableDeclaratorSyntax) v.Identifier.ValueText).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                        Dim scope As SyntaxNode = If(node.FirstAncestorOrSelf(Of CSS.MemberDeclarationSyntax)(), node.SyntaxTree.GetRoot())
+                        For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
+                            Dim name As String = variable.Identifier.ValueText
+                            Dim isShared As Boolean = scope.DescendantNodes().Any(
+                                Function(other As SyntaxNode) As Boolean
+                                    If other Is variable OrElse node.Declaration.Contains(other) Then
+                                        Return False
+                                    End If
+                                    Select Case True
+                                        Case TypeOf other Is CSS.VariableDeclaratorSyntax
+                                            Return String.Equals(DirectCast(other, CSS.VariableDeclaratorSyntax).Identifier.ValueText, name, StringComparison.OrdinalIgnoreCase) AndAlso Not TypeOf other.Parent?.Parent Is CSS.FieldDeclarationSyntax
+                                        Case TypeOf other Is CSS.ForEachStatementSyntax
+                                            Return String.Equals(DirectCast(other, CSS.ForEachStatementSyntax).Identifier.ValueText, name, StringComparison.OrdinalIgnoreCase)
+                                        Case TypeOf other Is CSS.SingleVariableDesignationSyntax
+                                            Return String.Equals(DirectCast(other, CSS.SingleVariableDesignationSyntax).Identifier.ValueText, name, StringComparison.OrdinalIgnoreCase)
+                                    End Select
+                                    Return False
+                                End Function)
+                            If isShared Then
+                                Dim identifiersInScope As HashSet(Of String) = scope.DescendantTokens().Where(Function(t As SyntaxToken) t.IsKind(CS.SyntaxKind.IdentifierToken)).Select(Function(t As SyntaxToken) t.ValueText).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                                Dim suffix As Integer = 1
+                                Do While identifiersInScope.Contains(name & suffix) OrElse _nodesVisitor._usedIdentifiers.Keys.Any(Function(k As String) String.Equals(k, name & suffix, StringComparison.OrdinalIgnoreCase)) OrElse
+                                         _nodesVisitor._usedIdentifiers.Values.Any(Function(e As SymbolTableEntry) String.Equals(e.Name, name & suffix, StringComparison.OrdinalIgnoreCase))
+                                    suffix += 1
+                                Loop
+                                Dim uniqueName As String = name & suffix.ToString(Globalization.CultureInfo.InvariantCulture)
+                                _nodesVisitor._usedIdentifiers(uniqueName) = New SymbolTableEntry(uniqueName, isType:=False, isProperty:=False)
+                                Dim previous As SymbolTableEntry = Nothing
+                                _nodesVisitor._usedIdentifiers.TryGetValue(name, previous)
+                                savedEntries.Add(New KeyValuePair(Of String, SymbolTableEntry)(name, previous))
+                                _nodesVisitor._usedIdentifiers(name) = New SymbolTableEntry(uniqueName, isType:=False, isProperty:=False)
+                            End If
+                        Next
                     End If
-                    Return ReplaceStatementsWithMarkedStatements(node, stmtList)
+                    Try
+                        Return Me.ConvertForToWhile(node)
+                    Finally
+                        For Each saved As KeyValuePair(Of String, SymbolTableEntry) In savedEntries
+                            If saved.Value Is Nothing Then
+                                _nodesVisitor._usedIdentifiers.Remove(saved.Key)
+                            Else
+                                _nodesVisitor._usedIdentifiers(saved.Key) = saved.Value
+                            End If
+                        Next
+                    End Try
                 End If
+
+            End Function
+
+            Private Function ConvertForToWhile(node As CSS.ForStatementSyntax) As SyntaxList(Of StatementSyntax)
+                Dim block As StatementSyntax
+                Dim openBraceLeadingTrivia As New SyntaxTriviaList
+                Dim closingBraceTrailingTrivia As New SyntaxTriviaList
+                Dim statements As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia).AddRange(node.Incrementors.Select(AddressOf Me.ConvertSingleBlock))
+
+                Dim trailingTrivia As SyntaxTriviaList = node.SecondSemicolonToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True)
+                trailingTrivia = trailingTrivia.AddRange(node.CloseParenToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True))
+                trailingTrivia = trailingTrivia.AddRange(node.GetBraces.Item1.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True))
+                Dim condition As ExpressionSyntax = If(node.Condition Is Nothing, Factory.TrueLiteralExpression(TrueKeyword).WithTrailingTrivia(trailingTrivia), DirectCast(node.Condition.Accept(_nodesVisitor), ExpressionSyntax))
+
+                Dim whileStmt As WhileStatementSyntax = Factory.WhileStatement(WhileKeyword.WithConvertedLeadingTriviaFrom(node.ForKeyword),
+                                                                                            condition
+                                                                                            ).WithTrailingEol
+                whileStmt = CType(PrependStatementWithMarkedStatementTrivia(node, whileStmt), WhileStatementSyntax)
+                Dim endWhileStmt As EndBlockStatementSyntax = Factory.EndWhileStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), WhileKeyword).WithLeadingTrivia(closingBraceTrailingTrivia).WithConvertedTrailingTriviaFrom(node.GetBraces.Item2).WithTrailingEol
+                block = Factory.WhileBlock(whileStmt, statements, endWhileStmt)
+                Dim stmtList As SyntaxList(Of StatementSyntax) = Factory.List(node.Initializers.Select(AddressOf Me.ConvertSingleBlock)).Add(block)
+                If node.Declaration IsNot Nothing Then
+                    stmtList = stmtList.Insert(0, node.Declaration.Accept(Me).First.WithConvertedTrailingTriviaFrom(node.FirstSemicolonToken).WithTrailingEol)
+                End If
+                Return ReplaceStatementsWithMarkedStatements(node, stmtList)
 
             End Function
 

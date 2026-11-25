@@ -318,16 +318,16 @@ End Class")
     Private height As Double
 
     Private Sub TestMethod()
-        Dim y As Double = 0R
-        While y < height
-            Draw(y)
-            y += 10R
+        Dim y1 As Double = 0R
+        While y1 < height
+            Draw(y1)
+            y1 += 10R
         End While
 
-        Dim y As Double = 0R
-        While y < height
-            Draw(y)
-            y += 20R
+        Dim y2 As Double = 0R
+        While y2 < height
+            Draw(y2)
+            y2 += 20R
         End While
     End Sub
 
