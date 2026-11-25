@@ -1301,7 +1301,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     TypeOf expression Is ObjectCreationExpressionSyntax Then
                     If unchecked Then
                         statementWithIssue.AddMarker(Factory.EmptyStatement.WithLeadingTrivia(leadingTrivia), StatementHandlingOption.PrependStatement, allowDuplicates:=False)
-                        Return Factory.ParseExpression($"Unchecked({expression})")
+                        ' There is no Unchecked() in VB, the overflow check can only be turned off for the whole project
+                        Return expression
                     Else
                         Return expression
                     End If

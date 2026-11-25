@@ -2246,6 +2246,33 @@ End Structure")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbUncheckedExpression()
+            TestConversionCSharpToVisualBasic("public static class Math2
+{
+    public static int Mul(int a, int b) => unchecked(a * b);
+    public static int Add(int a, int b) { return unchecked(a + b); }
+}",
+"Public Module Math2
+
+    Public Function Mul(a As Integer, b As Integer) As Integer
+        ' TODO TASK: VB has no direct equivalent To C# unchecked:
+        ' Original statement:
+        ' => unchecked(a * b)
+        ' An attempt was made to correctly port the code, check the code below for correctness
+        Return a * b
+    End Function
+    Public Function Add(a As Integer, b As Integer) As Integer
+        ' TODO TASK: VB has no direct equivalent To C# unchecked:
+        ' Original statement:
+        ' return unchecked(a + b); 
+        ' An attempt was made to correctly port the code, check the code below for correctness
+        Return a + b
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace
