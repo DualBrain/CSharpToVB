@@ -430,8 +430,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If Not ContainsProperty(implementedMembers, right.Identifier.ToString) Then
                             left = Factory.SimpleMemberAccessExpression(MeExpression, right)
 
-                            Dim propertyStatement As VBS.StatementSyntax = Factory.PropertyStatement(Nothing, PublicModifier, e.Value.Identifier.Identifier, Nothing, e.Value.AsClause, initializer:=Nothing, implementsClause:=Nothing).RemoveExtraLeadingEol
-                            members.Add(propertyStatement)
+                            ' A record can declare the property itself, e.g. to add an initializer or validation
+                            If Not node.Members.OfType(Of CSS.PropertyDeclarationSyntax).Any(Function(pd As CSS.PropertyDeclarationSyntax) String.Equals(pd.Identifier.ValueText, right.Identifier.ValueText, StringComparison.OrdinalIgnoreCase)) Then
+                                Dim propertyStatement As VBS.StatementSyntax = Factory.PropertyStatement(Nothing, PublicModifier, e.Value.Identifier.Identifier, Nothing, e.Value.AsClause, initializer:=Nothing, implementsClause:=Nothing).RemoveExtraLeadingEol
+                                members.Add(propertyStatement)
+                            End If
                             assignmentStmt = Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement, left, EqualsToken, right)
                             constructorStatements = constructorStatements.Add(assignmentStmt)
                         End If

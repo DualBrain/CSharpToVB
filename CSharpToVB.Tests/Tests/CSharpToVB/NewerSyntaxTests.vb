@@ -4106,6 +4106,54 @@ public class ExprBody89
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRecordExplicitPositionalProperty()
+            TestConversionCSharpToVisualBasic("using System;
+public record User78(string Name, int Age)
+{
+    public string Name { get; init; } = Name.Trim();
+}",
+"Public Class User78
+
+    Public Property Name As String = Name.Trim()
+
+    Public Property Age As Integer
+
+    Sub New(Name As String, Age As Integer)
+        Me.Name = Name
+        Me.Age = Age
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As User78
+        Return DirectCast(Me.MemberwiseClone, User78)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As User78 = TryCast(anotherObject, User78)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As User78) As Boolean
+        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
+        If Not Me.Age.Equals(anotherRecord.Age) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""User78 = {{ Name = {Me.Name}, Age = {Me.Age} }}""
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
