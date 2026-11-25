@@ -4939,6 +4939,22 @@ End Class")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevelVariablesStayInMain()
+            TestConversionCSharpToVisualBasic("// 6 element indexed from 0 to 5
+var arr = new[] { 0, 1, 2, 3, 4, 5 };
+Assert.IsTrue(arr.ElementAt(^2) == 4); // Take the second element from the end",
+"Module Program
+
+    Sub Main(args As String())
+        ' 6 element indexed from 0 to 5
+        Dim arr = {0, 1, 2, 3, 4, 5}
+        Assert.IsTrue(arr.ElementAt(arr.Length - 2) = 4) ' Take the second element from the end
+    End Sub
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace

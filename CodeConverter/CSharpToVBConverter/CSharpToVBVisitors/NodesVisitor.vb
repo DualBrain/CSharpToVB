@@ -163,10 +163,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 End If
                 _membersList = New SyntaxList(Of VBS.StatementSyntax)
+                ' Variables declared among top-level statements are fields when parsed as a script, but belong to Main,
+                ' unless a local function (which becomes a module method) may use them
+                Dim hasGlobalStatements As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any
+                Dim hasLocalFunctions As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any(Function(g As CSS.GlobalStatementSyntax) TypeOf g.Statement Is CSS.LocalFunctionStatementSyntax)
                 For Each m As CSS.MemberDeclarationSyntax In node.Members
                     _originalRequest.CancelToken.ThrowIfCancellationRequested()
                     Dim statement As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax)
-                    If statement Is Nothing Then
+                    Dim fieldStatement As VBS.FieldDeclarationSyntax = TryCast(statement, VBS.FieldDeclarationSyntax)
+                    If fieldStatement IsNot Nothing AndAlso hasGlobalStatements AndAlso Not hasLocalFunctions Then
+                        _globalStatements.Add(Factory.LocalDeclarationStatement(Factory.TokenList(DimKeyword.WithTrailingTrivia(SpaceTrivia)), fieldStatement.Declarators).WithLeadingTrivia(fieldStatement.GetLeadingTrivia).WithTrailingEol)
+                    ElseIf statement Is Nothing Then
                         options = New SyntaxList(Of VBS.OptionStatementSyntax)
                     Else
                         _membersList = _membersList.AddRange(ReplaceOneStatementWithMarkedStatements(m, statement))
