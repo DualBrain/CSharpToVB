@@ -2135,6 +2135,34 @@ End Class")
 End Interface")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNotNullAndUnmanagedConstraints()
+            TestConversionCSharpToVisualBasic("public class NonNullBag<T> where T : notnull { public T Item; }
+public class RawBuffer<T> where T : unmanaged { public T Item; }
+public class Both<T, U> where T : notnull where U : class, new() { }
+public static class G { public static T Max<T>(T a, T b) where T : notnull, System.IComparable<T> => a.CompareTo(b) > 0 ? a : b; }",
+"Public Class NonNullBag(Of T)
+
+    Public Item As T
+End Class
+
+Public Class RawBuffer(Of T As Structure)
+
+    Public Item As T
+End Class
+
+Public Class Both(Of T, U As {Class, New})
+End Class
+
+Public Module G
+
+    Public Function Max(Of T As IComparable(Of T))(a As T, b As T) As T
+        Return If(a.CompareTo(b) > 0, a, b)
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace

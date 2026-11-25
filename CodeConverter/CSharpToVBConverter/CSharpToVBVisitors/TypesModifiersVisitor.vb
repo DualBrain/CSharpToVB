@@ -164,15 +164,27 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitTypeParameterConstraintClause(node As CSS.TypeParameterConstraintClauseSyntax) As VB.VisualBasicSyntaxNode
                 Dim braces As (openBrace As SyntaxToken, closeBrace As SyntaxToken) = node.GetBraces
-                If node.Constraints.Count = 1 Then
-                    Return Factory.TypeParameterSingleConstraintClause(AsKeyword.WithTrailingTrivia(SpaceTrivia),
-                                                                       DirectCast(node.Constraints(0).Accept(Me), VBS.ConstraintSyntax))
+                Dim constraints As New List(Of VBS.ConstraintSyntax)
+                For Each constraint As CSS.TypeParameterConstraintSyntax In node.Constraints
+                    Dim typeConstraint As CSS.TypeConstraintSyntax = TryCast(constraint, CSS.TypeConstraintSyntax)
+                    Dim constraintName As String = If(TypeOf typeConstraint?.Type Is CSS.IdentifierNameSyntax, typeConstraint.Type.ToString, Nothing)
+                    If constraintName = "notnull" Then
+                        ' VB has no equivalent, the constraint only produces warnings in C#
+                        Continue For
+                    ElseIf constraintName = "unmanaged" Then
+                        constraints.Add(Factory.StructureConstraint(StructureKeyword))
+                    ElseIf TypeOf constraint Is CSS.AllowsConstraintClauseSyntax Then
+                        Continue For
+                    Else
+                        constraints.Add(DirectCast(constraint.Accept(Me), VBS.ConstraintSyntax))
+                    End If
+                Next
+                If constraints.Count = 1 Then
+                    Return Factory.TypeParameterSingleConstraintClause(AsKeyword.WithTrailingTrivia(SpaceTrivia), constraints(0))
                 End If
                 Return Factory.TypeParameterMultipleConstraintClause(AsKeyword,
                                                                      OpenBraceToken.WithConvertedTriviaFrom(braces.openBrace),
-                                                                     Factory.SeparatedList(node.Constraints.Select(Function(c As CSS.TypeParameterConstraintSyntax)
-                                                                                                                       Return DirectCast(c.Accept(Me), VBS.ConstraintSyntax)
-                                                                                                                   End Function)),
+                                                                     Factory.SeparatedList(constraints),
                                                                      CloseBraceToken.WithConvertedTriviaFrom(braces.closeBrace))
             End Function
 
