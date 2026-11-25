@@ -4437,6 +4437,27 @@ Public Class RecUse1
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNestedTupleDeconstruction()
+            TestConversionCSharpToVisualBasic("using System;
+public class TupleEq96
+{
+    public void N() { var (a, (b, c)) = (1, (2, 3)); Console.WriteLine(a + b + c); }
+}",
+"Public Class TupleEq96
+
+    Public Sub N()
+
+        Dim TupleTempVar = (1, (2, 3))
+        Dim a = TupleTempVar.item1
+        Dim TupleTempVar_b_c = TupleTempVar.item2
+        Dim b = TupleTempVar_b_c.item1
+        Dim c = TupleTempVar_b_c.item2
+        Console.WriteLine(a + b + c)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

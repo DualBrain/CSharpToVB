@@ -883,6 +883,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             initializer = Factory.EqualsValue(Factory.InvocationExpression(Factory.ParseExpression($"{identifierName}.{memberName}")))
 
                             statementList = statementList.Add(FactoryDimStatement(variableNames(variableIndex), asClause, initializer))
+                            ' a nested deconstruction var (a, (b, c)) declares the inner variables from the temporary
+                            If TypeOf designation.Variables(variableIndex) Is CSS.ParenthesizedVariableDesignationSyntax Then
+                                Me.AddNestedDeconstruction(DirectCast(designation.Variables(variableIndex), CSS.ParenthesizedVariableDesignationSyntax), variableNames(variableIndex), statementList)
+                            End If
                         Next
                     End If
 
@@ -1547,6 +1551,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, $"Range expressions on {If(targetType?.Name, "this type")}", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
                 Return NothingExpression
             End Function
+
+            Private Sub AddNestedDeconstruction(designation As CSS.ParenthesizedVariableDesignationSyntax, tempName As String, ByRef statementList As SyntaxList(Of StatementSyntax))
+                For Each e As IndexClass(Of CSS.VariableDesignationSyntax) In designation.Variables.WithIndex
+                    If e.Value.IsKind(CS.SyntaxKind.DiscardDesignation) Then
+                        Continue For
+                    End If
+                    Dim itemAccess As ExpressionSyntax = Factory.ParseExpression($"{tempName}.item{e.Index + 1}")
+                    If TypeOf e.Value Is CSS.ParenthesizedVariableDesignationSyntax Then
+                        Dim sBuilder As New StringBuilder
+                        CreateDesignationName(ProcessVariableDesignation(CType(e.Value, CSS.ParenthesizedVariableDesignationSyntax)), sBuilder)
+                        statementList = statementList.Add(FactoryDimStatement(sBuilder.ToString, asClause:=Nothing, Factory.EqualsValue(itemAccess)))
+                        Me.AddNestedDeconstruction(CType(e.Value, CSS.ParenthesizedVariableDesignationSyntax), sBuilder.ToString, statementList)
+                    Else
+                        statementList = statementList.Add(FactoryDimStatement(e.Value.Accept(Me).ToString, asClause:=Nothing, Factory.EqualsValue(itemAccess)))
+                    End If
+                Next
+            End Sub
 
             Public Overrides Function VisitElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If node.ArgumentList.Arguments.Count = 1 AndAlso node.ArgumentList.Arguments(0).Expression.IsKind(CS.SyntaxKind.RangeExpression) Then
