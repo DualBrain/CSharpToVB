@@ -81,7 +81,9 @@ Public Module ConvertLiteralSupport
                 newType = "S"
             Case "L"
                 newType = "L"
-            Case "U", "UL", "LU"
+            Case "U"
+                newType = "UI"
+            Case "UL", "LU"
                 newType = "UL"
             Case Else
                 Throw UnreachableException()

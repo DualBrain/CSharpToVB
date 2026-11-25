@@ -2342,6 +2342,18 @@ End Class")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbUnsignedLiteralSuffixes()
+            TestConversionCSharpToVisualBasic("public static class Nums { public static object[] Suffixes() => new object[] { 1.5f, 3.14m, 10UL, 5u, 7L, 2d, 1e3, 1.5e-3f }; }",
+"Public Module Nums
+
+    Public Function Suffixes() As Object()
+        Return New Object() {1.5F, 3.14D, 10UL, 5UI, 7L, 2R, 1e3, 1.5e-3F}
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace
