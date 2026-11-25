@@ -1446,6 +1446,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Case SpecialType.System_Int32
                             If exprTypeStr = "char" Then
                                 cTypeExpression = Factory.ParseExpression($"ChrW({expr})").WithTrailingTrivia(newTrailingTrivia)
+                            ElseIf sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Double OrElse sourceType.SpecialType = SpecialType.System_Single OrElse sourceType.SpecialType = SpecialType.System_Decimal) Then
+                                ' truncated toward zero, Mod Integer.MaxValue would turn Integer.MaxValue itself into 0
+                                Dim truncated As ExpressionSyntax = Factory.InvocationExpression(fixExpr, Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr))))
+                                cTypeExpression = Factory.PredefinedCastExpression(CIntKeyword, truncated).WithTrailingTrivia(newTrailingTrivia)
                             ElseIf Me.FitsInInteger(node.Expression) Then
                                 ' nothing to truncate: an enum, a number of up to 32 bits or a user defined conversion
                                 cTypeExpression = Factory.PredefinedCastExpression(CIntKeyword, expr).WithTrailingTrivia(newTrailingTrivia)

@@ -1746,7 +1746,7 @@ End Class")
         Dim q = a \ b
         q \= 2
         Dim r = d / b
-        Return q + CInt(CLng(Fix(r)) Mod Integer.MaxValue) + a \ 2
+        Return q + CInt(Fix(r)) + a \ 2
     End Function
 End Class")
         End Sub
@@ -6125,7 +6125,7 @@ Class C
         Dim c1 = CInt(q)
         Dim e As Integer = CInt(s) + CInt(b)
         Dim f = CInt(CLng(Fix(l)) Mod Integer.MaxValue)
-        Dim g = CInt(CLng(Fix(d)) Mod Integer.MaxValue)
+        Dim g = CInt(Fix(d))
     End Sub
 End Class")
         End Sub
@@ -6432,6 +6432,32 @@ End Class")
         Dim r11 = x AndAlso y OrElse x AndAlso Not y
         Dim r12 = a << 1 + b
         Dim r13 = (a + b) * c
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbFloatingPointCastToInteger()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    void M(double d, float f, decimal m, long l)
+    {
+        int a = (int)d;
+        int b = (int)Math.Round(d);
+        int c = (int)(f * 2);
+        int e = (int)m;
+        int g = (int)l;
+    }
+}",
+"Class C
+
+    Private Sub M(d As Double, f As Single, m1 As Decimal, l As Long)
+        Dim a = CInt(Fix(d))
+        Dim b = CInt(Fix(Math.Round(d)))
+        Dim c1 = CInt(Fix((f * 2)))
+        Dim e = CInt(Fix(m1))
+        Dim g = CInt(CLng(Fix(l)) Mod Integer.MaxValue)
     End Sub
 End Class")
         End Sub
