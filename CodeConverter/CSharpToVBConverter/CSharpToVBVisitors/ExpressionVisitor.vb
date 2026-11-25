@@ -1229,6 +1229,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim kind As VB.SyntaxKind = CS.CSharpExtensions.Kind(node).GetExpressionKind()
                     leftNode = node.Left.Accept(Me)
                     rightNode = node.Right.Accept(Me)
+                    If node.IsKind(CS.SyntaxKind.LeftShiftExpression, CS.SyntaxKind.RightShiftExpression) Then
+                        Select Case _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType
+                            Case SpecialType.System_Byte, SpecialType.System_SByte, SpecialType.System_Int16, SpecialType.System_UInt16
+                                ' C# shifts these as Integer, in VB the result would keep the small type and lose the bits
+                                leftNode = Factory.ParseExpression($"CInt({leftNode.WithoutTrivia})").WithTriviaFrom(leftNode)
+                        End Select
+                    End If
                     Select Case node.Kind
                         Case CS.SyntaxKind.CoalesceExpression
                             leftExp = DirectCast(node.Left.Accept(Me), ExpressionSyntax).AdjustExpressionTrivia(adjustLeading:=True, directiveNotAllowed:=False)

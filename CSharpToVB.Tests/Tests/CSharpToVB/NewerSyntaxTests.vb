@@ -6897,6 +6897,29 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub ShiftOfSmallIntegerTypes()
+            TestConversionCSharpToVisualBasic("class A
+{
+    void M(byte[] ba, short s)
+    {
+        uint u = (uint)(ba[0] << 24 | ba[1] << 16);
+        int v = s >> 2;
+        int w = 1 << 3;
+        ba[0] <<= 1;
+    }
+}",
+"Class A
+
+    Private Sub M(ba As Byte(), s As Short)
+        Dim u = CUInt((CInt(ba(0)) << 24 Or CInt(ba(1)) << 16))
+        Dim v As Integer = CInt(s) >> 2
+        Dim w = 1 << 3
+        ba(0) <<= 1
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
