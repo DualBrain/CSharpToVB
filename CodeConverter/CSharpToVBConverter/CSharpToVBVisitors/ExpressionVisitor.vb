@@ -2332,6 +2332,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitParenthesizedLambdaExpression(node As CSS.ParenthesizedLambdaExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If node.ParameterList.Parameters.Any(Function(p As CSS.ParameterSyntax) p.Default IsNot Nothing OrElse p.Modifiers.Any(CS.SyntaxKind.ParamsKeyword)) Then
+                    Dim lambdaStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                    lambdaStatement.AddMarker(FlagUnsupportedStatements(lambdaStatement, "lambda parameters with default values or params", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                End If
                 Return Me.ConvertLambdaExpression(node, node.Body, node.ParameterList.Parameters, Factory.TokenList(node.AsyncKeyword))
             End Function
 

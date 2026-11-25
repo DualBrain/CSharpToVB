@@ -3257,6 +3257,34 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbLambdaDefaultAndParamsParameters()
+            TestConversionCSharpToVisualBasic("using System;
+public class Sample
+{
+    public void M()
+    {
+        var f = (int x = 5) => x * 2;
+        var g = (params int[] values) => values.Length;
+        Console.WriteLine(f());
+    }
+}",
+"Public Class Sample
+
+    Public Sub M()
+        ' TODO: Visual Basic does not support lambda parameters with default values or params.
+        ' Original statement:
+        ' var f = (int x = 5) => x * 2;
+
+        ' TODO: Visual Basic does not support lambda parameters with default values or params.
+        ' Original statement:
+        ' var g = (params int[] values) => values.Length;
+
+        Console.WriteLine(f())
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
