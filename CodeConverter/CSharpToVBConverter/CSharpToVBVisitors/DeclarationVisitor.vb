@@ -1478,7 +1478,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         modifiers.Add(ReadOnlyKeyword)
                     End If
 
-                    Dim initializer As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing, Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)))
+                    ' An initializer that uses a primary constructor parameter is moved into the constructor
+                    Dim initializer As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing OrElse Me.PropertyInitializerUsesPrimaryConstructorParameter(node), Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)))
                     Dim keyword As SyntaxToken
 
                     If modifiers.Count = 0 Then

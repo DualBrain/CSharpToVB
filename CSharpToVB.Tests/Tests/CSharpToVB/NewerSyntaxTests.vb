@@ -721,28 +721,28 @@ End Class
 Public Class C
     Inherits Base
 
-    Private _x As Integer
+    Private m_x As Integer
 
     Private _name As String
 
     Public Sub New(x As Integer, name As String)
         MyBase.New(x)
-        _x = x
+        m_x = x
         _name = name
     End Sub
 
     Public ReadOnly Property X As Integer
         Get
-            Return _x
+            Return m_x
         End Get
     End Property
 
     Public Function Describe() As String
-        Return _name & _x
+        Return _name & m_x
     End Function
 
     Public Sub Bump()
-        _x += 1
+        m_x += 1
     End Sub
 End Class")
         End Sub
@@ -776,14 +776,14 @@ End Structure")
 }",
 "Public Class C
 
-    ' TODO: a member initializer uses a primary constructor parameter. In VB it runs before the constructor body, move it into the constructor.
     Private _x As Integer
 
     Public Sub New(x As Integer)
         _x = x
+        Me.Y = _x
     End Sub
 
-    Public ReadOnly Property Y As Integer = _x
+    Public ReadOnly Property Y As Integer
 End Class")
         End Sub
 
@@ -4152,6 +4152,33 @@ public record User78(string Name, int Age)
         Return $""User78 = {{ Name = {Me.Name}, Age = {Me.Age} }}""
     End Function
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbPrimaryConstructorFieldClashesWithProperty()
+            TestConversionCSharpToVisualBasic("public struct Vec49(double x, double y)
+{
+    public double X { get; set; } = x;
+    public double Y { get; set; } = y;
+    public double Len() => System.Math.Sqrt(X * X + Y * Y);
+}",
+"Public Structure Vec49
+
+    Private m_x As Double
+    Private m_y As Double
+    Public Sub New(x As Double, y As Double)
+        m_x = x
+        m_y = y
+        Me.X = m_x
+        Me.Y = m_y
+    End Sub
+    Public Property X As Double
+    Public Property Y As Double
+    Public Function Len() As Double
+        Return Math.Sqrt(X * X + Y * Y)
+    End Function
+
+End Structure")
         End Sub
 
     End Class
