@@ -18,7 +18,6 @@ Partial Class SplashScreen1
     End Sub
     Friend WithEvents ApplicationTitle As Label
     Friend WithEvents Version As Label
-    Friend WithEvents Copyright As Label
     Friend WithEvents MainLayoutPanel As TableLayoutPanel
     Friend WithEvents DetailsLayoutPanel As TableLayoutPanel
     Friend WithEvents UserName As Label
@@ -35,7 +34,6 @@ Partial Class SplashScreen1
         Me.MainLayoutPanel = New TableLayoutPanel()
         Me.DetailsLayoutPanel = New TableLayoutPanel()
         Me.ApplicationTitle = New Label()
-        Me.Copyright = New Label()
         Me.UserName = New Label()
         Me.Version = New Label()
         Me.MainLayoutPanel.SuspendLayout()
@@ -67,12 +65,10 @@ Partial Class SplashScreen1
         Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 20.0!))
         Me.DetailsLayoutPanel.Controls.Add(Me.Version, 0, 0)
         Me.DetailsLayoutPanel.Controls.Add(Me.UserName, 0, 1)
-        Me.DetailsLayoutPanel.Controls.Add(Me.Copyright, 0, 2)
         Me.DetailsLayoutPanel.Location = New Point(3, 288)
         Me.DetailsLayoutPanel.Name = "DetailsLayoutPanel"
-        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 33.0!))
-        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 33.0!))
-        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 34.0!))
+        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0!))
+        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0!))
         Me.DetailsLayoutPanel.Size = New Size(308, 58)
         Me.DetailsLayoutPanel.TabIndex = 1
         '
@@ -99,18 +95,6 @@ Partial Class SplashScreen1
         Me.UserName.TabIndex = 2
         Me.UserName.Text = "User Name"
         Me.UserName.TextAlign = ContentAlignment.MiddleLeft
-        '
-        'Copyright
-        '
-        Me.Copyright.Anchor = AnchorStyles.Left
-        Me.Copyright.AutoSize = True
-        Me.Copyright.Font = New Font("Segoe UI", 9.0!, FontStyle.Bold, GraphicsUnit.Point)
-        Me.Copyright.Location = New Point(3, 40)
-        Me.Copyright.Name = "Copyright"
-        Me.Copyright.Size = New Size(61, 15)
-        Me.Copyright.TabIndex = 2
-        Me.Copyright.Text = "Copyright"
-        Me.Copyright.TextAlign = ContentAlignment.MiddleLeft
         '
         'ApplicationTitle
         '

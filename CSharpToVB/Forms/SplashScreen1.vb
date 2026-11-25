@@ -19,9 +19,6 @@ Public NotInheritable Class SplashScreen1
         '
         Me.Version.Text = String.Format(CultureInfo.InvariantCulture, Me.Version.Text, My.Application.Info.Version.Major, My.Application.Info.Version.Minor, My.Application.Info.Version.Build, My.Application.Info.Version.Revision)
 
-        'Copyright info
-        Me.Copyright.Text = My.Application.Info.Copyright
-
         ' The background art is a screenshot of the light UI; use the dark version in dark mode.
         If Application.IsDarkModeEnabled Then
             Me.MainLayoutPanel.BackgroundImage = My.Resources.Resources.SplashScreenDark
