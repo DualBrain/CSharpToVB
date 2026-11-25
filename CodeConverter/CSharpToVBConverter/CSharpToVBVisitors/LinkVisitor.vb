@@ -18,7 +18,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Private Iterator Function ConvertQueryBody(node As CS.CSharpSyntaxNode, body As CSS.QueryBodySyntax) As IEnumerable(Of VBS.QueryClauseSyntax)
                 If TypeOf body.SelectOrGroup Is CSS.SelectClauseSyntax Then
-                    Yield DirectCast(body.SelectOrGroup.Accept(Me), VBS.QueryClauseSyntax)
+                    If body.Continuation Is Nothing Then
+                        Yield DirectCast(body.SelectOrGroup.Accept(Me), VBS.QueryClauseSyntax)
+                    Else
+                        ' select e into x ... becomes Select x = e ...
+                        Dim selectExpression As VBS.ExpressionSyntax = DirectCast(DirectCast(body.SelectOrGroup, CSS.SelectClauseSyntax).Expression.Accept(Me), VBS.ExpressionSyntax)
+                        Dim continuationName As VBS.VariableNameEqualsSyntax = Factory.VariableNameEquals(Factory.ModifiedIdentifier(Me.GenerateSafeVbToken(body.Continuation.Identifier, node)))
+                        Yield Factory.SelectClause(Factory.ExpressionRangeVariable(continuationName, selectExpression))
+                        If body.Continuation.Body IsNot Nothing Then
+                            For Each continuationClause As CSS.QueryClauseSyntax In body.Continuation.Body.Clauses
+                                Yield DirectCast(continuationClause.Accept(Me).WithConvertedTriviaFrom(continuationClause), VBS.QueryClauseSyntax)
+                            Next
+                            For Each clause As VBS.QueryClauseSyntax In Me.ConvertQueryBody(node, body.Continuation.Body)
+                                Yield clause
+                            Next
+                        End If
+                    End If
                 Else
                     Dim group As CSS.GroupClauseSyntax = DirectCast(body.SelectOrGroup, CSS.GroupClauseSyntax)
                     Dim items As VBS.ExpressionRangeVariableSyntax = Factory.ExpressionRangeVariable(DirectCast(group.GroupExpression.Accept(Me), VBS.ExpressionSyntax))

@@ -7103,6 +7103,27 @@ class A
 End Class")
         End Sub
 
-    End Class
+        <Fact>
+        Public Shared Sub QueryContinuationWithSelectInto()
+            TestConversionCSharpToVisualBasic("using System.Linq;
+class C
+{
+    int[] F(int[] nums)
+    {
+        var r = from n in nums select n * 2 into x where x > 1 select x;
+        return r.ToArray();
+    }
+}",
+"Imports System.Linq
+
+Class C
+
+    Private Function F(nums As Integer()) As Integer()
+        Dim r As Collections.Generic.IEnumerable(Of Integer) = From n In nums Select x = n * 2 Where x > 1 Select x
+        Return r.ToArray()
+    End Function
+End Class")
+        End Sub
+End Class
 
 End Namespace
