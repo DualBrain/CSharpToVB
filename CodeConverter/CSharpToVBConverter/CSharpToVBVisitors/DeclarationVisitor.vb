@@ -588,8 +588,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
                     Return FlagUnsupportedStatements(node, "partial events", commentOutOriginalStatements:=True)
                 End If
-                Dim id As SyntaxToken = Factory.Identifier(MakeVbSafeName(node.Declaration.Variables.Single().Identifier.ValueText))
-                Dim decl As CSS.VariableDeclaratorSyntax = node.Declaration.Variables.Single()
+                Dim variables As SeparatedSyntaxList(Of CSS.VariableDeclaratorSyntax) = node.Declaration.Variables
+                If variables.Count > 1 Then
+                    ' event EventHandler A, B; is one event each, the last one is returned and the others come before it
+                    Dim eventStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                    For index As Integer = 0 To variables.Count - 2
+                        eventStatement.AddMarker(DirectCast(Me.ConvertEventField(node, variables(index)), VBS.StatementSyntax), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                    Next
+                End If
+                Return Me.ConvertEventField(node, variables.Last)
+            End Function
+
+            Private Function ConvertEventField(node As CSS.EventFieldDeclarationSyntax, decl As CSS.VariableDeclaratorSyntax) As VB.VisualBasicSyntaxNode
+                Dim id As SyntaxToken = Factory.Identifier(MakeVbSafeName(decl.Identifier.ValueText))
                 Dim declaredSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(decl)
                 Dim implementsClauseOrNothing As VBS.ImplementsClauseSyntax = If(declaredSymbol Is Nothing, Nothing, Me.CreateImplementsClauseSyntaxOrNull(declaredSymbol, id))
                 If implementsClauseOrNothing Is Nothing AndAlso Me.NeedEventHandlerList(node) Then

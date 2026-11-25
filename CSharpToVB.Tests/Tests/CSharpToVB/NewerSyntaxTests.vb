@@ -7079,6 +7079,30 @@ Class B
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub SeveralEventsInOneDeclaration()
+            TestConversionCSharpToVisualBasic("using System;
+class A
+{
+    public event EventHandler E1, E2;
+    event Action<int> E3;
+    void M() { E1?.Invoke(this, null); E2?.Invoke(this, null); }
+}",
+"Class A
+
+    Public Event E1 As EventHandler
+
+    Public Event E2 As EventHandler
+
+    Private Event E3 As Action(Of Integer)
+
+    Private Sub M()
+        RaiseEvent E1(Me, Nothing)
+        RaiseEvent E2(Me, Nothing)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
