@@ -4532,6 +4532,36 @@ public class MethodGroup13
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbAsyncValueTask()
+            TestConversionCSharpToVisualBasic("using System.Threading.Tasks;
+public class VT80
+{
+    public async ValueTask<int> A() { await Task.Delay(1); return 1; }
+    public async ValueTask B() { await Task.Delay(1); }
+    public ValueTask<int> C() => new(2);
+}",
+"Imports System.Threading.Tasks
+
+Public Class VT80
+
+    ' TODO: Visual Basic can't make a ValueTask method Async, the return type was changed to Task.
+    Public Async Function A() As Task(Of Integer)
+        Await Task.Delay(1)
+        Return 1
+    End Function
+
+    ' TODO: Visual Basic can't make a ValueTask method Async, the return type was changed to Task.
+    Public Async Function B() As Task
+        Await Task.Delay(1)
+    End Function
+
+    Public Function C() As ValueTask(Of Integer)
+        Return New Threading.Tasks.ValueTask(Of Integer)(2)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

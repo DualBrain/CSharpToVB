@@ -4,6 +4,7 @@
 
 Imports System.Collections.Immutable
 Imports System.Runtime.InteropServices
+Imports System.Text.RegularExpressions
 Imports Microsoft.CodeAnalysis
 Imports CS = Microsoft.CodeAnalysis.CSharp
 Imports CSS = Microsoft.CodeAnalysis.CSharp.Syntax
@@ -766,6 +767,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim convertedMethod As VB.VisualBasicSyntaxNode = Me.ConvertMethodDeclaration(node)
+                ' VB only allows Async on Subs and on Functions that return Task, so ValueTask becomes Task
+                Dim methodBlock As VBS.MethodBlockSyntax = TryCast(convertedMethod, VBS.MethodBlockSyntax)
+                If methodBlock IsNot Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) Then
+                    Dim asClause As VBS.SimpleAsClauseSyntax = TryCast(methodBlock.SubOrFunctionStatement.AsClause, VBS.SimpleAsClauseSyntax)
+                    Dim returnTypeText As String = asClause?.Type.ToString
+                    If returnTypeText IsNot Nothing AndAlso Regex.IsMatch(returnTypeText, "(^|\.)ValueTask(\(|$)") Then
+                        Dim newType As VBS.TypeSyntax = Factory.ParseTypeName(Regex.Replace(returnTypeText, "(^|\.)ValueTask(\(|$)", "$1Task$2")).WithTriviaFrom(asClause.Type)
+                        methodBlock = methodBlock.ReplaceNode(asClause, asClause.WithType(newType))
+                        convertedMethod = methodBlock.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic can't make a ValueTask method Async, the return type was changed to Task."), VbEolTrivia))
+                    End If
+                End If
                 Dim droppedConstraints As List(Of String) = node.ConstraintClauses.SelectMany(
                     Function(c As CSS.TypeParameterConstraintClauseSyntax) c.Constraints.OfType(Of CSS.TypeConstraintSyntax).Where(AddressOf IsDelegateOrEnumConstraint).Select(
                         Function(t As CSS.TypeConstraintSyntax) $"{c.Name}: {t.Type}")).ToList
