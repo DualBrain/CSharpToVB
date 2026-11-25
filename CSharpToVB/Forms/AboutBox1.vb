@@ -24,6 +24,13 @@ Public NotInheritable Class AboutBox1
         Me.LabelMaintainer.Text = $"Current maintainer: {CurrentMaintainer}"
         Me.LabelContributors.Text = $"Additional contributors: {String.Join(", ", s_additionalContributors)}"
         Me.LinkLabelProjectUrl.Text = ProjectUrl
+        If Application.IsDarkModeEnabled Then
+            ' The default link blue is hard to read on a dark background.
+            Dim linkColor As Color = Color.FromArgb(&H6C, &HB6, &HFF)
+            Me.LinkLabelProjectUrl.LinkColor = linkColor
+            Me.LinkLabelProjectUrl.ActiveLinkColor = Color.FromArgb(&HA8, &HD4, &HFF)
+            Me.LinkLabelProjectUrl.VisitedLinkColor = linkColor
+        End If
         Dim codeConverterInfo As New AssemblyInfo(GetType(CodeWithOptions).Assembly)
         Dim objectPoolLibrary As New AssemblyInfo(GetType(ObjectPoolLibrary.ObjectPool(Of String)).Assembly)
         Dim progressReportLibrary As New AssemblyInfo(GetType(ProgressReportLibrary.ProgressReport).Assembly)

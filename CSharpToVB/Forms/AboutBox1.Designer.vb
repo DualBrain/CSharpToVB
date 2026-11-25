@@ -160,7 +160,7 @@ Partial Class AboutBox1
         '
         Me.LinkLabelProjectUrl.AutoSize = True
         Me.LinkLabelProjectUrl.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.LinkLabelProjectUrl.Margin = New System.Windows.Forms.Padding(7, 0, 4, 0)
+        Me.LinkLabelProjectUrl.Margin = New System.Windows.Forms.Padding(7, 0, 4, 10)
         Me.LinkLabelProjectUrl.MaximumSize = New System.Drawing.Size(0, 20)
         Me.LinkLabelProjectUrl.Name = "LinkLabelProjectUrl"
         Me.LinkLabelProjectUrl.TabIndex = 0
