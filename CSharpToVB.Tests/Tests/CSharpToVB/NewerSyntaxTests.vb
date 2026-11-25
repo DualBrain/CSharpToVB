@@ -3362,6 +3362,62 @@ Public Class TargetNew6
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbListPatternSwitchExpressionFlagged()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class ListPat21
+{
+    public string M(int[] a) => a switch
+    {
+        [] => ""empty"",
+        [1] => ""one"",
+        [1, 2, ..] => ""starts 1,2"",
+        [.., 9] => ""ends 9"",
+        [var first, .., var last] => $""{first}..{last}"",
+    };
+    public bool N(int[] a) => a is [_, _, _];
+    public int[] O(int[] a) => a is [_, .. var rest] ? rest : a;
+    public bool P(List<string> l) => l is [""a"", .., { Length: > 2 }];
+    public bool Q(string s) => s is ['a', .., 'z'];
+}",
+"Imports System.Collections.Generic
+
+Public Class ListPat21
+
+    Public Function M(a As Integer()) As String
+        ' TODO: Visual Basic does not support the pattern [] in a switch expression.
+        ' Original statement:
+        ' => a switch
+        '     {
+        '         [] => ""empty"",
+        '         [1] => ""one"",
+        '         [1, 2, ..] => ""starts 1,2"",
+        '         [.., 9] => ""ends 9"",
+        '         [var first, .., var last] => $""{first}..{last}"",
+        '     }
+    End Function
+
+    Public Function N(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length = 3
+    End Function
+
+    Public Function O(a As Integer()) As Integer()
+        ' TODO: Visual Basic does not support List Pattern with a declared variable.
+        ' Original statement:
+        ' => a is [_, .. var rest] ? rest : a
+    End Function
+
+    Public Function P(l As List(Of String)) As Boolean
+        Return l IsNot Nothing AndAlso l.Count >= 2 AndAlso l(0) = ""a"" AndAlso l(l.Count - 1) IsNot Nothing AndAlso l(l.Count - 1).Length > 2
+    End Function
+
+    Public Function Q(s As String) As Boolean
+        Return s IsNot Nothing AndAlso s.Length >= 2 AndAlso s(0) = ""a""c AndAlso s(s.Length - 1) = ""z""c
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

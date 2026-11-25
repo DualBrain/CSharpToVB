@@ -811,7 +811,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         caseClause = Factory.SingletonSeparatedList(Of VBS.CaseClauseSyntax)(Factory.SimpleCaseClause(CType(arm.Pattern.Accept(Me), VBS.ExpressionSyntax)))
                         caseStatement = Factory.CaseStatement(caseClause)
                     Else
-                        Throw UnexpectedValue(NameOf(CSS.SwitchExpressionSyntax))
+                        ' a pattern in this switch expression has no VB form
+                        Dim switchStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                        switchStatement.AddMarker(FlagUnsupportedStatements(switchStatement, $"the pattern {arm.Pattern} in a switch expression", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                        Return NothingExpression
                     End If
                     If Not e.IsLast Then
                         If caseStatement Is Nothing Then
