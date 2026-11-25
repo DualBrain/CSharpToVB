@@ -446,6 +446,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                CS.SyntaxKind.ModuloAssignmentExpression) Then
                     Return Factory.SimpleAssignmentStatement(leftNode, Factory.BinaryExpression(kind, leftNode.WithoutTrivia, operatorToken, rightNode.WithoutTrivia))
                 End If
+                If (kind = VB.SyntaxKind.AddAssignmentStatement OrElse kind = VB.SyntaxKind.SubtractAssignmentStatement) AndAlso
+                    _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_Char Then
+                    ' c += 1 moves the character code, VB cannot add to a Char
+                    Dim charRight As ExpressionSyntax = rightNode.WithoutTrivia
+                    Dim charRightCall As InvocationExpressionSyntax = TryCast(charRight, InvocationExpressionSyntax)
+                    Dim charRightName As String = If(charRightCall Is Nothing, "", charRightCall.Expression.ToString)
+                    If charRightName = "AscW" Then
+                        ' already a character code
+                    ElseIf charRightName = "ChrW" AndAlso charRightCall.ArgumentList.Arguments.Count = 1 Then
+                        charRight = charRightCall.ArgumentList.Arguments(0).GetExpression
+                    ElseIf _semanticModel.GetTypeInfo(node.Right).Type?.SpecialType = SpecialType.System_Char Then
+                        charRight = FactoryAscW(charRight)
+                    End If
+                    Dim charKind As VB.SyntaxKind = If(kind = VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.AddExpression, VB.SyntaxKind.SubtractExpression)
+                    Dim charCode As ExpressionSyntax = Factory.BinaryExpression(charKind, FactoryAscW(leftNode.WithoutTrivia), charKind.GetOperatorToken(isReferenceType:=False), charRight)
+                    Return Factory.SimpleAssignmentStatement(leftNode, Factory.ParseExpression($"ChrW({charCode})"))
+                End If
                 If kind = VB.SyntaxKind.AddAssignmentStatement Then
                     If rightNode.IsKind(VB.SyntaxKind.ObjectCreationExpression) Then
                         Dim rightObjectCreation As ObjectCreationExpressionSyntax = DirectCast(rightNode, ObjectCreationExpressionSyntax)

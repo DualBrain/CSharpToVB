@@ -6725,6 +6725,31 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CharCompoundAssignment()
+            TestConversionCSharpToVisualBasic("class A
+{
+    void M(char c, int n)
+    {
+        c += (char)1;
+        c += 'a';
+        c -= (char)n;
+        c += (char)(n * 2);
+        n += c;
+    }
+}",
+"Class A
+
+    Private Sub M(c As Char, n As Integer)
+        c = ChrW(AscW(c) + 1)
+        c = ChrW(AscW(c) + AscW(""a""c))
+        c = ChrW(AscW(c) - n)
+        c = ChrW(AscW(c) + (n * 2))
+        n += AscW(c)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
