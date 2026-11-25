@@ -5611,6 +5611,27 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbUsingAliasNamedLikeKeyword()
+            TestConversionCSharpToVisualBasic("using System;
+using Alias = System.Collections.Generic.List<int>;
+using Module = System.Text.StringBuilder;
+class S
+{
+    static Alias list = new Alias { 1, 2, 3 };
+    Module sb = new Module();
+}",
+"Imports [Alias] = System.Collections.Generic.List(Of Integer)
+Imports [Module] = System.Text.StringBuilder
+
+Class S
+
+    Shared list As New [Alias] From {1, 2, 3}
+
+    Private sb As New [Module]
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

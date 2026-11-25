@@ -950,7 +950,11 @@ End Function
                 Dim identifier As SyntaxToken
                 If node.Alias IsNot Nothing Then
                     Dim aliasName As CSS.IdentifierNameSyntax = node.Alias.Name
-                    identifier = Me.GenerateSafeVbToken(aliasName.Identifier, node)
+                    identifier = Me.GenerateSafeVbToken(aliasName.Identifier, node, isQualifiedName:=False, isTypeName:=True)
+                    If VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(aliasName.Identifier.ValueText)) Then
+                        ' An alias named like a keyword is written in brackets, as its uses are
+                        identifier = Factory.Identifier($"[{aliasName.Identifier.ValueText}]")
+                    End If
                     [alias] = Factory.ImportAliasClause(identifier)
                 End If
                 importsName = DirectCast(node.Name.Accept(Me), VBS.NameSyntax)
