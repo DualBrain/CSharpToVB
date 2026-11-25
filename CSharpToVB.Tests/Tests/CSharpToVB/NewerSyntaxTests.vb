@@ -4767,6 +4767,51 @@ Public Class AliasAny16
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevelAsyncExitCode()
+            TestConversionCSharpToVisualBasic("using System;
+
+Console.WriteLine(args.Length);
+await System.Threading.Tasks.Task.Delay(1);
+return 0;",
+"Module Program
+
+    Function Main(args As String()) As Integer
+        Return MainAsync(args).GetAwaiter().GetResult()
+    End Function
+
+    Async Function MainAsync(args As String()) As System.Threading.Tasks.Task(Of Integer)
+
+        Console.WriteLine(args.Length)
+        Await Threading.Tasks.Task.Delay(1)
+        Return 0
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevelExitCode()
+            TestConversionCSharpToVisualBasic("using System;
+
+if (args.Length > 0) return 1;
+Console.WriteLine(""none"");
+return 0;",
+"Module Program
+
+    Function Main(args As String()) As Integer
+
+        If args.Length > 0 Then
+            Return 1
+        End If
+
+        Console.WriteLine(""none"")
+        Return 0
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace
