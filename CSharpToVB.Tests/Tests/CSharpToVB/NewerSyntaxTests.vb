@@ -6523,6 +6523,41 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTupleElementNamedLikeMethod()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    static int Max(int a, int b) => a > b ? a : b;
+    static (int min, int max) Range(int a, int b)
+    {
+        int min = a, max = b;
+        return (min, max);
+    }
+    void Use()
+    {
+        var r = Range(1, 2);
+        Console.WriteLine(r.min + r.max);
+    }
+}",
+"Class C
+
+    Private Shared Function Max(a As Integer, b As Integer) As Integer
+        Return If(a > b, a, b)
+    End Function
+
+    Private Shared Function Range(a As Integer, b As Integer) As (min As Integer, max As Integer)
+        Dim min = a, max1 = b
+        Return (min, max1)
+    End Function
+
+    Private Sub Use()
+        Dim r = Range(1, 2)
+        Console.WriteLine(r.min + r.max)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
