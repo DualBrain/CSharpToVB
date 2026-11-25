@@ -2986,6 +2986,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim addressOfToken As SyntaxToken = AddressOfKeyword.With(spaceTriviaList, spaceTriviaList)
                     Return Factory.AddressOfExpression(addressOfToken, vbOperandExpression).WithConvertedTriviaFrom(node)
                 End If
+                If kind = VB.SyntaxKind.NotExpression AndAlso node.IsKind(CS.SyntaxKind.BitwiseNotExpression) Then
+                    Select Case _semanticModel.GetTypeInfo(node.Operand).Type?.SpecialType
+                        Case SpecialType.System_Byte, SpecialType.System_SByte, SpecialType.System_Int16, SpecialType.System_UInt16
+                            ' C# complements these as Integer, VB would keep the small type
+                            vbOperandExpression = Factory.ParseExpression($"CInt({vbOperandExpression.WithoutTrivia})")
+                    End Select
+                End If
                 Return Factory.UnaryExpression(kind,
                                                kind.GetOperatorToken(isReferenceType:=False),
                                                vbOperandExpression.WithLeadingTrivia(SpaceTrivia)

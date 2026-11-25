@@ -7308,6 +7308,27 @@ End Class")
         Dim d = ul = 0UL
     End Sub
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub ComplementOfSmallIntegerIsInteger()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void F(byte by, short sh, int a)
+    {
+        var e = ~by;
+        var f = ~sh;
+        var g = ~a;
+    }
+}",
+"Class C
+
+    Private Sub F(by As Byte, sh As Short, a As Integer)
+        Dim e As Integer = Not CInt(by)
+        Dim f1 As Integer = Not CInt(sh)
+        Dim g = Not a
+    End Sub
+End Class")
         End SubEnd Class
 
 End Namespace
