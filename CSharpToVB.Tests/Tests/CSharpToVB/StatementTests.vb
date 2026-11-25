@@ -247,7 +247,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod()
-        Dim b As Integer = 0
+        Dim b = 0
     End Sub
 End Class")
         End Sub
@@ -263,7 +263,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod()
-        Dim b As Integer = 0
+        Dim b = 0
     End Sub
 End Class")
         End Sub
@@ -288,12 +288,12 @@ End Class")
 
     Public Shared Sub TestMethod()
         If True Then
-            Dim x As Integer = 1
+            Dim x = 1
             Console.WriteLine(x)
         End If
 
         If True Then
-            Dim x As Integer = 2
+            Dim x = 2
             Console.WriteLine(x)
         End If
     End Sub
@@ -352,9 +352,9 @@ the_beginning:
 
     Private Sub TestMethod()
 the_beginning:
-        Dim value1 As Integer = 1
+        Dim value1 = 1
         Const myPIe As Double = Math.PI
-        Dim text As String = ""This is my text!""
+        Dim text = ""This is my text!""
         GoTo the_beginning
     End Sub
 End Class")
@@ -515,7 +515,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod(counts As IEnumerable(Of Integer))
-        Dim summary As Integer = 0
+        Dim summary = 0
         Dim action1 As Action = Sub()
                                     For Each c In counts
                                         Dim current = c
@@ -664,7 +664,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod()
-        Dim summary As Integer = 0
+        Dim summary = 0
         For month As Integer = 1 To 12
             summary += month
         Next
@@ -901,8 +901,8 @@ End Class")
     }", "Class GotoTest1
 
     Public Shared Sub Main()
-        Dim x As Integer = 200, y As Integer = 4
-        Dim count As Integer = 0
+        Dim x = 200, y = 4
+        Dim count = 0
         Dim array As String(,) = New String(x - 1, y - 1) {}
 
         For i As Integer = 0 To x - 1

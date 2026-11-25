@@ -36,14 +36,14 @@ Namespace Tests.CSharpToVB
 
     Private Sub Test()
         Dim aB1 As Object = 5
-        Dim Ab2 As Integer = 7
+        Dim Ab2 = 7
     End Sub
 
     Private Sub Test2(ab As Integer)
         Dim aB1 As Object = 5
-        Dim AB3 As Integer = 6
-        Dim s As String = NameOf(AB3)
-        Dim s2 As String = NameOf(ab)
+        Dim AB3 = 6
+        Dim s = NameOf(AB3)
+        Dim s2 = NameOf(ab)
     End Sub
 End Class")
         End Sub

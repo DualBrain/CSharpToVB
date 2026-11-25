@@ -220,7 +220,7 @@ End Class")
 }", "Public Class TestClass
 
     Private Sub TestMethod()
-        Dim x As Integer = 10
+        Dim x = 10
         x *= 3
         x \= 3
     End Sub
@@ -356,7 +356,7 @@ End Module
 }", "Class TestClass
 
     Private Sub TestMethod()
-        Dim x As String = ""Line1"" &
+        Dim x = ""Line1"" &
             ""Line2"" _
         & ""Line3"" & ""Line3A""
     End Sub
@@ -395,7 +395,7 @@ class TestClass
 Class TestClass
 
     Private Shared Function [Do]() As Boolean
-        Dim d As Collections.Generic.Dictionary(Of String, String) = New Dictionary(Of String, String)
+        Dim d As New Dictionary(Of String, String)
         Dim output As String = Nothing
         Return d.TryGetValue("""", output)
     End Function
@@ -534,10 +534,10 @@ End Class")
 "Public Class TestClass
 
     Public Sub New()
-        Dim i As Integer = 0
-        Dim j As Integer = 0
-        Dim s1 As String = ""string1""
-        Dim s2 As String = ""string2""
+        Dim i = 0
+        Dim j = 0
+        Dim s1 = ""string1""
+        Dim s2 = ""string2""
         Dim object1 As Object = s1
         Dim object2 As Object = s2
         If i = j Then
@@ -595,7 +595,7 @@ static class Program
 }", "Module Program
 
     Private Sub Main(args As String())
-        Dim x As Action(Of String) = CType(Sub() Environment.[Exit](0), Action(Of String))
+        Dim x = CType(Sub() Environment.[Exit](0), Action(Of String))
     End Sub
 
 End Module")
@@ -1116,7 +1116,7 @@ public class TestClass {
                                                 End Function
 
     Public Sub New()
-        Dim str As String = create(Me)
+        Dim str = create(Me)
     End Sub
 End Class")
         End Sub
@@ -1133,7 +1133,7 @@ World!"";
 }", "Class TestClass
 
     Private Sub TestMethod()
-        Dim x As String = ""Hello,
+        Dim x = ""Hello,
 World!""
     End Sub
 End Class")
@@ -1331,7 +1331,7 @@ End Class")
 }", "Public Class Test
 
     Public Shared Sub Main()
-        Dim y As Integer = 1
+        Dim y = 1
         y <<= 1
         y >>= 1
         y = y << 1
@@ -1365,12 +1365,12 @@ namespace global::InnerNamespace
     Public Class Test
 
         Public Function StringInter(t As String, dt As DateTime) As String
-            Dim a As String = $""pre{t} t""
-            Dim b As String = $""pre{t} """" t""
-            Dim c As String = $""pre{t} """"\ t""
-            Dim d As String = $""pre{t & """"""""} """" t""
-            Dim e As String = $""pre{t & """"""""} """"\ t""
-            Dim f As String = $""pre{{escapedBraces}}{dt,4:hh}""
+            Dim a = $""pre{t} t""
+            Dim b = $""pre{t} """" t""
+            Dim c = $""pre{t} """"\ t""
+            Dim d = $""pre{t & """"""""} """" t""
+            Dim e = $""pre{t & """"""""} """"\ t""
+            Dim f = $""pre{{escapedBraces}}{dt,4:hh}""
             Return a & b & c & d & e & f
         End Function
     End Class

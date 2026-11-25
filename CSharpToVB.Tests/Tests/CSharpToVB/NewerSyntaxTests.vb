@@ -347,7 +347,7 @@ public class C { public void F() { using var s = new MemoryStream(); } }",
 Public Class C
 
     Public Sub F()
-        Using s As System.IO.MemoryStream = New MemoryStream
+        Using s As New MemoryStream
         End Using
     End Sub
 End Class")
@@ -1496,7 +1496,7 @@ public class Greeter { public string Hi() => ""hi""; }",
 "Module Program
 
     Sub Main(args As String())
-        Dim name As String = ""World""
+        Dim name = ""World""
         Console.WriteLine($""Hello {name}"")
         If args.Length > 0 Then
             Console.WriteLine(args(0))
@@ -1715,7 +1715,7 @@ End Module")
 "Public Class C
 
     Public Function M() As Integer
-        Dim t As Integer = 0
+        Dim t = 0
         Dim i As Integer = 0, j As Integer = 10
         While i < j
             t += i * j
@@ -1743,9 +1743,9 @@ End Class")
 "Public Class C
 
     Public Function M(a As Integer, b As Integer, d As Double) As Integer
-        Dim q As Integer = a \ b
+        Dim q = a \ b
         q \= 2
-        Dim r As Double = d / b
+        Dim r = d / b
         Return q + CInt(CLng(Fix(r)) Mod Integer.MaxValue) + a \ 2
     End Function
 End Class")
@@ -2044,7 +2044,7 @@ public class C
 Public Class C
 
     Public Function Pairs(d As Dictionary(Of String, Integer)) As Integer
-        Dim t As Integer = 0
+        Dim t = 0
         For Each tempTuple In d
             Dim k As String
             Dim v As Integer
@@ -2056,7 +2056,7 @@ Public Class C
     End Function
 
     Public Function Tuples(l As List(Of (Integer, Integer))) As Integer
-        Dim t As Integer = 0
+        Dim t = 0
         For Each tempTuple1 In l
             Dim a As Integer = tempTuple1.Item1
             Dim b As Integer = tempTuple1.Item2
@@ -2888,7 +2888,7 @@ End Module")
         Dim smallArray As Integer() = {1, 2, 3, 4, 5}
         Dim largeArray As Integer() = {10, 20, 30, 40, 50}
 
-        Dim index As Integer = 7
+        Dim index = 7
         ' TODO: Visual Basic does not support Ref local.
         ' Original statement:
         ' ref int refValue = ref ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]);
@@ -3108,7 +3108,7 @@ Public Class Sample
             Console.WriteLine(s.Length)
         Next
 
-        Dim lists As Collections.Generic.List(Of Integer()) = New List(Of Integer()) From {New Integer() {1, 2}, New Integer() {3}}
+        Dim lists As New List(Of Integer()) From {New Integer() {1, 2}, New Integer() {3}}
     End Sub
 End Class")
         End Sub
@@ -3196,7 +3196,7 @@ public partial class Sample
         ' Original statement:
         ' T Id<T>(T value) => value;
 
-        Dim p As Sample.Pt = New Pt With
+        Dim p As New Pt With
             {.X = 1, .Y = 2}
         Dim q As Sample.Pt = Function(_p1 As Pt) As Pt
                                  Dim temp As Pt = _p1
@@ -3207,7 +3207,7 @@ public partial class Sample
                              End Function(p)
         Dim a As (Integer, Integer) = (1, 2)
         Dim b As (Integer, Integer) = (1, 2)
-        Dim same As Boolean = (a).Equals(b)
+        Dim same = (a).Equals(b)
         Console.WriteLine(Id(3))
     End Sub
 End Class")
@@ -3384,8 +3384,8 @@ Public Class IdxInit84
         ' Original statement:
         ' var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
 
-        Dim l As Collections.Generic.List(Of Integer) = New List(Of Integer) From {1, 2, 3}
-        Dim d1 As Collections.Generic.Dictionary(Of Integer, String) = New Dictionary(Of Integer, String) From {{1, ""a""}, {2, ""b""}}
+        Dim l As New List(Of Integer) From {1, 2, 3}
+        Dim d1 As New Dictionary(Of Integer, String) From {{1, ""a""}, {2, ""b""}}
     End Sub
 End Class")
         End Sub
@@ -3435,7 +3435,7 @@ Public Class Scoped61
     End Function
 
     Public Sub N()
-        Dim x As Integer = 1
+        Dim x = 1
         Dim w As New Window61(x)
         w.First = 2
         Dim s As Span(Of Integer) = New Integer(1) {}
@@ -4020,7 +4020,7 @@ Public Class Discard100
         Dim f As Func(Of Integer, String, Boolean) = Function(__1, __2) True
         Dim h As Action(Of Object, EventArgs) = Sub(__1, __2)
                                                 End Sub
-        Dim d As Collections.Generic.Dictionary(Of Integer, Integer) = New Dictionary(Of Integer, Integer)
+        Dim d As New Dictionary(Of Integer, Integer)
         For Each tempTuple In d
             Dim discard As Integer
             Dim v As Integer
@@ -4365,9 +4365,9 @@ public class IndexRange22
         Dim a As Integer() = {1, 2, 3}
         Dim i As New Index(2, True)
         Dim r As New Range(1, 3)
-        Dim s As String = text.Substring(r.Start.GetOffset(text.Length), r.End.GetOffset(text.Length) - r.Start.GetOffset(text.Length))
-        Dim t As Integer = a(i.GetOffset(a.Length))
-        Dim u As Char = text(i.GetOffset(text.Length))
+        Dim s = text.Substring(r.Start.GetOffset(text.Length), r.End.GetOffset(text.Length) - r.Start.GetOffset(text.Length))
+        Dim t = a(i.GetOffset(a.Length))
+        Dim u = text(i.GetOffset(text.Length))
     End Sub
 End Class")
         End Sub
@@ -4525,8 +4525,8 @@ public class MethodGroup13
 
     Public Sub M()
         Dim g As Func(Of String) = AddressOf Console.ReadLine
-        Dim text As String = g()
-        Dim n As Integer = Math.Abs(-1)
+        Dim text = g()
+        Dim n = Math.Abs(-1)
     End Sub
 End Class")
         End Sub
@@ -5289,7 +5289,7 @@ Class C
 
     Private Sub N(o As Func(Of Object), g As Func(Of String), x As Object)
         Console.WriteLine(""a"" & Convert.ToString(o()) & g() & Convert.ToString(x))
-        Dim s As String = ""v="" & Convert.ToString(x)
+        Dim s = ""v="" & Convert.ToString(x)
     End Sub
 
     Private Sub P()
@@ -5360,11 +5360,11 @@ End Class")
         i += 1
         Dim j As Integer = tempVar2
         i -= 1
-        Dim k As Integer = i
+        Dim k = i
     End Sub
 
     Private Function N(n1 As Integer) As Integer
-        Dim local As Integer = 0
+        Dim local = 0
         Dim tempVar3 = local
         local += 1
         DoSomethingWithI(tempVar3)
@@ -5414,6 +5414,54 @@ class C
         Dim f1 As Func(Of Integer) = Function() Math.Min(Threading.Interlocked.Increment(i), i - 1)
         If c1 AndAlso Math.Min(Threading.Interlocked.Increment(i), i - 1) > 1 Then
         End If
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbOptionInferOmitsObviousTypes()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+class C
+{
+    int F() => 1;
+    void M(byte b)
+    {
+        int i = 0;
+        string s = ""a"";
+        var v = F();
+        long l = 5;
+        int? n = 5;
+        object o = 5;
+        IEnumerable<int> e = new List<int>();
+        List<int> list = new List<int>();
+        int sum = i + F();
+        int small = b + b;
+        double d = 1.5;
+        int k = i > 0 ? 1 : 2;
+    }
+}",
+"Imports System.Collections.Generic
+
+Class C
+
+    Private Function F() As Integer
+        Return 1
+    End Function
+
+    Private Sub M(b As Byte)
+        Dim i = 0
+        Dim s = ""a""
+        Dim v = F()
+        Dim l As Long = 5
+        Dim n As Integer? = 5
+        Dim o As Object = 5
+        Dim e As IEnumerable(Of Integer) = New List(Of Integer)
+        Dim list1 As New List(Of Integer)
+        Dim sum = i + F()
+        Dim small As Integer = b + b
+        Dim d = 1.5
+        Dim k As Integer = If(i > 0, 1, 2)
     End Sub
 End Class")
         End Sub

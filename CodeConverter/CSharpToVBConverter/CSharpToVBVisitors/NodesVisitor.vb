@@ -32,6 +32,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Property
 
             ''' <summary>
+            ''' With Option Infer On a local's type can be left to VB when it is the type of the initializer
+            ''' </summary>
+            Friend ReadOnly Property InferIsOn As Boolean
+                Get
+                    Return _defaultVbOptions.OptionInfer = "On"
+                End Get
+            End Property
+
+            ''' <summary>
             ''' x ?? throw ... is the value of a nullable x, not the nullable
             ''' </summary>
             Friend Function ValueOfNullableOperand(csOperand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax) As VBS.ExpressionSyntax

@@ -23,7 +23,7 @@ Namespace Tests.CSharpToVB
 "Module TestClass
 
     Private Sub Test()
-        Dim a As Char = ""A""c
+        Dim a = ""A""c
         a = ChrW(AscW(a)) + 1
     End Sub
 
@@ -44,7 +44,7 @@ End Module")
 "Module TestClass
 
     Private Sub Test()
-        Dim a As Byte = AscW(""A""c)
+        Dim a = AscW(""A""c)
         Dim b As Decimal = AscW(""B""c)
     End Sub
 
@@ -63,7 +63,7 @@ End Module")
 "Class TestClass
 
     Private Sub Test()
-        Dim Cr As Char = ChrW(&HD)
+        Dim Cr = ChrW(&HD)
     End Sub
 End Class")
         End Sub
@@ -136,7 +136,7 @@ End Module")
 
     Private Sub Test()
         Dim o As Object = New Collections.Generic.List(Of Integer)
-        Dim l As Collections.Generic.List(Of Integer) = CType(o, Collections.Generic.List(Of Integer))
+        Dim l = CType(o, Collections.Generic.List(Of Integer))
     End Sub
 End Class")
         End Sub
@@ -156,7 +156,7 @@ End Class")
 
     Private Sub Test()
         Dim o As Object = 5
-        Dim i As Integer = CInt(CLng(Fix(o)) Mod Integer.MaxValue)
+        Dim i = CInt(CLng(Fix(o)) Mod Integer.MaxValue)
     End Sub
 
 End Module
@@ -176,7 +176,7 @@ End Module
 
     Private Sub Test()
         Dim o As Object = ""Test""
-        Dim s As String = CStr(o)
+        Dim s = CStr(o)
     End Sub
 
 End Module")

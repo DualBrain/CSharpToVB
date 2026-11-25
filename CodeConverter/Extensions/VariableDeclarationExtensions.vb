@@ -132,6 +132,56 @@ Friend Module VariableDeclarationExtensions
     End Function
 
     ''' <summary>
+    ''' True when VB, with Option Infer On, gives the local the declared type from the initializer alone:
+    ''' the initializer has exactly that type (no conversion), and is a kind of expression whose VB type is the same as in C#.
+    ''' </summary>
+    Private Function InitializerTypeIsInferred(variableDeclaration As CSS.VariableDeclarationSyntax, initializer As CSS.ExpressionSyntax, model As SemanticModel) As Boolean
+        Dim value As CSS.ExpressionSyntax = initializer
+        Do While TypeOf value Is CSS.ParenthesizedExpressionSyntax
+            value = DirectCast(value, CSS.ParenthesizedExpressionSyntax).Expression
+        Loop
+        Dim initializerInfo As TypeInfo = model.GetTypeInfo(initializer)
+        Dim initializerType As ITypeSymbol = initializerInfo.Type
+        If initializerType Is Nothing OrElse initializerType.TypeKind = TypeKind.Error OrElse initializerType.TypeKind = TypeKind.Dynamic OrElse
+           Not SymbolEqualityComparer.Default.Equals(initializerType, initializerInfo.ConvertedType) Then
+            Return False
+        End If
+        If Not variableDeclaration.Type.IsVar Then
+            Dim declaredType As ITypeSymbol = model.GetTypeInfo(variableDeclaration.Type).Type
+            If declaredType Is Nothing OrElse Not SymbolEqualityComparer.Default.Equals(declaredType, initializerType) Then
+                Return False
+            End If
+        End If
+        Select Case True
+            Case TypeOf value Is CSS.LiteralExpressionSyntax
+                Return Not value.IsKind(CS.SyntaxKind.NullLiteralExpression, CS.SyntaxKind.DefaultLiteralExpression)
+            Case TypeOf value Is CSS.ObjectCreationExpressionSyntax,
+                 TypeOf value Is CSS.InvocationExpressionSyntax,
+                 TypeOf value Is CSS.IdentifierNameSyntax,
+                 TypeOf value Is CSS.MemberAccessExpressionSyntax,
+                 TypeOf value Is CSS.ElementAccessExpressionSyntax,
+                 TypeOf value Is CSS.CastExpressionSyntax,
+                 TypeOf value Is CSS.InterpolatedStringExpressionSyntax
+                Return True
+            Case TypeOf value Is CSS.BinaryExpressionSyntax, TypeOf value Is CSS.PrefixUnaryExpressionSyntax
+                ' VB keeps the type of small integers in arithmetic, C# widens them to Integer
+                Select Case initializerType.SpecialType
+                    Case SpecialType.System_Int32, SpecialType.System_Int64, SpecialType.System_Single, SpecialType.System_Double, SpecialType.System_Decimal, SpecialType.System_String, SpecialType.System_Boolean
+                        Return Not value.DescendantNodesAndSelf().OfType(Of CSS.ExpressionSyntax)().Any(
+                            Function(e As CSS.ExpressionSyntax) As Boolean
+                                If e.IsKind(CS.SyntaxKind.CoalesceExpression, CS.SyntaxKind.ConditionalExpression, CS.SyntaxKind.SwitchExpression) Then
+                                    Return True
+                                End If
+                                Dim operandType As ITypeSymbol = model.GetTypeInfo(e).Type
+                                Return operandType IsNot Nothing AndAlso operandType.SpecialType >= SpecialType.System_Char AndAlso operandType.SpecialType <= SpecialType.System_UInt16 OrElse
+                                       operandType IsNot Nothing AndAlso operandType.SpecialType = SpecialType.System_SByte
+                            End Function)
+                End Select
+        End Select
+        Return False
+    End Function
+
+    ''' <summary>
     ''' Converts C# VariableDeclaration to VB List(Of VariableDeclaratorSyntax)
     ''' </summary>
     ''' <param name="variableDeclaration"></param>
@@ -233,6 +283,10 @@ Friend Module VariableDeclarationExtensions
                         asClause = Nothing
                     End If
                 End If
+            End If
+            If Not isFieldDeclaration AndAlso visitor.InferIsOn AndAlso TypeOf asClause Is VBS.SimpleAsClauseSyntax AndAlso
+               InitializerTypeIsInferred(variableDeclaration, variable.Initializer.Value, model) Then
+                asClause = Nothing
             End If
             Dim initializerValue As VBS.ExpressionSyntax = Nothing
             If csInitializer Is Nothing Then

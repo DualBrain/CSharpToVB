@@ -194,7 +194,7 @@ class TestClass
 Class TestClass
 
     Private Function GetConvertMethodForKeywordOrNull(type As SyntaxNode) As Boolean
-        Dim convertedType1 As Microsoft.CodeAnalysis.ITypeSymbol = semanticModel.GetTypeInfo(type).ConvertedType
+        Dim convertedType1 = semanticModel.GetTypeInfo(type).ConvertedType
         Dim convertMethodName As Object = Nothing
         Return createConvertMethodsLookupByReturnType.TryGetValue(convertedType1, convertMethodName)
     End Function
