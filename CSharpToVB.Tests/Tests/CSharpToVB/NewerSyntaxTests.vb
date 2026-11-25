@@ -1464,7 +1464,7 @@ End Class")
 "Public Class C
 
     Public Sub Print(ParamArray values As Integer())
-        For Each v As Integer In values
+        For Each v In values
             Console.Write(v & "" "")
         Next
     End Sub
@@ -3104,7 +3104,7 @@ Public Class Sample
         Dim x As Object = 5
         Dim temps As Single() = {1.5F, 2.5F}
         Dim jagged As String()() = {New String() {""a""}, New String() {""b""}}
-        For Each s As String() In jagged
+        For Each s In jagged
             Console.WriteLine(s.Length)
         Next
 
@@ -4194,7 +4194,7 @@ public class ParamsColl54
 Public Class ParamsColl54
 
     Public Shared Sub Show(ParamArray xs As String())
-        For Each x As String In xs
+        For Each x In xs
             Console.WriteLine(x)
         Next
     End Sub
@@ -5479,6 +5479,49 @@ DoSomethingWithI(tempVar)
 Dim l As Long = 5
 
 Sub DoSomethingWithI(x As Integer)
+End Sub", wrapTopLevelStatements:=False)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbForEachTupleOfTypesInfers()
+            TestConversionCSharpToVisualBasic("var integers = Enumerable.Range(0, 4);
+var squares = integers.Select(i => i * i);
+var zip = integers.Zip(squares, squares).ToArray();
+foreach ((int i, int square, int cube) in zip)
+{
+    Assert.IsTrue($""{i} {square} {cube}"" == $""{i} {i * i} {i * i * i}"");
+}",
+"Dim integers = Enumerable.Range(0, 4)
+Dim squares = integers.[Select](Function(i) i * i)
+Dim zip1 = integers.Zip(squares, squares).ToArray()
+For Each tempTuple As (i As Integer, square As Integer, cube As Integer) In zip1
+    Dim i = tempTuple.i, square = tempTuple.square, cube = tempTuple.cube
+    Assert.IsTrue($""{i} {square} {cube}"" = $""{i} {i * i} {i * i * i}"")
+Next", wrapTopLevelStatements:=False)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbSnippetBlocksAreIndented()
+            TestConversionCSharpToVisualBasic("int i = 0;
+void F(int x) { Console.WriteLine(x); }
+void G(int x) { }
+if (i > 0)
+{
+    i = 2;
+}
+F(i);",
+"Dim i = 0
+If i > 0 Then
+    i = 2
+End If
+
+F(i)
+
+Sub F(x As Integer)
+    Console.WriteLine(x)
+End Sub
+
+Sub G(x As Integer)
 End Sub", wrapTopLevelStatements:=False)
         End Sub
 

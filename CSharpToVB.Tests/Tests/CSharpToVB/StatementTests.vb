@@ -543,7 +543,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod(values As Integer())
-        For Each val As Integer In values
+        For Each val In values
             If val = 2 Then
                 Continue For
             End If
@@ -571,7 +571,7 @@ End Class")
 
     Private Shared Iterator Function SourceFilesFromMustachePaths(pathsData As IEnumerable(Of (String, String, String))) As IEnumerable(Of (String, String))
         For Each tempTuple As (name As String, template As String, hash As String) In pathsData
-            Dim name As String = tempTuple.name, template As String = tempTuple.template, hash As String = tempTuple.hash
+            Dim name = tempTuple.name, template = tempTuple.template, hash = tempTuple.hash
             Yield (name, SourceFileFromMustachePath(name, template, hash))
         Next
     End Function
@@ -595,7 +595,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod(values As Integer())
-        For Each val As Integer In values
+        For Each val In values
             If val = 2 Then
                 Continue For
             End If
@@ -605,10 +605,7 @@ End Class")
             End If
         Next
     End Sub
-End Class
-
-1 target compilation errors:
-BC30516: Overload resolution failed because no accessible 'Val' accepts this number of arguments.")
+End Class")
         End Sub
 
         <Fact>

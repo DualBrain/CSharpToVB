@@ -1209,6 +1209,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     asClause = Factory.SimpleAsClause(vbType)
                 End If
+                If _nodesVisitor.InferIsOn AndAlso node.AwaitKeyword.IsKind(CS.SyntaxKind.None) Then
+                    ' VB takes the type of the loop variable from the elements, as C# does for var
+                    If node.Type.IsVar Then
+                        asClause = Nothing
+                    Else
+                        Dim elementType As ITypeSymbol = CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType
+                        If elementType IsNot Nothing AndAlso SymbolEqualityComparer.Default.Equals(elementType, _semanticModel.GetTypeInfo(node.Type).Type) Then
+                            asClause = Nothing
+                        End If
+                    End If
+                End If
                 variableDeclarator = Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(forEachVariableToken).WithTrailingTrivia(SpaceTrivia)),
                                                                   asClause,
                                                                   initializer:=Nothing)
@@ -1343,7 +1354,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim expr As ExpressionSyntax = Factory.SimpleMemberAccessExpression(variableIdentifier, DotToken, identifier)
                             Dim initializer As EqualsValueSyntax = Factory.EqualsValue(expr)
                             Dim elementDeclarator As VariableDeclaratorSyntax = Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(identifier.Identifier)),
-                                                                                                           Factory.SimpleAsClause(typeName),
+                                                                                                           If(_nodesVisitor.InferIsOn, Nothing, Factory.SimpleAsClause(typeName)),
                                                                                                            initializer)
                             declarators = declarators.Add(elementDeclarator)
                         Else
@@ -1760,6 +1771,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' A top-level local function is a member of the module that holds Main
                     Dim memberStatement As MethodStatementSyntax
                     Dim memberBlock As MethodBlockSyntax
+                    ' An empty body is not a statement, only the whitespace between the braces
+                    body = Factory.List(body.Where(Function(st As StatementSyntax) Not (TypeOf st Is EmptyStatementSyntax AndAlso Not st.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia AndAlso Not st.GetTrailingTrivia.ContainsCommentOrDirectiveTrivia)))
                     If iSReturnVoid Then
                         memberStatement = Factory.SubStatement(Nothing, modifiers, nameToken, Nothing, parameterList, Nothing, Nothing, Nothing).WithTrailingEol
                         memberBlock = Factory.MethodBlock(VB.SyntaxKind.SubBlock, memberStatement, body, Factory.EndSubStatement.WithTrailingEol)

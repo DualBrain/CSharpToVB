@@ -180,28 +180,32 @@ Option Strict Off
                                                        preserveCRLF:=True)
                                                       ).GetTextAsync().GetAwaiter().GetResult().ToString()
 
-            Using workspace As New AdhocWorkspace()
-                Dim project As Project = workspace.CurrentSolution.AddProject("Project", "Project.dll", LanguageNames.VisualBasic)
-                Dim preprocessorSymbols As New List(Of KeyValuePair(Of String, Object)) From {
-                    New KeyValuePair(Of String, Object)("NETCOREAPP", True)
-                }
+            ' Statements outside of a method are only a snippet, the formatter would flatten their indentation (as ConversionResult avoids)
+            Dim isSnippetOfStatements As Boolean = TryCast(outputNode, VisualBasic.Syntax.CompilationUnitSyntax) IsNot Nothing AndAlso DirectCast(outputNode, VisualBasic.Syntax.CompilationUnitSyntax).Members.OfType(Of VisualBasic.Syntax.ExecutableStatementSyntax).Any()
+            If Not isSnippetOfStatements Then
+                Using workspace As New AdhocWorkspace()
+                    Dim project As Project = workspace.CurrentSolution.AddProject("Project", "Project.dll", LanguageNames.VisualBasic)
+                    Dim preprocessorSymbols As New List(Of KeyValuePair(Of String, Object)) From {
+                        New KeyValuePair(Of String, Object)("NETCOREAPP", True)
+                    }
 
-                project = project.WithParseOptions(New VisualBasicParseOptions(
-                                                        VisualBasic.LanguageVersion.VisualBasic16,
-                                                        DocumentationMode.Diagnose,
-                                                        kind:=SourceCodeKind.Regular,
-                                                        preprocessorSymbols)
-                                                   )
+                    project = project.WithParseOptions(New VisualBasicParseOptions(
+                                                            VisualBasic.LanguageVersion.VisualBasic16,
+                                                            DocumentationMode.Diagnose,
+                                                            kind:=SourceCodeKind.Regular,
+                                                            preprocessorSymbols)
+                                                       )
 
-                Dim doc As Document = project.AddDocument("Document", actualResult)
-                Dim tree As SyntaxTree = doc.GetSyntaxTreeAsync().Result
-                Dim spans As IEnumerable(Of TextSpan) = Nothing
-                actualResult = WorkspaceFormat(workspace,
-                                               tree.GetRootAsync().Result,
-                                               spans,
-                                               workspace.Options,
-                                               doc.GetTextAsync().Result)
-            End Using
+                    Dim doc As Document = project.AddDocument("Document", actualResult)
+                    Dim tree As SyntaxTree = doc.GetSyntaxTreeAsync().Result
+                    Dim spans As IEnumerable(Of TextSpan) = Nothing
+                    actualResult = WorkspaceFormat(workspace,
+                                                   tree.GetRootAsync().Result,
+                                                   spans,
+                                                   workspace.Options,
+                                                   doc.GetTextAsync().Result)
+                End Using
+            End If
 
             If includeOptions Then
                 actualResult = actualResult.Replace(OptionHeaderText, "", StringComparison.OrdinalIgnoreCase)

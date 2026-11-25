@@ -21,6 +21,13 @@ Public Class ConversionResult
             Dim project As Project = workspace.CurrentSolution.AddProject("Project", "Project.dll", outputLanguage).WithParseOptions(GetVbParseOptions(vbPreprocessorSymbols))
             Dim syntaxTree As SyntaxTree = project.AddDocument("Document", convertedTree).GetSyntaxTreeAsync().Result
             Dim root As SyntaxNode = syntaxTree.GetRootAsync().GetAwaiter.GetResult
+            Dim snippetOfStatements As VB.Syntax.CompilationUnitSyntax = TryCast(root, VB.Syntax.CompilationUnitSyntax)
+            If snippetOfStatements IsNot Nothing AndAlso snippetOfStatements.Members.OfType(Of VB.Syntax.ExecutableStatementSyntax).Any Then
+                ' Statements outside of a method are only a snippet, the formatter flattens their indentation
+                Me.ConvertedCode = root.ToFullString
+                Me.ConvertedTree = DirectCast(root, VB.VisualBasicSyntaxNode)
+                Exit Sub
+            End If
             Try
                 Me.ConvertedCode = WorkspaceFormat(workspace, root, spans:=Nothing, workspace.Options, project.AddDocument("Document", convertedTree).GetTextAsync().GetAwaiter.GetResult)
                 Me.ConvertedTree = DirectCast(root, VB.VisualBasicSyntaxNode)
