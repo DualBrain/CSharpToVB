@@ -139,7 +139,7 @@ Public Module ConvertLiteralSupport
                     If TypeOf value Is Short Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(hexValueString, CShort(value)))
                     If TypeOf value Is UShort Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(hexValueString, CUShort(value)))
                     If TypeOf value Is UInteger Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(hexValueString & "UI", CUInt(value)))
-                    If TypeOf value Is Long Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(hexValueString, CLng(value)))
+                    If TypeOf value Is Long Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(hexValueString & "L", CLng(value)))
                     If TypeOf value Is ULong Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(hexValueString & "UL", CULng(value)))
                     Throw UnreachableException
                 End If
@@ -161,7 +161,7 @@ Public Module ConvertLiteralSupport
                 If TypeOf value Is SByte Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(valueText, CSByte(value)))
                 If TypeOf value Is Short Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(valueText, CShort(value)))
                 If TypeOf value Is UShort Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(valueText, CUShort(value)))
-                If TypeOf value Is UInteger Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(valueText, CUInt(value)))
+                If TypeOf value Is UInteger Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(If(GetTypeCharacters(valueText).Length = 0, valueText & "UI", valueText), CUInt(value)))
                 If TypeOf value Is Long Then Return Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression, Factory.Literal(valueText, CLng(value)))
                 If TypeOf value Is ULong Then
                     If GetTypeCharacters(valueText).Length = 0 AndAlso CULng(value) >= Long.MaxValue Then

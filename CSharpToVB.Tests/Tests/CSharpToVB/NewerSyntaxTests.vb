@@ -7262,6 +7262,25 @@ End Class")
 End Class")
         End Sub
 
-    End Class
+        <Fact>
+        Public Shared Sub HexLongLiteralKeepsItsSuffix()
+            TestConversionCSharpToVisualBasic("class C
+{
+    const long L = 0xFFFF_FFFFL;
+    const long M = 0x7FFFFFFFFL;
+    long F() { var big = 4000000000; return L + M + big; }
+}",
+"Class C
+
+    Const L As Long = &HFFFF_FFFFL
+
+    Const M As Long = &H7FFFFFFFFL
+
+    Private Function F() As Long
+        Dim big = 4000000000UI
+        Return L + M + big
+    End Function
+End Class")
+        End SubEnd Class
 
 End Namespace
