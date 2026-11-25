@@ -2329,6 +2329,19 @@ Public Class P
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbStackallocDeclaration()
+            TestConversionCSharpToVisualBasic("public static class Memory { public static int First() { System.Span<int> s = stackalloc int[] { 1, 2, 3 }; return s[1]; } }",
+"Public Module Memory
+
+    Public Function First() As Integer
+        Dim s As Span(Of Integer) = New Integer() {1, 2, 3}
+        Return s(1)
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace

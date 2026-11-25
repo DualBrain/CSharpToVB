@@ -571,7 +571,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitArrayCreationExpression(node As CSS.ArrayCreationExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Dim upperBoundArguments As IEnumerable(Of ArgumentSyntax) = node.Type.RankSpecifiers.First()?.Sizes.Where(Function(s As CSS.ExpressionSyntax) Not (TypeOf s Is CSS.OmittedArraySizeExpressionSyntax)).Select(Function(s As CSS.ExpressionSyntax) DirectCast(Factory.SimpleArgument(Me.ReduceArrayUpperBoundExpression(s)), ArgumentSyntax))
+                Return Me.ConvertArrayCreation(node, node.Type, node.Initializer)
+            End Function
+
+            ''' <summary>
+            ''' Shared by new T[n] and stackalloc T[n]: VB has no stack allocation, so the stackalloc form becomes a normal array.
+            ''' </summary>
+            Friend Function ConvertArrayCreation(node As CS.CSharpSyntaxNode, arrayTypeSyntax As CSS.ArrayTypeSyntax, csInitializer As CSS.InitializerExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim upperBoundArguments As IEnumerable(Of ArgumentSyntax) = arrayTypeSyntax.RankSpecifiers.First()?.Sizes.Where(Function(s As CSS.ExpressionSyntax) Not (TypeOf s Is CSS.OmittedArraySizeExpressionSyntax)).Select(Function(s As CSS.ExpressionSyntax) DirectCast(Factory.SimpleArgument(Me.ReduceArrayUpperBoundExpression(s)), ArgumentSyntax))
                 Dim cleanUpperBounds As New List(Of ArgumentSyntax)
                 For Each argument As ArgumentSyntax In upperBoundArguments
                     If argument.ToString <> "-1" Then
@@ -579,9 +586,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 Next
                 upperBoundArguments = cleanUpperBounds
-                Dim rankSpecifiers As IEnumerable(Of ArrayRankSpecifierSyntax) = node.Type.RankSpecifiers.Select(Function(rs As CSS.ArrayRankSpecifierSyntax) DirectCast(rs.Accept(Me), ArrayRankSpecifierSyntax))
+                Dim rankSpecifiers As IEnumerable(Of ArrayRankSpecifierSyntax) = arrayTypeSyntax.RankSpecifiers.Select(Function(rs As CSS.ArrayRankSpecifierSyntax) DirectCast(rs.Accept(Me), ArrayRankSpecifierSyntax))
                 Dim attributeLists As SyntaxList(Of AttributeListSyntax) = Factory.List(Of AttributeListSyntax)()
-                Dim vbNode As VB.VisualBasicSyntaxNode = node.Type.ElementType.Accept(Me)
+                Dim vbNode As VB.VisualBasicSyntaxNode = arrayTypeSyntax.ElementType.Accept(Me)
                 Dim arrayType As TypeSyntax
                 If TypeOf vbNode Is TypeSyntax Then
                     arrayType = DirectCast(vbNode, TypeSyntax)
@@ -590,7 +597,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim arrayBounds As ArgumentListSyntax = If(upperBoundArguments.Any(), Factory.ArgumentList(arguments:=Factory.SeparatedList(upperBoundArguments)), Nothing)
                 Dim rankSpecifiersList As SyntaxList(Of ArrayRankSpecifierSyntax) = If(upperBoundArguments.Any(), Factory.List(rankSpecifiers.Skip(1)), Factory.List(rankSpecifiers))
-                Dim initializer As CollectionInitializerSyntax = If(DirectCast(node.Initializer?.Accept(Me), CollectionInitializerSyntax), Factory.CollectionInitializer())
+                Dim initializer As CollectionInitializerSyntax = If(DirectCast(csInitializer?.Accept(Me), CollectionInitializerSyntax), Factory.CollectionInitializer())
                 Return Factory.ArrayCreationExpression(
                                                     NewKeyword.WithTrailingTrivia(SpaceTrivia),
                                                     attributeLists,
