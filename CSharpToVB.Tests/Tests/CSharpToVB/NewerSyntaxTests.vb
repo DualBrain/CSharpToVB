@@ -4562,6 +4562,39 @@ Public Class VT80
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbIteratorLocalFunctionInPlainMethod()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class LocalFn29
+{
+    public IEnumerable<int> Gen(int n)
+    {
+        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n));
+        return Impl();
+        IEnumerable<int> Impl() { for (int i = 0; i < n; i++) yield return i; }
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class LocalFn29
+
+    Public Function Gen(n As Integer) As IEnumerable(Of Integer)
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Impl As Func(Of IEnumerable(Of Integer)) = Iterator Function() As IEnumerable(Of Integer)
+                                                           For i As Integer = 0 To n - 1
+                                                               Yield i
+                                                           Next
+                                                       End Function
+        If n < 0 Then
+            Throw New ArgumentOutOfRangeException(NameOf(n))
+        End If
+
+        Return Impl()
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

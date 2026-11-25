@@ -2095,7 +2095,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitYieldStatement(node As CSS.YieldStatementSyntax) As SyntaxList(Of StatementSyntax)
-                Me.IsIterator = True
+                ' A yield inside a local function makes that function an iterator, not the method around it
+                If Not node.Ancestors().Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax) Then
+                    Me.IsIterator = True
+                End If
                 Dim stmt As StatementSyntax
                 If node.Expression Is Nothing Then
                     stmt = Factory.ReturnStatement.WithTrailingEol
