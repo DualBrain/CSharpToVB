@@ -1075,7 +1075,69 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return vbOperand
             End Function
 
+            ''' <summary>
+            ''' How tightly a VB binary operator binds, higher binds tighter. VB orders them differently than C# (integer division is below *, Mod below integer division, comparisons share one level, Or and Xor share one).
+            ''' </summary>
+            Private Shared Function VbPrecedence(kind As VB.SyntaxKind) As Integer
+                Select Case kind
+                    Case VB.SyntaxKind.ExponentiateExpression
+                        Return 12
+                    Case VB.SyntaxKind.MultiplyExpression, VB.SyntaxKind.DivideExpression
+                        Return 10
+                    Case VB.SyntaxKind.IntegerDivideExpression
+                        Return 9
+                    Case VB.SyntaxKind.ModuloExpression
+                        Return 8
+                    Case VB.SyntaxKind.AddExpression, VB.SyntaxKind.SubtractExpression
+                        Return 7
+                    Case VB.SyntaxKind.ConcatenateExpression
+                        Return 6
+                    Case VB.SyntaxKind.LeftShiftExpression, VB.SyntaxKind.RightShiftExpression
+                        Return 5
+                    Case VB.SyntaxKind.EqualsExpression, VB.SyntaxKind.NotEqualsExpression, VB.SyntaxKind.LessThanExpression, VB.SyntaxKind.LessThanOrEqualExpression,
+                         VB.SyntaxKind.GreaterThanExpression, VB.SyntaxKind.GreaterThanOrEqualExpression, VB.SyntaxKind.IsExpression, VB.SyntaxKind.IsNotExpression, VB.SyntaxKind.LikeExpression
+                        Return 4
+                    Case VB.SyntaxKind.AndExpression, VB.SyntaxKind.AndAlsoExpression
+                        Return 2
+                    Case VB.SyntaxKind.OrExpression, VB.SyntaxKind.OrElseExpression, VB.SyntaxKind.ExclusiveOrExpression
+                        Return 1
+                End Select
+                Return 0
+            End Function
+
+            ''' <summary>
+            ''' C# groups a / b * c and a | b ^ c the way it reads, VB would group them differently, so the operand that VB would take apart is put in parentheses
+            ''' </summary>
+            Private Shared Function WithVbPrecedence(expression As VB.VisualBasicSyntaxNode) As VB.VisualBasicSyntaxNode
+                Dim binary As BinaryExpressionSyntax = TryCast(expression, BinaryExpressionSyntax)
+                If binary Is Nothing Then
+                    Return expression
+                End If
+                Dim parentLevel As Integer = VbPrecedence(binary.Kind)
+                If parentLevel = 0 Then
+                    Return expression
+                End If
+                Dim left As ExpressionSyntax = binary.Left
+                Dim right As ExpressionSyntax = binary.Right
+                Dim leftChild As BinaryExpressionSyntax = TryCast(left, BinaryExpressionSyntax)
+                Dim rightChild As BinaryExpressionSyntax = TryCast(right, BinaryExpressionSyntax)
+                If leftChild IsNot Nothing AndAlso VbPrecedence(leftChild.Kind) <> 0 AndAlso VbPrecedence(leftChild.Kind) < parentLevel Then
+                    left = Factory.ParenthesizedExpression(leftChild.WithoutTrivia).WithTriviaFrom(leftChild)
+                End If
+                If rightChild IsNot Nothing AndAlso VbPrecedence(rightChild.Kind) <> 0 AndAlso VbPrecedence(rightChild.Kind) <= parentLevel Then
+                    right = Factory.ParenthesizedExpression(rightChild.WithoutTrivia).WithTriviaFrom(rightChild)
+                End If
+                If left Is binary.Left AndAlso right Is binary.Right Then
+                    Return expression
+                End If
+                Return binary.WithLeft(left).WithRight(right)
+            End Function
+
             Public Overrides Function VisitBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Return WithVbPrecedence(Me.ConvertBinaryExpression(node))
+            End Function
+
+            Private Function ConvertBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim operatorToken As SyntaxToken
                 Try
                     If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso

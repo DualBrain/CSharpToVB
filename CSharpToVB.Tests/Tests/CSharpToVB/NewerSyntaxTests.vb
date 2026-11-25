@@ -6395,6 +6395,47 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbOperatorPrecedenceDiffers()
+            TestConversionCSharpToVisualBasic("class P
+{
+    void M(int a, int b, int c, bool x, bool y)
+    {
+        var r1 = a & b | a ^ b;
+        var r2 = a / b * c;
+        var r3 = a % b * c;
+        var r4 = a % b / c;
+        var r5 = a < b == b < a;
+        var r6 = a * b / c;
+        var r7 = a + b * c - a;
+        var r8 = x == y != x;
+        var r9 = a | b | c;
+        var r10 = a - b - c;
+        var r11 = x && y || x && !y;
+        var r12 = a << 1 + b;
+        var r13 = (a + b) * c;
+    }
+}",
+"Class P
+
+    Private Sub M(a As Integer, b As Integer, c As Integer, x As Boolean, y As Boolean)
+        Dim r1 = a And b Or (a Xor b)
+        Dim r2 = (a \ b) * c
+        Dim r3 = (a Mod b) * c
+        Dim r4 = (a Mod b) \ c
+        Dim r5 = a < b = (b < a)
+        Dim r6 = a * b \ c
+        Dim r7 = a + b * c - a
+        Dim r8 = x = y <> x
+        Dim r9 = a Or b Or c
+        Dim r10 = a - b - c
+        Dim r11 = x AndAlso y OrElse x AndAlso Not y
+        Dim r12 = a << 1 + b
+        Dim r13 = (a + b) * c
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
