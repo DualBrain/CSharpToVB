@@ -7583,6 +7583,58 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub LocalFunctionAsMethodGroupAndFloatCasts()
+            TestConversionCSharpToVisualBasic("using System;
+public class C
+{
+    public static T[] Fill<T>(int n, Func<int, T> f) { var a = new T[n]; for (int i = 0; i < n; i++) a[i] = f(i); return a; }
+    public static void Local()
+    {
+        int Sq(int v) => v * v;
+        var arr = Fill(3, Sq);
+        var c = Sq(3);
+        void Inner() { Console.WriteLine(arr.Length); }
+        Inner();
+    }
+    public static byte B(double d) => (byte)(d * 2);
+    public static uint U(double d) => (uint)d;
+}",
+"Public Class C
+
+    Public Shared Function Fill(Of T)(n As Integer, f As Func(Of Integer, T)) As T()
+        Dim a As T() = New T(n - 1) {}
+        For i As Integer = 0 To n - 1
+            a(i) = f(i)
+        Next
+
+        Return a
+    End Function
+
+    Public Shared Sub Local()
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Sq As Func(Of Integer, Integer) = Function(v As Integer) As Integer
+                                                  Return v * v
+                                              End Function
+        Dim arr = Fill(3, Sq)
+        Dim c1 = Sq(3)
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Inner As Action = Sub()
+                                  Console.WriteLine(arr.Length)
+                              End Sub
+        Inner()
+    End Sub
+
+    Public Shared Function B(d As Double) As Byte
+        Return CByte(Fix((d * 2)))
+    End Function
+
+    Public Shared Function U(d As Double) As UInteger
+        Return CUInt(Fix(d))
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

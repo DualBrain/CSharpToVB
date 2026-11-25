@@ -1479,6 +1479,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End Select
                         Return numberCast.WithConvertedTriviaFrom(node)
                     End If
+                    If sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Double OrElse sourceType.SpecialType = SpecialType.System_Single OrElse sourceType.SpecialType = SpecialType.System_Decimal) AndAlso
+                       (type.SpecialType = SpecialType.System_SByte OrElse type.SpecialType = SpecialType.System_Byte OrElse type.SpecialType = SpecialType.System_UInt16 OrElse type.SpecialType = SpecialType.System_UInt32 OrElse type.SpecialType = SpecialType.System_UInt64) Then
+                        ' the C# cast truncates toward zero where the VB conversion rounds
+                        expr = Factory.InvocationExpression(fixExpr, Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr))))
+                    End If
                     Select Case type.SpecialType
                         Case SpecialType.System_Object
                             cTypeExpression = Factory.PredefinedCastExpression(CObjKeyword, expr)

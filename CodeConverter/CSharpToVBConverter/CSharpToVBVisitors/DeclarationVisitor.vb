@@ -815,6 +815,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                 WithConvertedLeadingTriviaFrom(node.Type)
             End Function
 
+            Private Function IsDeclaredBeforeFirstUse(localFunction As CSS.LocalFunctionStatementSyntax, method As CSS.BaseMethodDeclarationSyntax) As Boolean
+                Dim block As CSS.BlockSyntax = TryCast(localFunction.Parent, CSS.BlockSyntax)
+                If block Is Nothing OrElse Not block.Equals(method.Body) OrElse localFunction.TypeParameterList IsNot Nothing Then
+                    Return False
+                End If
+                Dim symbol As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(localFunction), IMethodSymbol)
+                If symbol Is Nothing Then
+                    Return False
+                End If
+                Return Not block.Statements.TakeWhile(Function(s As CSS.StatementSyntax) s IsNot localFunction).Any(Function(s As CSS.StatementSyntax) MethodBodyVisitor.ContainsLocalFunctionReference(s, symbol, _semanticModel))
+            End Function
+
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim convertedMethod As VB.VisualBasicSyntaxNode = Me.ConvertMethodDeclaration(node)
                 ' VB only allows Async on Subs and on Functions that return Task, so ValueTask becomes Task
@@ -897,6 +909,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim parameterList As VBS.ParameterListSyntax = DirectCast(node.ParameterList?.Accept(Me), VBS.ParameterListSyntax)
 
                 Dim functionStmtLeadingTrivia As SyntaxTriviaList
+                Dim inPlaceLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, VBS.StatementSyntax)
                 Dim vbStatements As New List(Of VBS.StatementSyntax)
                 Dim finalLeadingTrivia As New SyntaxTriviaList
                 If node.Body IsNot Nothing Then
@@ -910,7 +923,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         finalLeadingTrivia = New SyntaxTriviaList
                     End If
                     If TypeOf replacementStatement IsNot VBS.EmptyStatementSyntax OrElse replacementStatement.ContainsCommentOrDirectiveTrivia OrElse replacementStatement.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
-                        vbStatements.Add(replacementStatement)
+                        If IsDeclaredBeforeFirstUse(localFunction, node) Then
+                            ' a lambda can only use the locals declared before it, so it stays where it was written
+                            inPlaceLocalFunctions(localFunction) = replacementStatement
+                        Else
+                            vbStatements.Add(replacementStatement)
+                        End If
                     End If
                 Next
 
@@ -918,7 +936,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Body IsNot Nothing Then
                     Dim vbStatementCollection As SyntaxList(Of VBS.StatementSyntax)
                     For Each e As IndexClass(Of CSS.StatementSyntax) In node.Body.Statements.WithIndex
-                        If e.Value.IsKind(CS.SyntaxKind.LocalFunctionStatement) Then
+                        Dim inPlace As VBS.StatementSyntax = Nothing
+                        If e.Value.IsKind(CS.SyntaxKind.LocalFunctionStatement) AndAlso inPlaceLocalFunctions.TryGetValue(DirectCast(e.Value, CSS.LocalFunctionStatementSyntax), inPlace) Then
+                            vbStatementCollection = Factory.SingletonList(inPlace)
+                        ElseIf e.Value.IsKind(CS.SyntaxKind.LocalFunctionStatement) Then
                             vbStatementCollection = ReplaceOneStatementWithMarkedStatements(e.Value, Factory.EmptyStatement, True)
                         Else
                             vbStatementCollection = e.Value.Accept(methodBodyVisitor)
