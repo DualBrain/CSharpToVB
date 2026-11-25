@@ -25,6 +25,7 @@ Partial Class AboutBox1
     Friend WithEvents LabelCompanyName As Label
     Friend WithEvents LabelMaintainer As Label
     Friend WithEvents LabelContributors As Label
+    Friend WithEvents LinkLabelProjectUrl As LinkLabel
     Friend WithEvents TextBoxDescription As TextBox
     Friend WithEvents OKButton As Button
 
@@ -44,6 +45,7 @@ Partial Class AboutBox1
         Me.LabelCompanyName = New System.Windows.Forms.Label()
         Me.LabelMaintainer = New System.Windows.Forms.Label()
         Me.LabelContributors = New System.Windows.Forms.Label()
+        Me.LinkLabelProjectUrl = New System.Windows.Forms.LinkLabel()
         Me.TextBoxDescription = New System.Windows.Forms.TextBox()
         Me.OKButton = New System.Windows.Forms.Button()
         Me.TableLayoutPanel.SuspendLayout
@@ -61,20 +63,22 @@ Partial Class AboutBox1
         Me.TableLayoutPanel.Controls.Add(Me.LabelCompanyName, 1, 2)
         Me.TableLayoutPanel.Controls.Add(Me.LabelMaintainer, 1, 3)
         Me.TableLayoutPanel.Controls.Add(Me.LabelContributors, 1, 4)
-        Me.TableLayoutPanel.Controls.Add(Me.TextBoxDescription, 1, 5)
-        Me.TableLayoutPanel.Controls.Add(Me.OKButton, 1, 6)
+        Me.TableLayoutPanel.Controls.Add(Me.LinkLabelProjectUrl, 1, 5)
+        Me.TableLayoutPanel.Controls.Add(Me.TextBoxDescription, 1, 6)
+        Me.TableLayoutPanel.Controls.Add(Me.OKButton, 1, 7)
         Me.TableLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill
         Me.TableLayoutPanel.Location = New System.Drawing.Point(10, 10)
         Me.TableLayoutPanel.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)
         Me.TableLayoutPanel.Name = "TableLayoutPanel"
-        Me.TableLayoutPanel.RowCount = 7
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 38!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12!))
+        Me.TableLayoutPanel.RowCount = 8
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize))
         Me.TableLayoutPanel.Size = New System.Drawing.Size(463, 358)
         Me.TableLayoutPanel.TabIndex = 0
         '
@@ -86,7 +90,7 @@ Partial Class AboutBox1
         Me.LogoPictureBox.Location = New System.Drawing.Point(4, 3)
         Me.LogoPictureBox.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)
         Me.LogoPictureBox.Name = "LogoPictureBox"
-        Me.TableLayoutPanel.SetRowSpan(Me.LogoPictureBox, 7)
+        Me.TableLayoutPanel.SetRowSpan(Me.LogoPictureBox, 8)
         Me.LogoPictureBox.Size = New System.Drawing.Size(144, 352)
         Me.LogoPictureBox.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage
         Me.LogoPictureBox.TabIndex = 0
@@ -151,6 +155,18 @@ Partial Class AboutBox1
         Me.LabelContributors.TabIndex = 0
         Me.LabelContributors.Text = "Additional contributors"
         Me.LabelContributors.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        '
+        'LinkLabelProjectUrl
+        '
+        Me.LinkLabelProjectUrl.AutoSize = True
+        Me.LinkLabelProjectUrl.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.LinkLabelProjectUrl.Margin = New System.Windows.Forms.Padding(7, 0, 4, 0)
+        Me.LinkLabelProjectUrl.MaximumSize = New System.Drawing.Size(0, 20)
+        Me.LinkLabelProjectUrl.Name = "LinkLabelProjectUrl"
+        Me.LinkLabelProjectUrl.TabIndex = 0
+        Me.LinkLabelProjectUrl.TabStop = True
+        Me.LinkLabelProjectUrl.Text = "Project URL"
+        Me.LinkLabelProjectUrl.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
         '
         'TextBoxDescription
         '

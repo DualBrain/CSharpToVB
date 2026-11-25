@@ -8,6 +8,7 @@ Public NotInheritable Class AboutBox1
 
     Private Const OriginalAuthor As String = "Paul M. Cohen"
     Private Const CurrentMaintainer As String = "Cory Smith"
+    Private Const ProjectUrl As String = "https://github.com/DualBrain/CSharpToVB"
     Private Shared ReadOnly s_additionalContributors As String() = {"Joseph Musser"}
 
     Private Sub AboutBox1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
@@ -22,6 +23,7 @@ Public NotInheritable Class AboutBox1
         Me.LabelCompanyName.Text = $"Initially created by {OriginalAuthor}"
         Me.LabelMaintainer.Text = $"Current maintainer: {CurrentMaintainer}"
         Me.LabelContributors.Text = $"Additional contributors: {String.Join(", ", s_additionalContributors)}"
+        Me.LinkLabelProjectUrl.Text = ProjectUrl
         Dim codeConverterInfo As New AssemblyInfo(GetType(CodeWithOptions).Assembly)
         Dim objectPoolLibrary As New AssemblyInfo(GetType(ObjectPoolLibrary.ObjectPool(Of String)).Assembly)
         Dim progressReportLibrary As New AssemblyInfo(GetType(ProgressReportLibrary.ProgressReport).Assembly)
@@ -30,6 +32,14 @@ Public NotInheritable Class AboutBox1
 {codeConverterInfo.ProductName} {codeConverterInfo.Version}
 {objectPoolLibrary.ProductName} {objectPoolLibrary.Version}
 {progressReportLibrary.ProductName} {progressReportLibrary.Version}"
+    End Sub
+
+    Private Sub LinkLabelProjectUrl_LinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs) Handles LinkLabelProjectUrl.LinkClicked
+        Try
+            Process.Start(New ProcessStartInfo(ProjectUrl) With {.UseShellExecute = True})
+        Catch ex As Exception When TypeOf ex Is ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+            ' No handler for the link; the address is still visible to copy.
+        End Try
     End Sub
 
     Private Sub OKButton_Click(sender As Object, e As EventArgs) Handles OKButton.Click
