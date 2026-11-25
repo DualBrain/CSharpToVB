@@ -394,7 +394,7 @@ End Namespace")
     }
 }", "Public Module Factory
 
-    NotInheritable Class Generator
+    Private NotInheritable Class Generator
 
         Public Shared Sub Initialize()
         End Sub

@@ -6147,7 +6147,7 @@ End Class")
 static class Top { public static int F; public static void M() { } }",
 "Class Outer
 
-    NotInheritable Class St
+    Private NotInheritable Class St
 
         Public Shared F As Integer
 
@@ -6771,7 +6771,7 @@ Imports System.Linq
 
 Class A
 
-    Class P
+    Private Class P
     End Class
 
     Private Sub M(ps As List(Of String))
@@ -6917,6 +6917,75 @@ End Class")
         Dim w = 1 << 3
         ba(0) <<= 1
     End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub NestedTypesDefaultToPrivate()
+            TestConversionCSharpToVisualBasic("class A
+{
+    class N { public int V; }
+    struct S { }
+    enum E { X }
+    interface I { }
+    delegate void D();
+    internal class P { }
+    protected class Q { }
+    N n;
+}
+class B
+{
+    // a comment
+    [System.Obsolete] class N2 { }
+    /// <summary>doc</summary>
+    static class SC { }
+    public interface IX { class InIface { } }
+}",
+"Class A
+
+    Private Class N
+
+        Public V As Integer
+    End Class
+
+    Private Structure S
+    End Structure
+
+    Private Enum E
+        X
+    End Enum
+
+    Private Interface I
+    End Interface
+
+    Private Delegate Sub D()
+
+    Friend Class P
+    End Class
+
+    Protected Class Q
+    End Class
+
+    Private _n As N
+End Class
+
+Class B
+
+    ' a comment
+    <Obsolete>
+    Private Class N2
+    End Class
+
+    ''' <summary>doc</summary>
+    Private NotInheritable Class SC
+    End Class
+
+    Public Interface IX
+
+        Class InIface
+        End Class
+
+    End Interface
 End Class")
         End Sub
 

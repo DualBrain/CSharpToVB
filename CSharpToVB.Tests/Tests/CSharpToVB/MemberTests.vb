@@ -1106,7 +1106,7 @@ End Class")
 }",
 "Class TestClass
 
-    Class InnerClass
+    Private Class InnerClass
 
         Private _text As String
 
