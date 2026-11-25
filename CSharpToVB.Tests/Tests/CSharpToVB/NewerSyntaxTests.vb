@@ -3954,6 +3954,49 @@ Public Class Anon91
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbDiscardTupleAssignment()
+            TestConversionCSharpToVisualBasic("using System;
+public class Discard27
+{
+    public void M()
+    {
+        _ = int.TryParse(""1"", out _);
+        var (a, _) = (1, 2);
+        if (int.TryParse(""2"", out var n)) Console.WriteLine(n);
+        (_, var b) = (3, 4);
+        Func<int, int, int> f = (_, _) => 0;
+        Console.WriteLine(a + b + f(1, 2));
+    }
+}",
+"Public Class Discard27
+
+    Public Sub M()
+        Dim discard As Integer
+        Dim discard1 As Boolean
+        discard1 = Integer.TryParse(""1"", discard)
+
+        Dim TupleTempVar = (1, 2)
+        Dim a = TupleTempVar.item1
+        Dim n As Integer = Nothing
+        If Integer.TryParse(""2"", n) Then
+            Console.WriteLine(n)
+        End If
+
+        Dim discard2 As Integer
+        Dim TupleTempVar1 As (Item1 As Integer, Item2 As Integer) = (3, 4) :
+        Dim b As Integer = TupleTempVar1.item2
+        Dim f As Func(Of Integer, Integer, Integer) = Function(__1, __2) 0
+        Console.WriteLine(a + b + f(1, 2))
+    End Sub
+
+    Private Shared WriteOnly Property __ As Object
+        Set
+        End Set
+    End Property
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -880,8 +880,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                         variableNames = New List(Of String)
                         Dim identifierName As String = Me.GetUniqueVariableNameInScope(node, "TupleTempVar", _usedIdentifiers)
-                        For Each argument As ArgumentSyntax In leftTupleNode.Arguments
-                            variableNames.Add(argument.ToString)
+                        Dim csLeftTuple As CSS.TupleExpressionSyntax = DirectCast(node.Left, CSS.TupleExpressionSyntax)
+                        For Each argument As IndexClass(Of SimpleArgumentSyntax) In leftTupleNode.Arguments.WithIndex
+                            Dim csArgument As CSS.IdentifierNameSyntax = TryCast(csLeftTuple.Arguments(argument.Index).Expression, CSS.IdentifierNameSyntax)
+                            ' a discard is not assigned
+                            variableNames.Add(If(csArgument IsNot Nothing AndAlso csArgument.Identifier.Text = "_" AndAlso TypeOf _semanticModel.GetSymbolInfo(csArgument).Symbol Is IDiscardSymbol, "__", argument.Value.ToString))
                         Next
                         Dim tupleList As New List(Of String)
                         Dim builder As New StringBuilder()
