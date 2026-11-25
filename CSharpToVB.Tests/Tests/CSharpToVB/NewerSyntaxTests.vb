@@ -6038,8 +6038,8 @@ class Q
 Class Q
 
     Private Sub M(nums As Integer())
-        Dim g As Linq.IOrderedEnumerable(Of Integer) = From n In nums Order By n, n Descending Select n
-        Dim h As Linq.IOrderedEnumerable(Of Integer) = From n In nums Order By n Descending, n Select n
+        Dim g = From n In nums Order By n, n Descending Select n
+        Dim h = From n In nums Order By n Descending, n Select n
     End Sub
 End Class")
         End Sub
@@ -7202,6 +7202,33 @@ Class C
     Private Function F(ps As List(Of Integer), arr As Integer(), hs As HashSet(Of Integer)) As Integer
         Return System.Linq.Enumerable.Count(ps, Function(p) p > 1) + arr.Count(Function(p) p > 1) + System.Linq.Enumerable.Count(hs, Function(p) p > 1) + ps.Count() + ps.Count
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub OrderedQueryResultIsEnumerable()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+using System.Linq;
+class C
+{
+    void F(List<string> ps)
+    {
+        var w = from p in ps orderby p.ToLower() select p;
+        var v = from p in ps orderby p select p.Length;
+        foreach (var x in w) { }
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Class C
+
+    Private Sub F(ps As List(Of String))
+        Dim w = From p In ps Order By p.ToLower() Select p
+        Dim v As Collections.Generic.IEnumerable(Of Integer) = From p In ps Order By p Select p.Length
+        For Each x In w
+        Next
+    End Sub
 End Class")
         End Sub
 

@@ -287,6 +287,11 @@ Friend Module VariableDeclarationExtensions
                     End If
                 End If
             End If
+            If variableDeclaration.Type.IsVar AndAlso TypeOf variable.Initializer.Value Is CSS.QueryExpressionSyntax AndAlso
+               model.GetTypeInfo(variable.Initializer.Value).Type?.Name.StartsWith("IOrdered", StringComparison.Ordinal) Then
+                ' C# leaves out the last select of an ordered query, VB always selects and so gives an IEnumerable
+                asClause = Nothing
+            End If
             If visitor.IsLocalLikeVariable(variableDeclaration) AndAlso visitor.InferIsOn AndAlso TypeOf asClause Is VBS.SimpleAsClauseSyntax AndAlso
                InitializerTypeIsInferred(variableDeclaration, variable.Initializer.Value, model) Then
                 asClause = Nothing
