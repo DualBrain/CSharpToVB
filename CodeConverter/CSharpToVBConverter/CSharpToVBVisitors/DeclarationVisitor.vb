@@ -412,6 +412,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             ''' <param name="node"></param>
             ''' <returns></returns>
+            ''' <summary>
+            ''' A readonly accessor of a struct has no VB equivalent.
+            ''' </summary>
+            Private Shared Function RemoveReadOnly(modifiers As SyntaxTokenList) As SyntaxTokenList
+                Return CS.SyntaxFactory.TokenList(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(CS.SyntaxKind.ReadOnlyKeyword)))
+            End Function
+
             Public Overrides Function VisitConversionOperatorDeclaration(node As CSS.ConversionOperatorDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If Not node.CheckedKeyword.IsKind(CS.SyntaxKind.None) Then
                     Return FlagUnsupportedStatements(node, "checked conversion operators", commentOutOriginalStatements:=True)
@@ -1323,8 +1330,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             If (Not node.Modifiers.Contains(CS.SyntaxKind.AbstractKeyword)) AndAlso csAccessors.Count = 2 AndAlso
                             csAccessors(0).Body Is Nothing AndAlso csAccessors(0).ExpressionBody Is Nothing AndAlso
                             csAccessors(1).Body Is Nothing AndAlso csAccessors(1).ExpressionBody Is Nothing Then
-                                Dim getModifiers As List(Of SyntaxToken) = ConvertModifiers(csAccessors(0).Modifiers, localIsModule, context).ToList
-                                Dim setModifiers As List(Of SyntaxToken) = ConvertModifiers(csAccessors(1).Modifiers, localIsModule, context).ToList
+                                Dim getModifiers As List(Of SyntaxToken) = ConvertModifiers(RemoveReadOnly(csAccessors(0).Modifiers), localIsModule, context).ToList
+                                Dim setModifiers As List(Of SyntaxToken) = ConvertModifiers(RemoveReadOnly(csAccessors(1).Modifiers), localIsModule, context).ToList
                                 Dim propertyStatementLeadingTrivia As New SyntaxTriviaList
                                 Dim getModifierStr As String = If(getModifiers.Any, getModifiers(0).ValueText, "")
                                 Dim setModifierStr As String = If(setModifiers.Any, setModifiers(0).ValueText, "")
@@ -1390,7 +1397,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If node.AccessorList IsNot Nothing AndAlso csAccessors.Count = 1 Then
                         Select Case csAccessors(0).Keyword.RawKind
                             Case CS.SyntaxKind.GetKeyword
-                                csModifiers = csModifiers.Add(s_csReadOnlyKeyword)
+                                If Not csModifiers.Any(CS.SyntaxKind.ReadOnlyKeyword) Then
+                                    csModifiers = csModifiers.Add(s_csReadOnlyKeyword)
+                                End If
                             Case CS.SyntaxKind.SetKeyword
                                 isWriteOnly = True
                             Case Else

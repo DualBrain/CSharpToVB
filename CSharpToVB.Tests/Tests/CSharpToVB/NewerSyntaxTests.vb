@@ -2207,6 +2207,45 @@ End Module")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbReadonlyStructMembers()
+            TestConversionCSharpToVisualBasic("public struct Vector2D
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public readonly double Length() => System.Math.Sqrt(X * X + Y * Y);
+    public readonly override string ToString() => ""v"";
+    public readonly double Sum { get { return X + Y; } }
+    public double Z { readonly get => X; set { X = value; } }
+}",
+"Public Structure Vector2D
+
+    Public Property X As Double
+    Public Property Y As Double
+    Public Function Length() As Double
+        Return Math.Sqrt(X * X + Y * Y)
+    End Function
+    Public Overrides Function ToString() As String
+        Return ""v""
+    End Function
+    Public ReadOnly Property Sum As Double
+        Get
+            Return X + Y
+        End Get
+    End Property
+    Public Property Z As Double
+        Get
+            Return X
+        End Get
+
+        Set(value As Double)
+            X = value
+        End Set
+    End Property
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

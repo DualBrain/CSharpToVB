@@ -69,6 +69,10 @@ Public Module AttributeAndModifierSupport
                 If context = TokenContext.Struct Then
                     Return EmptyToken
                 End If
+                If context = TokenContext.Member OrElse context = TokenContext.Local Then
+                    ' A readonly struct member (method, accessor, ...) has no VB equivalent, a readonly property is already ReadOnly
+                    Return EmptyToken
+                End If
                 Return ReadOnlyKeyword
             Case CS.SyntaxKind.OverrideKeyword
                 Return OverridesKeyword
