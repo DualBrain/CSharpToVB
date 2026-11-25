@@ -77,7 +77,7 @@ Partial Class SplashScreen1
         Me.Version.Name = "Version"
         Me.Version.Size = New Size(140, 15)
         Me.Version.TabIndex = 1
-        Me.Version.Text = "Version: {0}.{1:00}.{2}.{3}"
+        Me.Version.Text = "Version"
         Me.Version.TextAlign = ContentAlignment.MiddleLeft
         '
         'ApplicationTitle
