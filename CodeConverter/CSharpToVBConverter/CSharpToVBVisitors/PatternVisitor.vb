@@ -407,7 +407,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                         ' o is T (discard): nothing to assign
                         If TypeOf declarationPattern.Designation Is CSS.DiscardDesignationSyntax Then
-                            Return Me.TypeTestExpression(node.Expression, vbExpr, varType)
+                            Return Me.TypeTestExpression(node.Expression, vbExpr, varType, declarationPattern.Type)
                         End If
 
                         ' o is T t: declare t before the statement, assigned from o, and test the result.
@@ -428,7 +428,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim testedType As String = If(TypeOf varType Is VBS.NullableTypeSyntax, DirectCast(varType, VBS.NullableTypeSyntax).ElementType.WithoutTrivia.ToString, varType.WithoutTrivia.ToString)
                             initializer = Factory.ParseExpression($"If(TypeOf {vbExpr.WithoutTrivia.ToString} Is {testedType}, DirectCast({vbExpr.WithoutTrivia.ToString}, {varType.WithoutTrivia.ToString}), Nothing)")
                         End If
-                        Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Me.TypeTestExpression(node.Expression, vbExpr, varType))
+                        Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Me.TypeTestExpression(node.Expression, vbExpr, varType, declarationPattern.Type))
                     Case TypeOf pattern Is CSS.ConstantPatternSyntax
                         Dim constantOfPattern As CSS.ExpressionSyntax = DirectCast(pattern, CSS.ConstantPatternSyntax).Expression
                         If Not constantOfPattern.IsKind(CS.SyntaxKind.NullLiteralExpression) AndAlso _semanticModel.GetConstantValue(constantOfPattern).HasValue Then

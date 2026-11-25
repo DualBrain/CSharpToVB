@@ -1186,7 +1186,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 newLeadingTrivia = newLeadingTrivia.AddRange(rightNode.GetLeadingTrivia)
                                 rightNode = rightNode.WithoutTrivia.WithTrailingTrivia(SpaceTrivia)
                             End If
-                            Return Me.TypeTestExpression(node.Left, DirectCast(leftNode, ExpressionSyntax), DirectCast(rightNode, TypeSyntax)).WithLeadingTrivia(newLeadingTrivia)
+                            Return Me.TypeTestExpression(node.Left, DirectCast(leftNode, ExpressionSyntax), DirectCast(rightNode, TypeSyntax), TryCast(node.Right, CSS.TypeSyntax)).WithLeadingTrivia(newLeadingTrivia)
                         Case CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression
                             Dim otherArgument As ExpressionSyntax = Nothing
                             If node.Left.IsKind(CS.SyntaxKind.NullLiteralExpression) Then

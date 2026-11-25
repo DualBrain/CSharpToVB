@@ -5839,6 +5839,58 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTypeTestOfValueSubject()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    static string A(int n) { switch (n) { case 1: return ""one""; case int m when m > 100: return ""big""; default: return ""many""; } }
+    static bool D(int n) => n is int;
+    static bool E(int n, out int r) { if (n is int k) { r = k; return true; } r = 0; return false; }
+    static bool F(DateTime d) => d is IComparable;
+    static bool G(int n) => n is long;
+}",
+"Imports System.Runtime.InteropServices
+
+Class C
+
+    Private Shared Function A(n As Integer) As String
+        Select Case True
+            Case n = 1
+                Return ""one""
+            Case True AndAlso (DirectCast(n, Integer)) > 100
+                Dim m As Integer = CType(n, Integer)
+                Return ""big""
+            Case Else
+                Return ""many""
+        End Select
+    End Function
+
+    Private Shared Function D(n As Integer) As Boolean
+        Return True
+    End Function
+
+    Private Shared Function E(n As Integer, <Out> ByRef r As Integer) As Boolean
+        Dim k As Integer = If(TypeOf n Is Integer, DirectCast(n, Integer), Nothing)
+        If True Then
+            r = k
+            Return True
+        End If
+
+        r = 0
+        Return False
+    End Function
+
+    Private Shared Function F(d1 As DateTime) As Boolean
+        Return True
+    End Function
+
+    Private Shared Function G(n As Integer) As Boolean
+        Return True
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

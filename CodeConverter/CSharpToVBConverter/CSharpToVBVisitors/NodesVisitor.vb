@@ -34,8 +34,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' The type test of C# "x is T": a nullable value x has a value (TypeOf can't test a Nullable), and T? is tested as T
             ''' </summary>
-            Friend Function TypeTestExpression(csSubject As CSS.ExpressionSyntax, vbSubject As VBS.ExpressionSyntax, testedType As VBS.TypeSyntax) As VBS.ExpressionSyntax
+            Friend Function TypeTestExpression(csSubject As CSS.ExpressionSyntax, vbSubject As VBS.ExpressionSyntax, testedType As VBS.TypeSyntax, Optional csTestedType As CSS.TypeSyntax = Nothing) As VBS.ExpressionSyntax
                 Dim subjectType As ITypeSymbol = _semanticModel.GetTypeInfo(csSubject).Type
+                If subjectType IsNot Nothing AndAlso subjectType.IsValueType AndAlso subjectType.OriginalDefinition.SpecialType <> SpecialType.System_Nullable_T AndAlso csTestedType IsNot Nothing Then
+                    ' TypeOf needs a reference type; what a value has for a type is known without a test
+                    Dim testedSymbol As ITypeSymbol = _semanticModel.GetTypeInfo(csTestedType).Type
+                    If testedSymbol IsNot Nothing AndAlso Not testedSymbol.IsErrorType Then
+                        Dim isMatch As Boolean = DirectCast(_semanticModel.Compilation, CS.CSharpCompilation).ClassifyConversion(subjectType, testedSymbol).IsImplicit
+                        Return If(isMatch, DirectCast(Factory.TrueLiteralExpression(TrueKeyword), VBS.ExpressionSyntax), Factory.FalseLiteralExpression(FalseKeyword)).WithTriviaFrom(vbSubject)
+                    End If
+                End If
                 If subjectType IsNot Nothing AndAlso subjectType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
                     Return Factory.SimpleMemberAccessExpression(vbSubject.WithoutTrivia, Factory.IdentifierName("HasValue")).WithTriviaFrom(vbSubject)
                 End If

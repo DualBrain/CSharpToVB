@@ -700,13 +700,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                                 Dim switchExpr As ExpressionSyntax = DirectCast(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression.Accept(_nodesVisitor), ExpressionSyntax)
                                 If TypeOf pattern.Designation Is CSS.DiscardDesignationSyntax Then
-                                    caseLabelExpr = Factory.TypeOfIsExpression(switchExpr, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax))
+                                    caseLabelExpr = _nodesVisitor.TypeTestExpression(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression, switchExpr, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax), pattern.Type)
                                 Else
                                     leadingStatements.Add(FactoryDimStatement(variableNameToken,
                                                                                 Factory.SimpleAsClause(type),
                                                                                 Factory.EqualsValue(Factory.CTypeExpression(switchExpr, type))
                                                                                 ))
-                                    caseLabelExpr = Factory.TypeOfIsExpression(switchExpr.WithoutTrivia, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax))
+                                    caseLabelExpr = _nodesVisitor.TypeTestExpression(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression, switchExpr.WithoutTrivia, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax), pattern.Type)
                                     If caseLabelWhenExpr IsNot Nothing Then
                                         ' Part of the condition, so a false condition moves on to the next case
                                         Dim castSwitchValue As ExpressionSyntax = Factory.DirectCastExpression(switchExpr.WithoutTrivia, CType(pattern.Type.Accept(_nodesVisitor), TypeSyntax))
