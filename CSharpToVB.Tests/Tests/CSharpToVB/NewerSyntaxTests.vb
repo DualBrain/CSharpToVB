@@ -4373,6 +4373,70 @@ public class IndexRange22
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRecordPositionalDeconstruction()
+            TestConversionCSharpToVisualBasic("public record PersonRec(string First, string Last);
+public class RecUse1
+{
+    public string M(PersonRec q)
+    {
+        var (f, l) = q;
+        return f + l;
+    }
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Class PersonRec
+
+    Public Property First As String
+
+    Public Property Last As String
+
+    Sub New(First As String, Last As String)
+        Me.First = First
+        Me.Last = Last
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As PersonRec
+        Return DirectCast(Me.MemberwiseClone, PersonRec)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As PersonRec = TryCast(anotherObject, PersonRec)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As PersonRec) As Boolean
+        If Not Me.First.Equals(anotherRecord.First) Then Return False
+        If Not Me.Last.Equals(anotherRecord.Last) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""PersonRec = {{ First = {Me.First}, Last = {Me.Last} }}""
+    End Function
+End Class
+
+Public Class RecUse1
+
+    Public Function M(q As PersonRec) As String
+
+        Dim TempVar As PersonRec = q
+        Dim f = TempVar.First
+        Dim l = TempVar.Last
+        Return f & l
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

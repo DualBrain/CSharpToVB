@@ -868,7 +868,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Else
                                 End If
                             End If
-                            initializer = Factory.EqualsValue(Factory.InvocationExpression(Factory.ParseExpression($"{identifierName}.item{variableIndex + 1}")))
+                            Dim memberName As String = $"item{variableIndex + 1}"
+                            ' A record deconstructs into its positional properties, which are named like the Deconstruct parameters
+                            If rightTypeInfo.Type IsNot Nothing AndAlso Not rightTypeInfo.Type.IsTupleType Then
+                                Dim deconstruct As IMethodSymbol = rightTypeInfo.Type.GetMembers("Deconstruct").OfType(Of IMethodSymbol).FirstOrDefault(Function(m As IMethodSymbol) m.Parameters.Length = variableNames.Count)
+                                If deconstruct IsNot Nothing Then
+                                    Dim parameterName As String = deconstruct.Parameters(variableIndex).Name
+                                    Dim matchingProperty As IPropertySymbol = rightTypeInfo.Type.GetMembers().OfType(Of IPropertySymbol).FirstOrDefault(Function(pr As IPropertySymbol) String.Equals(pr.Name, parameterName, StringComparison.OrdinalIgnoreCase))
+                                    If matchingProperty IsNot Nothing Then
+                                        memberName = matchingProperty.Name
+                                    End If
+                                End If
+                            End If
+                            initializer = Factory.EqualsValue(Factory.InvocationExpression(Factory.ParseExpression($"{identifierName}.{memberName}")))
 
                             statementList = statementList.Add(FactoryDimStatement(variableNames(variableIndex), asClause, initializer))
                         Next
