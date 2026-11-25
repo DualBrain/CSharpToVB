@@ -5574,6 +5574,43 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCharIncrement()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    void M()
+    {
+        for (char c = 'a'; c <= 'e'; c++) { Console.Write(c); }
+        char d = 'z';
+        d--;
+        d++;
+        ++d;
+        var s = ""text"";
+        char e = s[0];
+        e++;
+    }
+}",
+"Class C
+
+    Private Sub M()
+        Dim c1 As Char = ""a""c
+        While c1 <= ""e""c
+            Console.Write(c1)
+            c1 = ChrW(AscW(c1) + 1)
+        End While
+
+        Dim d = ""z""c
+        d = ChrW(AscW(d) - 1)
+        d = ChrW(AscW(d) + 1)
+        d = ChrW(AscW(d) + 1)
+        Dim s = ""text""
+        Dim e = s(0)
+        e = ChrW(AscW(e) + 1)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

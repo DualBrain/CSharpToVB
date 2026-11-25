@@ -2563,9 +2563,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Try
                         Dim operandTypeInfo As TypeInfo = _semanticModel.GetTypeInfo(node.Operand)
                         If operandTypeInfo.ConvertedType.ToString = "char" Then
-                            Dim convertedOperandExpression As ExpressionSyntax = Factory.ParseExpression($"ChrW(AscW({leftExpr}))").WithTriviaFrom(leftExpr)
                             kind = If(kind = VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.AddExpression, VB.SyntaxKind.SubtractExpression)
-                            Dim mathExpression As ExpressionSyntax = Factory.BinaryExpression(kind, convertedOperandExpression, kind.GetOperatorToken(isReferenceType:=False), OneExpression)
+                            ' the next character is ChrW(AscW(c) + 1)
+                            Dim codePoint As ExpressionSyntax = Factory.BinaryExpression(kind, FactoryAscW(leftExpr.WithoutTrivia), kind.GetOperatorToken(isReferenceType:=False), OneExpression)
+                            Dim mathExpression As ExpressionSyntax = Factory.ParseExpression($"ChrW({codePoint})").WithTriviaFrom(leftExpr)
                             Return Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
                                                                leftExpr,
                                                                EqualsToken,
@@ -2633,6 +2634,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.ParseExpression($"-{operand}")
                 End If
                 Dim vbOperandExpression As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
+                If (kind = VB.SyntaxKind.AddAssignmentStatement OrElse kind = VB.SyntaxKind.SubtractAssignmentStatement) AndAlso
+                   (TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax) AndAlso
+                   _semanticModel.GetTypeInfo(node.Operand).Type?.SpecialType = SpecialType.System_Char Then
+                    ' ++c on a Char: the next character is ChrW(AscW(c) + 1)
+                    Dim stepKind As VB.SyntaxKind = If(kind = VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.AddExpression, VB.SyntaxKind.SubtractExpression)
+                    Dim codePoint As ExpressionSyntax = Factory.BinaryExpression(stepKind, FactoryAscW(vbOperandExpression.WithoutTrivia), stepKind.GetOperatorToken(isReferenceType:=False), OneExpression)
+                    Return Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
+                                                       vbOperandExpression.WithoutTrivia, EqualsToken,
+                                                       Factory.ParseExpression($"ChrW({codePoint})")).WithConvertedTriviaFrom(node)
+                End If
                 If TypeOf node.Parent Is CSS.ExpressionStatementSyntax Then
                     Return Factory.AssignmentStatement(kind,
                                                        vbOperandExpression, kind.GetOperatorToken(isReferenceType:=False),
