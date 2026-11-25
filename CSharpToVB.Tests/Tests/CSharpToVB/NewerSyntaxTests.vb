@@ -6558,6 +6558,54 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbPostfixIncrementInIndexer()
+            TestConversionCSharpToVisualBasic("class C
+{
+    bool M(string s)
+    {
+        int i = 0, j = s.Length - 1;
+        while (i < j) { if (char.ToLower(s[i++]) != char.ToLower(s[j--])) return false; }
+        return true;
+    }
+    int N(int[] a)
+    {
+        int i = 0;
+        int x = a[i++];
+        int y = a[i++] + a[i++];
+        return x + y + a[i--];
+    }
+}",
+"Class C
+
+    Private Function M(s As String) As Boolean
+        Dim i = 0, j = s.Length - 1
+        While i < j
+            Dim tempVar = i
+            i += 1
+            Dim tempVar1 = j
+            j -= 1
+            If Char.ToLower(s(tempVar)) <> Char.ToLower(s(tempVar1)) Then
+                Return False
+            End If
+        End While
+
+        Return True
+    End Function
+
+    Private Function N(a As Integer()) As Integer
+        Dim i = 0
+        Dim tempVar2 = i
+        i += 1
+        Dim x = a(tempVar2)
+        Dim y = a(Math.Min(Threading.Interlocked.Increment(i), i - 1)) + a(Math.Min(Threading.Interlocked.Increment(i), i - 1))
+        Dim tempVar3 = i
+        i -= 1
+        Return x + y + a(tempVar3)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

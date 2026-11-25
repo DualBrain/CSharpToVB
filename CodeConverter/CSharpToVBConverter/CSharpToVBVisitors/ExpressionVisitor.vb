@@ -2685,8 +2685,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' x++ or ++x used as a value, in a statement where its increment can simply come first, becomes statements of its own
             ''' (Dim temp = x, x += 1, then temp is used) instead of an Interlocked call.
             ''' </summary>
+            Private ReadOnly _hoistedIncrements As New Dictionary(Of CSS.ExpressionSyntax, ExpressionSyntax)
+
             Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax) As Boolean
                 result = Nothing
+                ' a node can be converted more than once, its increment must only come once, and the value it had before must not be read again
+                If _hoistedIncrements.TryGetValue(node, result) Then
+                    Return True
+                End If
                 Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
                 If operandType Is Nothing OrElse Not (operandType.SpecialType >= SpecialType.System_SByte AndAlso operandType.SpecialType <= SpecialType.System_Double) OrElse
                    operandType.SpecialType = SpecialType.System_Char OrElse operandType.SpecialType = SpecialType.System_Boolean Then
@@ -2750,6 +2756,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     statementWithIssue.AddMarker(incrementStatement, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                     result = operandText
                 End If
+                _hoistedIncrements(node) = result
                 Return True
             End Function
 
