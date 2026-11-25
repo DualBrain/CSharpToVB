@@ -66,7 +66,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' params needs an array in VB, a span of the same elements is the closest
                 If node.Modifiers.Any(CS.SyntaxKind.ParamsKeyword) AndAlso node.Type IsNot Nothing Then
                     Dim paramsType As INamedTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node.Type).Type, INamedTypeSymbol)
-                    If paramsType IsNot Nothing AndAlso (paramsType.Name = "Span" OrElse paramsType.Name = "ReadOnlySpan") AndAlso paramsType.TypeArguments.Length = 1 Then
+                    ' A C# 13 params collection: arrays convert to these interfaces, so the body still compiles
+                    If paramsType IsNot Nothing AndAlso paramsType.TypeArguments.Length = 1 AndAlso
+                       {"Span", "ReadOnlySpan", "IEnumerable", "IReadOnlyCollection", "IReadOnlyList", "ICollection", "IList"}.Contains(paramsType.Name) Then
                         returnType = Factory.ParseTypeName($"{paramsType.TypeArguments(0).ConvertToType}()").WithTriviaFrom(returnType)
                     End If
                 End If

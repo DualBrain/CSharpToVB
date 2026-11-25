@@ -4181,6 +4181,31 @@ End Class")
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbParamsInterfaceCollections()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class ParamsColl54
+{
+    public static void Show(params IEnumerable<string> xs) { foreach (var x in xs) Console.WriteLine(x); }
+    public static int Count(params IReadOnlyList<int> xs) { return xs.Count; }
+}",
+"Imports System.Collections.Generic
+
+Public Class ParamsColl54
+
+    Public Shared Sub Show(ParamArray xs As String())
+        For Each x As String In xs
+            Console.WriteLine(x)
+        Next
+    End Sub
+
+    Public Shared Function Count(ParamArray xs As Integer()) As Integer
+        Return xs.Count
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
