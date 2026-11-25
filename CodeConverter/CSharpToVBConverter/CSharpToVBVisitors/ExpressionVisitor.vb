@@ -2456,7 +2456,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList?.Accept(Me), ArgumentListSyntax)
                 If argumentList IsNot Nothing Then
                     If type1.ToString.EndsWith("EventHandler", StringComparison.Ordinal) AndAlso
-                        argumentList.Arguments.Count = 1 Then
+                        argumentList.Arguments.Count = 1 AndAlso Not DirectCast(argumentList.Arguments(0), SimpleArgumentSyntax).Expression.IsKind(VB.SyntaxKind.AddressOfExpression) Then
                         argumentList = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(Factory.AddressOfExpression(DirectCast(argumentList.Arguments(0), SimpleArgumentSyntax).Expression))))
                     End If
                     type1 = type1.WithTrailingTrivia(SpaceTrivia)

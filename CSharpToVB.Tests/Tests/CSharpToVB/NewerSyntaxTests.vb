@@ -6367,6 +6367,34 @@ class Ev
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNewEventHandlerOfMethod()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    void M()
+    {
+        EventHandler eh = new EventHandler(Handle);
+        Action a = new Action(Run);
+    }
+    void Handle(object s, EventArgs e) { }
+    void Run() { }
+}",
+"Class C
+
+    Private Sub M()
+        Dim eh As New EventHandler(AddressOf Handle)
+        Dim a As New Action(AddressOf Run)
+    End Sub
+
+    Private Sub Handle(s As Object, e As EventArgs)
+    End Sub
+
+    Private Sub Run()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
