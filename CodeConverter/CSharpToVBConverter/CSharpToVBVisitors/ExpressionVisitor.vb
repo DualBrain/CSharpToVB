@@ -2894,7 +2894,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <returns></returns>ThrowExpressionSyntax
             ''' <remarks>Added by PC</remarks>
             Public Overrides Function VisitSizeOfExpression(node As CSS.SizeOfExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Return Factory.ParseExpression($"Len(New {node.Type}()) ")
+                Dim knownSize As Object = _semanticModel.GetConstantValue(node).Value
+                If knownSize IsNot Nothing Then
+                    ' the size of int, long and the like is a constant
+                    Return Factory.ParseExpression(Convert.ToString(knownSize, Globalization.CultureInfo.InvariantCulture)).WithConvertedTriviaFrom(node)
+                End If
+                Return Factory.ParseExpression($"System.Runtime.InteropServices.Marshal.SizeOf(GetType({node.Type.Accept(Me).WithoutTrivia}))").WithConvertedTriviaFrom(node)
             End Function
 
             Public Overrides Function VisitThisExpression(node As CSS.ThisExpressionSyntax) As VB.VisualBasicSyntaxNode

@@ -6462,6 +6462,39 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSizeOf()
+            TestConversionCSharpToVisualBasic("using System.Runtime.InteropServices;
+struct Pt { public int X, Y; }
+class C
+{
+    int M()
+    {
+        return sizeof(int) + sizeof(long) + sizeof(byte) + sizeof(char) + Marshal.SizeOf(typeof(Pt));
+    }
+    unsafe int N() { return sizeof(Pt); }
+}",
+"Imports System.Runtime.InteropServices
+
+Structure Pt
+
+    Public X, Y As Integer
+
+End Structure
+
+Class C
+
+    Private Function M() As Integer
+        Return 4 + 8 + 1 + 2 + Marshal.SizeOf(GetType(Pt))
+    End Function
+
+    ' TODO: Visual Basic does not support unsafe Functions.
+    ' Original statement:
+    ' unsafe int N() { return sizeof(Pt); }
+
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
