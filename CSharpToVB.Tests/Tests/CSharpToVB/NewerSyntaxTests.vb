@@ -7329,6 +7329,27 @@ End Class")
         Dim g = Not a
     End Sub
 End Class")
-        End SubEnd Class
+        End Sub
+
+        <Fact>
+        Public Shared Sub LongAndFloatTypesOfConditionalLocals()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void F(int a, float x)
+    {
+        var f = a > 0 ? (long)1 : a;
+        var g = a > 0 ? x : 2f;
+    }
+}",
+"Class C
+
+    Private Sub F(a As Integer, x As Single)
+        Dim f1 As Long = If(a > 0, CLng(Fix(1)), a)
+        Dim g As Single = If(a > 0, x, 2F)
+    End Sub
+End Class")
+        End Sub
+
+    End Class
 
 End Namespace

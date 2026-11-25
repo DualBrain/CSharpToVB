@@ -255,6 +255,10 @@ Public Module TypeConverterSupport
                 returnType = PredefinedTypeDouble
             Case "INT", "Integer"
                 returnType = PredefinedTypeInteger
+            Case "LONG"
+                returnType = PredefinedTypeLong
+            Case "FLOAT", "SINGLE"
+                returnType = Factory.PredefinedType(Factory.Token(VB.SyntaxKind.SingleKeyword))
             Case "SBYTE"
                 returnType = PredefinedTypeSByte
             Case "SHORT"
