@@ -477,7 +477,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         statementWithIssue.AddMarker(declarationToBeAdded,
                                                  StatementHandlingOption.PrependStatement, allowDuplicates:=True)
 
-                        Return designationIdent
+                        ' A var pattern matches everything, the variable is only declared
+                        Return Factory.TrueLiteralExpression(TrueKeyword)
                     Case TypeOf pattern Is CSS.RecursivePatternSyntax
                         Dim emptyStatementWithError As VBS.EmptyStatementSyntax = FlagUnsupportedStatements(statementWithIssue,
                                                                                         "Recursive Pattern Syntax",

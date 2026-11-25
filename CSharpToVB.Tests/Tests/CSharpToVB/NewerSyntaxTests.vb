@@ -2354,6 +2354,19 @@ End Module")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbIsVarPattern()
+            TestConversionCSharpToVisualBasic("public static class Pats { public static bool M(object o) => o is var x && x != null; }",
+"Public Module Pats
+
+    Public Function M(o As Object) As Boolean
+        Dim x = o
+        Return True AndAlso x IsNot Nothing
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace
