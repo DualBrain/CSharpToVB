@@ -396,7 +396,7 @@ End Namespace")
 
     NotInheritable Class Generator
 
-        Public Sub Initialize()
+        Public Shared Sub Initialize()
         End Sub
     End Class
 

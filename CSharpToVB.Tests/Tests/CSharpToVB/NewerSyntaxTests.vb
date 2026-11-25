@@ -6130,6 +6130,58 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNestedStaticClassMembers()
+            TestConversionCSharpToVisualBasic("class Outer
+{
+    static class St
+    {
+        public static int F;
+        public const int K = 1;
+        public static void M() { }
+        public static int P { get; set; }
+        static St() { }
+    }
+    public static class Deep { public static string Name = ""x""; public static class Inner { public static int Z; } }
+}
+static class Top { public static int F; public static void M() { } }",
+"Class Outer
+
+    NotInheritable Class St
+
+        Public Shared F As Integer
+
+        Public Const K As Integer = 1
+
+        Public Shared Sub M()
+        End Sub
+
+        Public Shared Property P As Integer
+
+        Shared Sub New()
+        End Sub
+    End Class
+
+    Public NotInheritable Class Deep
+
+        Public Shared Name As String = ""x""
+
+        Public NotInheritable Class Inner
+
+            Public Shared Z As Integer
+        End Class
+    End Class
+End Class
+
+Module Top
+
+    Public F As Integer
+    Public Sub M()
+    End Sub
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace

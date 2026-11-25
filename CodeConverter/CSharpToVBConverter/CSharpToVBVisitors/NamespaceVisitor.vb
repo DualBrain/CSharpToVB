@@ -346,7 +346,8 @@ End Function
                         _originalRequest.UsedStacks.Push(_usedIdentifiers)
                         _usedIdentifiers.Clear()
                     End If
-                    _isModuleStack.Push(node.Modifiers.Contains(CS.SyntaxKind.StaticKeyword) And node.TypeParameterList Is Nothing)
+                    ' a static class inside of another type can't be a Module, its members stay Shared
+                    _isModuleStack.Push(node.Modifiers.Contains(CS.SyntaxKind.StaticKeyword) And node.TypeParameterList Is Nothing And Not TypeOf node.Parent Is CSS.TypeDeclarationSyntax)
                     If _originalRequest.ImplementedMembers.Any Then
                         _originalRequest.ImplementedMembersStack.Push(_originalRequest.ImplementedMembers)
                         _originalRequest.ImplementedMembers = (New List(Of (type As INamedTypeSymbol, members As ImmutableArray(Of ISymbol)))).ToImmutableArray
