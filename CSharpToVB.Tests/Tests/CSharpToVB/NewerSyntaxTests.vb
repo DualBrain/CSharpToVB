@@ -5891,6 +5891,30 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbVolatileFieldHasNoAttribute()
+            TestConversionCSharpToVisualBasic("class C
+{
+    private volatile int flag;
+    // keep
+    public static volatile bool Done;
+    void M() { flag = 1; }
+}",
+"Class C
+
+    ' TODO TASK: VB has no equivalent to the C# volatile modifier, use System.Threading.Volatile.Read and Write to access this field.
+    Private flag As Integer
+
+    ' TODO TASK: VB has no equivalent to the C# volatile modifier, use System.Threading.Volatile.Read and Write to access this field.
+    ' keep
+    Public Shared Done As Boolean
+
+    Private Sub M()
+        flag = 1
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

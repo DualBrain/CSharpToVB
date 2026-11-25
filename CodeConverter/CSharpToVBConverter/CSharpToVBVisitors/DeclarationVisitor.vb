@@ -642,11 +642,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim newLeadingTrivia As New SyntaxTriviaList
                 Dim attributes As New SyntaxList(Of VBS.AttributeListSyntax)
                 If node.Modifiers.Contains(CS.SyntaxKind.VolatileKeyword) Then
-                    Dim name As VBS.TypeSyntax = Factory.ParseTypeName("Volatile")
-                    Dim volatileAttribute As SeparatedSyntaxList(Of VBS.AttributeSyntax) = Factory.SingletonSeparatedList(Factory.Attribute(name))
-                    newLeadingTrivia = newLeadingTrivia.Add(Factory.CommentTrivia("' TODO TASK: VB has no direct equivalent to C# Volatile Modifier, an Attribute was substituted."))
-                    attributes = attributes.Add(Factory.AttributeList(volatileAttribute).WithLeadingTrivia(newLeadingTrivia))
-                    newLeadingTrivia = New SyntaxTriviaList
+                    ' There is no Volatile attribute in .NET to substitute, so the field is left as it is with a reminder
+                    newLeadingTrivia = newLeadingTrivia.Add(Factory.CommentTrivia("' TODO TASK: VB has no equivalent to the C# volatile modifier, use System.Threading.Volatile.Read and Write to access this field.")).Add(VbEolTrivia)
                 End If
                 If node.AttributeLists.Any Then
                     newLeadingTrivia = newLeadingTrivia.AddRange(node.AttributeLists(0).GetLeadingTrivia.ConvertTriviaList())
