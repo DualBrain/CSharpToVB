@@ -313,7 +313,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitAnonymousObjectMemberDeclarator(node As CSS.AnonymousObjectMemberDeclaratorSyntax) As VB.VisualBasicSyntaxNode
                 If node?.NameEquals Is Nothing Then
-                    Return Factory.InferredFieldInitializer(DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)).WithConvertedTriviaFrom(node)
+                    Dim inferredExpression As VBS.ExpressionSyntax = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)
+                    If TypeOf inferredExpression Is VBS.IdentifierNameSyntax AndAlso inferredExpression.WithoutTrivia.ToString = "Key" AndAlso TypeOf node.Expression Is CSS.MemberAccessExpressionSyntax Then
+                        ' g.Key of a group by, which is only Key in VB, can't be inferred
+                        Return Factory.NamedFieldInitializer(KeyKeyword, DotToken, Factory.IdentifierName("Key"), EqualsToken, inferredExpression.WithoutTrivia).WithConvertedTriviaFrom(node)
+                    End If
+                    Return Factory.InferredFieldInitializer(inferredExpression).WithConvertedTriviaFrom(node)
                 Else
                     Dim nameWithTrivia As VBS.IdentifierNameSyntax = DirectCast(node.NameEquals.Name.Accept(Me), VBS.IdentifierNameSyntax)
                     Return Factory.NamedFieldInitializer(KeyKeyword,

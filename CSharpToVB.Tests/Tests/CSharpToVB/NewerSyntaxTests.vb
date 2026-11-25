@@ -3920,6 +3920,40 @@ Public Class Tagged90b
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbQueryGroupKeyInferredName()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Linq;
+public class Anon91
+{
+    public void M(string[] names)
+    {
+        var q = from n in names
+                let u = n.ToUpper()
+                where u.Length > 1
+                orderby u descending
+                group n by n.Length into g
+                select new { g.Key, Items = g.ToList(), Count = g.Count() };
+        foreach (var x in q) Console.WriteLine($""{x.Key} {x.Count}"");
+    }
+}",
+"Imports System.Linq
+
+Public Class Anon91
+
+    Public Sub M(names As String())
+        Dim q = From n In names
+                Let u = n.ToUpper()
+                Where u.Length > 1
+                Order By u
+                Group n By Key = n.Length Into g = Group Select New With {Key .Key = Key, Key .Items = g.ToList(), Key .Count = g.Count()}
+        For Each x In q
+            Console.WriteLine($""{x.Key} {x.Count}"")
+        Next
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
