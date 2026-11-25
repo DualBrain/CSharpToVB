@@ -2628,7 +2628,7 @@ Class MathClass
         Dim m As New MathClass
 
         ' Delegate instantiation using ""MultiplyNumbers""
-        Dim d As MultiplyCallback = m.MultiplyNumbers
+        Dim d As MultiplyCallback = AddressOf m.MultiplyNumbers
 
         ' Invoke the delegate object.
         Console.WriteLine(""Invoking the delegate using 'MultiplyNumbers':"")
@@ -4506,6 +4506,28 @@ Public Class LambdaRet12
         Dim g As Func(Of Collections.Generic.List(Of Integer)) = Function() New Collections.Generic.List(Of Integer)() From {1}
         Dim l As New List(Of String)() From {""a"", ""b""}
         Console.WriteLine(g().Count + l.Count)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbMemberAccessMethodGroup()
+            TestConversionCSharpToVisualBasic("using System;
+public class MethodGroup13
+{
+    public void M()
+    {
+        var g = Console.ReadLine;
+        var text = g();
+        int n = Math.Abs(-1);
+    }
+}",
+"Public Class MethodGroup13
+
+    Public Sub M()
+        Dim g As Func(Of String) = AddressOf Console.ReadLine
+        Dim text As String = g()
+        Dim n As Integer = Math.Abs(-1)
     End Sub
 End Class")
         End Sub

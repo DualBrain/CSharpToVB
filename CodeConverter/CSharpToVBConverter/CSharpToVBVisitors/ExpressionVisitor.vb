@@ -2131,6 +2131,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertMemberAccessExpression(node)
+                ' var f = Console.ReadLine; is a method group, which VB only converts to a delegate with AddressOf
+                If TypeOf node.Parent Is CSS.EqualsValueClauseSyntax AndAlso TypeOf converted Is ExpressionSyntax AndAlso
+                   TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IMethodSymbol Then
+                    Return Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
+                End If
+                Return converted
+            End Function
+
+            Private Function ConvertMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim groupIdentifier As CSS.IdentifierNameSyntax = TryCast(node.Expression, CSS.IdentifierNameSyntax)
                 If groupIdentifier IsNot Nothing AndAlso node.Name.Identifier.ValueText = "Key" AndAlso _groupContinuationNames.Contains(groupIdentifier.Identifier.ValueText) Then
                     Return Factory.IdentifierName("Key").WithConvertedTriviaFrom(node)
