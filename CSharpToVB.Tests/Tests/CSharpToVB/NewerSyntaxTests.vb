@@ -4839,6 +4839,29 @@ Public Class AsyncLambda97
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbParamsListCollection()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class ParamsList
+{
+    public static int Count(params List<int> xs) { return xs.Count; }
+    public int M() { return Count(1, 2); }
+}",
+"Imports System.Collections.Generic
+
+Public Class ParamsList
+
+    Public Shared Function Count(ParamArray xsItems As Integer()) As Integer
+        Dim xs As New Collections.Generic.List(Of Integer)(xsItems)
+        Return xs.Count
+    End Function
+
+    Public Function M() As Integer
+        Return Count(1, 2)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

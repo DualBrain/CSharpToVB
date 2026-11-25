@@ -786,6 +786,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         convertedMethod = methodBlock.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic can't make a ValueTask method Async, the return type was changed to Task."), VbEolTrivia))
                     End If
                 End If
+                ' params List(Of T) can't be a ParamArray, so the method takes an array and builds the collection first
+                If methodBlock IsNot Nothing Then
+                    For Each csParameter As IndexClass(Of CSS.ParameterSyntax) In node.ParameterList.Parameters.WithIndex
+                        If Not csParameter.Value.Modifiers.Any(CS.SyntaxKind.ParamsKeyword) OrElse csParameter.Value.Type Is Nothing Then
+                            Continue For
+                        End If
+                        Dim collectionType As INamedTypeSymbol = TryCast(_semanticModel.GetTypeInfo(csParameter.Value.Type).Type, INamedTypeSymbol)
+                        If collectionType Is Nothing OrElse collectionType.TypeArguments.Length <> 1 OrElse
+                           {"Span", "ReadOnlySpan", "IEnumerable", "IReadOnlyCollection", "IReadOnlyList", "ICollection", "IList"}.Contains(collectionType.Name) Then
+                            Continue For
+                        End If
+                        Dim vbParameter As VBS.ParameterSyntax = methodBlock.SubOrFunctionStatement.ParameterList.Parameters(csParameter.Index)
+                        Dim originalName As String = vbParameter.Identifier.Identifier.ValueText
+                        Dim itemsName As String = originalName & "Items"
+                        Dim arrayType As VBS.TypeSyntax = Factory.ParseTypeName($"{collectionType.TypeArguments(0).ConvertToType}()")
+                        Dim newParameter As VBS.ParameterSyntax = vbParameter.WithIdentifier(Factory.ModifiedIdentifier(itemsName)).WithAsClause(Factory.SimpleAsClause(arrayType.WithLeadingTrivia(SpaceTrivia)))
+                        Dim buildStatement As VBS.StatementSyntax = Factory.ParseExecutableStatement($"Dim {originalName} As New {collectionType.ConvertToType}({itemsName}){vbCrLf}")
+                        methodBlock = methodBlock.ReplaceNode(vbParameter, newParameter)
+                        methodBlock = methodBlock.WithStatements(methodBlock.Statements.Insert(0, buildStatement))
+                        convertedMethod = methodBlock
+                    Next
+                End If
                 Dim droppedConstraints As List(Of String) = node.ConstraintClauses.SelectMany(
                     Function(c As CSS.TypeParameterConstraintClauseSyntax) c.Constraints.OfType(Of CSS.TypeConstraintSyntax).Where(AddressOf IsDelegateOrEnumConstraint).Select(
                         Function(t As CSS.TypeConstraintSyntax) $"{c.Name}: {t.Type}")).ToList
