@@ -1884,7 +1884,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         orderedBlocks.Add(blocks(caseElseIndex))
                     End If
                     Dim expression As ExpressionSyntax = Nothing
-                    Dim patternSwitch As CSS.CasePatternSwitchLabelSyntax = TryCast(node.Sections(0).Labels(0), CSS.CasePatternSwitchLabelSyntax)
+                    Dim patternSwitch As CSS.CasePatternSwitchLabelSyntax = TryCast(node.Sections.FirstOrDefault()?.Labels.FirstOrDefault(), CSS.CasePatternSwitchLabelSyntax)
                     If SwitchSelectsTrue(node) Then
                         expression = Factory.TrueLiteralExpression(TrueKeyword)
                     ElseIf patternSwitch IsNot Nothing Then

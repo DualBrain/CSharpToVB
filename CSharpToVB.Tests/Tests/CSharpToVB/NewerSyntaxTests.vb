@@ -5525,6 +5525,29 @@ Sub G(x As Integer)
 End Sub", wrapTopLevelStatements:=False)
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbEmptySwitch()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void M(int n)
+    {
+        switch (n) { }
+        switch (n) { default: break; }
+    }
+}",
+"Class C
+
+    Private Sub M(n As Integer)
+        Select Case n
+        End Select
+
+        Select Case n
+            Case Else
+        End Select
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
