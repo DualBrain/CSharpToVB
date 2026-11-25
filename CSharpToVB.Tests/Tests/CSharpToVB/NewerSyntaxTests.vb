@@ -1120,7 +1120,7 @@ End Class")
                 Return s
             Case o Is Nothing
                 Return ""n""
-            Case o = 5
+            Case Object.Equals(o, 5)
                 Return ""five""
             Case Else
                 Return ""d""
@@ -5191,6 +5191,60 @@ End Class", compareText:=True)
                 tempVar = 3
             Case = ""e""
                 tempVar = 4
+            Case Else
+                tempVar = 0
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbObjectSubjectConstantPatterns()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int M(object o, string s)
+    {
+        if (o is 5) return 1;
+        if (o is not ""x"") return 2;
+        switch (o)
+        {
+            case 1: return 3;
+            case ""a"": return 4;
+            default: return 0;
+        }
+    }
+    int N(object o) => o switch { 1 => 1, ""z"" => 2, _ => 0 };
+}",
+"Class C
+
+    Private Function M(o As Object, s As String) As Integer
+        If Object.Equals(o, 5) Then
+            Return 1
+        End If
+
+        If Not (Object.Equals(o, ""x"")) Then
+            Return 2
+        End If
+
+        Select Case True
+            Case Object.Equals(o, 1)
+                Return 3
+            Case Object.Equals(o, ""a"")
+                Return 4
+            Case Else
+                Return 0
+        End Select
+    End Function
+
+    Private Function N(o As Object) As Integer
+        Dim tempVar As Integer
+        Select True
+            Case Object.Equals(o, 1)
+                tempVar = 1
+            Case Object.Equals(o, ""z"")
+                tempVar = 2
             Case Else
                 tempVar = 0
         End Select

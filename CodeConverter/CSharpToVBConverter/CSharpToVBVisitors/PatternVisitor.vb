@@ -112,9 +112,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ' a bare type, as in Action => ..., is a type test
                             condition = $"TypeOf {subject} Is {constantExpression.Accept(Me).WithoutTrivia}"
                         Else
-                            condition = If(_semanticModel.GetTypeInfo(constantExpression).Type?.SpecialType = SpecialType.System_String,
-                                           Me.StringEqualsCondition(subject, constantExpression.Accept(Me).WithoutTrivia.ToString),
-                                           $"{subject} = {constantExpression.Accept(Me).WithoutTrivia}")
+                            condition = Me.ConstantPatternCondition(constantExpression, subject, constantExpression.Accept(Me).WithoutTrivia.ToString)
                         End If
                         Return True
 
@@ -426,18 +424,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Factory.TypeOfIsExpression(vbExpr, varType))
                     Case TypeOf pattern Is CSS.ConstantPatternSyntax
                         Dim constantOfPattern As CSS.ExpressionSyntax = DirectCast(pattern, CSS.ConstantPatternSyntax).Expression
-                        If _semanticModel.GetTypeInfo(constantOfPattern).Type?.SpecialType = SpecialType.System_String Then
-                            ' strings are compared by value
-                            Return Factory.ParseExpression(Me.StringEqualsCondition(vbExpr.WithoutTrivia.ToString, constantOfPattern.Accept(Me).WithoutTrivia.ToString))
+                        If Not constantOfPattern.IsKind(CS.SyntaxKind.NullLiteralExpression) AndAlso _semanticModel.GetConstantValue(constantOfPattern).HasValue Then
+                            ' a value is compared with the value, not as a reference
+                            Return Factory.ParseExpression(Me.ConstantPatternCondition(constantOfPattern, vbExpr.WithoutTrivia.ToString, constantOfPattern.Accept(Me).WithoutTrivia.ToString))
                         End If
                         Return Factory.IsExpression(vbExpr, DirectCast(node.Pattern.Accept(Me), VBS.ExpressionSyntax))
                     Case TypeOf pattern Is CSS.UnaryPatternSyntax
                         Dim unaryPattern As CSS.UnaryPatternSyntax = DirectCast(node.Pattern, CSS.UnaryPatternSyntax)
                         If pattern.IsKind(CS.SyntaxKind.NotPattern) Then
                             Select Case True
-                                Case TypeOf unaryPattern.Pattern Is CSS.ConstantPatternSyntax AndAlso
-                                     _semanticModel.GetTypeInfo(DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression).Type?.SpecialType = SpecialType.System_String
-                                    Return Factory.ParseExpression($"Not ({Me.StringEqualsCondition(vbExpr.WithoutTrivia.ToString, DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression.Accept(Me).WithoutTrivia.ToString)})")
+                                Case TypeOf unaryPattern.Pattern Is CSS.ConstantPatternSyntax AndAlso Not DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression.IsKind(CS.SyntaxKind.NullLiteralExpression) AndAlso
+                                     _semanticModel.GetConstantValue(DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression).HasValue
+                                    Dim negatedConstant As CSS.ExpressionSyntax = DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression
+                                    Return Factory.ParseExpression($"Not ({Me.ConstantPatternCondition(negatedConstant, vbExpr.WithoutTrivia.ToString, negatedConstant.Accept(Me).WithoutTrivia.ToString)})")
                                 Case TypeOf unaryPattern.Pattern Is CSS.ConstantPatternSyntax
                                     Return Factory.IsNotExpression(left:=vbExpr, right:=DirectCast(unaryPattern.Pattern.Accept(Me), VBS.ExpressionSyntax))
                                 Case TypeOf unaryPattern.Pattern Is CSS.ParenthesizedPatternSyntax

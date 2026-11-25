@@ -577,7 +577,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If labelExpression.IsKind(VB.SyntaxKind.NothingLiteralExpression) Then
                     Return Factory.IsExpression(switchValue, NothingExpression)
                 End If
-                If _nodesVisitor.CompareIsText AndAlso _semanticModel.GetTypeInfo(switchStatement.Expression).Type?.SpecialType = SpecialType.System_String Then
+                Dim switchType As ITypeSymbol = _semanticModel.GetTypeInfo(switchStatement.Expression).Type
+                If switchType IsNot Nothing AndAlso switchType.SpecialType = SpecialType.System_Object Then
+                    Return Factory.ParseExpression($"Object.Equals({switchValue}, {labelExpression.WithoutTrivia})")
+                End If
+                If _nodesVisitor.CompareIsText AndAlso switchType IsNot Nothing AndAlso switchType.SpecialType = SpecialType.System_String Then
                     Return Factory.ParseExpression($"String.Equals({switchValue}, {labelExpression.WithoutTrivia}, StringComparison.Ordinal)")
                 End If
                 Return Factory.EqualsExpression(switchValue, labelExpression.WithoutTrivia)
@@ -587,8 +591,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' A switch with a type pattern label can't Select Case on the value, it becomes Select Case True with a condition per label.
             ''' </summary>
             Private Function SwitchSelectsTrue(switchStatement As CSS.SwitchStatementSyntax) As Boolean
-                ' Select Case on a string would ignore case with Option Compare Text
-                If _nodesVisitor.CompareIsText AndAlso _semanticModel.GetTypeInfo(switchStatement.Expression).Type?.SpecialType = SpecialType.System_String Then
+                ' Select Case on a string would ignore case with Option Compare Text, on an Object it is late bound
+                Dim subjectType As ITypeSymbol = _semanticModel.GetTypeInfo(switchStatement.Expression).Type
+                If subjectType IsNot Nothing AndAlso (subjectType.SpecialType = SpecialType.System_Object OrElse (_nodesVisitor.CompareIsText AndAlso subjectType.SpecialType = SpecialType.System_String)) Then
                     Return True
                 End If
                 Return switchStatement.Sections.Any(Function(s As CSS.SwitchSectionSyntax) s.Labels.OfType(Of CSS.CasePatternSwitchLabelSyntax).Any(

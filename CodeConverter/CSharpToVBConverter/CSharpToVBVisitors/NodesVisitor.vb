@@ -31,9 +31,48 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End Get
             End Property
 
+            Friend Function IsObjectExpression(expression As CSS.ExpressionSyntax) As Boolean
+                Dim expressionType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
+                Return expressionType IsNot Nothing AndAlso expressionType.SpecialType = SpecialType.System_Object
+            End Function
+
             Friend Function IsStringExpression(expression As CSS.ExpressionSyntax) As Boolean
                 Dim expressionType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
                 Return expressionType IsNot Nothing AndAlso expressionType.SpecialType = SpecialType.System_String
+            End Function
+
+            Private Function GoverningTypeOfPattern(pattern As CSS.PatternSyntax) As ITypeSymbol
+                Dim current As SyntaxNode = pattern
+                Do While TypeOf current.Parent Is CSS.ParenthesizedPatternSyntax OrElse TypeOf current.Parent Is CSS.BinaryPatternSyntax OrElse TypeOf current.Parent Is CSS.UnaryPatternSyntax
+                    current = current.Parent
+                Loop
+                Dim governing As CSS.ExpressionSyntax = Nothing
+                Select Case True
+                    Case TypeOf current.Parent Is CSS.IsPatternExpressionSyntax
+                        governing = DirectCast(current.Parent, CSS.IsPatternExpressionSyntax).Expression
+                    Case TypeOf current.Parent Is CSS.SwitchExpressionArmSyntax
+                        governing = DirectCast(current.Parent.Parent, CSS.SwitchExpressionSyntax).GoverningExpression
+                    Case TypeOf current.Parent Is CSS.CasePatternSwitchLabelSyntax
+                        governing = TryCast(current.Parent.Parent.Parent, CSS.SwitchStatementSyntax)?.Expression
+                End Select
+                Return If(governing Is Nothing, Nothing, _semanticModel.GetTypeInfo(governing).Type)
+            End Function
+
+            ''' <summary>
+            ''' The condition for a constant pattern: strings by value, an Object subject with Object.Equals, anything else with =
+            ''' </summary>
+            Friend Function ConstantPatternCondition(constantExpression As CSS.ExpressionSyntax, subject As String, value As String) As String
+                Dim pattern As CSS.PatternSyntax = TryCast(constantExpression.Parent, CSS.PatternSyntax)
+                Dim governing As ITypeSymbol = If(pattern Is Nothing, Nothing, Me.GoverningTypeOfPattern(pattern))
+                If governing IsNot Nothing AndAlso governing.SpecialType = SpecialType.System_Object Then
+                    Return $"Object.Equals({subject}, {value})"
+                End If
+                Dim constantType As ITypeSymbol = _semanticModel.GetTypeInfo(constantExpression).Type
+                If (governing IsNot Nothing AndAlso governing.SpecialType = SpecialType.System_String) OrElse
+                   (governing Is Nothing AndAlso constantType IsNot Nothing AndAlso constantType.SpecialType = SpecialType.System_String) Then
+                    Return Me.StringEqualsCondition(subject, value)
+                End If
+                Return $"{subject} = {value}"
             End Function
 
             ''' <summary>
@@ -791,7 +830,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim governingExpression As VBS.ExpressionSyntax = CType(node.GoverningExpression.Accept(Me), VBS.ExpressionSyntax)
                 ' type patterns can only be tested with TypeOf ... Is, which needs Select Case True
                 Dim selectOnTrue As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax) TypeOf a.Pattern Is CSS.DeclarationPatternSyntax) OrElse
-                                              (Me.CompareIsText AndAlso Me.IsStringExpression(node.GoverningExpression))
+                                              (Me.CompareIsText AndAlso Me.IsStringExpression(node.GoverningExpression)) OrElse Me.IsObjectExpression(node.GoverningExpression)
                 Dim selectCaseStatement As VBS.SelectStatementSyntax
                 If selectOnTrue Then
                     selectCaseStatement = Factory.SelectStatement(Factory.TrueLiteralExpression(TrueKeyword).WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(governingExpression.GetLeadingTrivia)
@@ -835,8 +874,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim selectedCondition As VBS.ExpressionSyntax
                             If DirectCast(arm.Pattern, CSS.ConstantPatternSyntax).Expression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
                                 selectedCondition = Factory.IsExpression(governingExpression.WithoutTrivia, NothingExpression)
-                            ElseIf _semanticModel.GetTypeInfo(node.GoverningExpression).Type?.SpecialType = SpecialType.System_String Then
-                                selectedCondition = Factory.ParseExpression(Me.StringEqualsCondition(governingExpression.WithoutTrivia.ToString, constantPatternExpression.WithoutTrivia.ToString))
+                            ElseIf Me.IsStringExpression(node.GoverningExpression) OrElse Me.IsObjectExpression(node.GoverningExpression) Then
+                                selectedCondition = Factory.ParseExpression(Me.ConstantPatternCondition(DirectCast(arm.Pattern, CSS.ConstantPatternSyntax).Expression, governingExpression.WithoutTrivia.ToString, constantPatternExpression.WithoutTrivia.ToString))
                             Else
                                 selectedCondition = Factory.EqualsExpression(governingExpression.WithoutTrivia, constantPatternExpression.WithoutTrivia)
                             End If
