@@ -76,8 +76,8 @@ Partial Class AboutBox1
         Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
         Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
         Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 14!))
-        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 34!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 8!))
+        Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 40!))
         Me.TableLayoutPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 12!))
         Me.TableLayoutPanel.Size = New System.Drawing.Size(463, 358)
         Me.TableLayoutPanel.TabIndex = 0
@@ -161,8 +161,9 @@ Partial Class AboutBox1
         Me.LabelContributors.Dock = System.Windows.Forms.DockStyle.Fill
         Me.LabelContributors.Location = New System.Drawing.Point(159, 145)
         Me.LabelContributors.Margin = New System.Windows.Forms.Padding(7, 0, 4, 0)
+        Me.LabelContributors.MaximumSize = New System.Drawing.Size(0, 20)
         Me.LabelContributors.Name = "LabelContributors"
-        Me.LabelContributors.Size = New System.Drawing.Size(300, 50)
+        Me.LabelContributors.Size = New System.Drawing.Size(300, 20)
         Me.LabelContributors.TabIndex = 0
         Me.LabelContributors.Text = "Additional contributors"
         Me.LabelContributors.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
