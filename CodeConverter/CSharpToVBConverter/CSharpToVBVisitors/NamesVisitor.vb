@@ -214,6 +214,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     baseIdent = "__"
                     Dim discardParameter As CSS.ParameterSyntax = TryCast(csIdentifier.Parent, CSS.ParameterSyntax)
                     Dim siblingParameters As IEnumerable(Of CSS.ParameterSyntax) = TryCast(discardParameter?.Parent, CSS.ParameterListSyntax)?.Parameters
+                    If siblingParameters IsNot Nothing AndAlso siblingParameters.Any(Function(p As CSS.ParameterSyntax) p.Identifier.ValueText = "__") Then
+                        ' the discard must not take the name of a parameter next to it
+                        Return Factory.Identifier("___" & (siblingParameters.ToList.IndexOf(discardParameter) + 1).ToString(Globalization.CultureInfo.InvariantCulture)).WithConvertedTriviaFrom(csIdentifier)
+                    End If
                     If siblingParameters IsNot Nothing AndAlso siblingParameters.Count(Function(p As CSS.ParameterSyntax) p.Identifier.ValueText = "_") > 1 Then
                         ' lambda (_, _) => 0 has several discards, VB needs distinct names
                         Return Factory.Identifier("__" & (siblingParameters.ToList.IndexOf(discardParameter) + 1).ToString(Globalization.CultureInfo.InvariantCulture)).WithConvertedTriviaFrom(csIdentifier)

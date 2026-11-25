@@ -5915,6 +5915,27 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbDiscardNextToDoubleUnderscore()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    void M()
+    {
+        Action<int, int> two = (_, __) => { };
+        Func<int, int, int> f = (_, __) => 1;
+    }
+}",
+"Class C
+
+    Private Sub M()
+        Dim two As Action(Of Integer, Integer) = Sub(___1, __)
+                                                 End Sub
+        Dim f As Func(Of Integer, Integer, Integer) = Function(___1, __) 1
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
