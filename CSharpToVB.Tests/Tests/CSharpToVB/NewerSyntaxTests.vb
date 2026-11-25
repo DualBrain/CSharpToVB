@@ -6606,6 +6606,37 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCatchWithOnlyAFilter()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    int M(int n)
+    {
+        for (int i = 0; ; i++)
+        {
+            try { return n / i; }
+            catch when (i < 3) { Console.WriteLine(""retry""); }
+        }
+    }
+}",
+"Class C
+
+    Private Function M(n As Integer) As Integer
+        Dim i As Integer = 0
+        While True
+            Try
+                Return n \ i
+            Catch When i < 3
+                Console.WriteLine(""retry"")
+            End Try
+
+            i += 1
+        End While
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

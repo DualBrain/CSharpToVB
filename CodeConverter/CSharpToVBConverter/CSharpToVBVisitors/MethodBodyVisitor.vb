@@ -195,6 +195,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim vbStatements As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(catchClause.Block, openBraceLeadingTrivia, closingBraceTrailingTrivia)
 
                 If catchClause.Declaration Is Nothing Then
+                    If catchClause.Filter IsNot Nothing Then
+                        ' catch when (condition) has no type, which is Catch When in VB
+                        Dim filterOnly As CatchFilterClauseSyntax = Factory.CatchFilterClause(filter:=DirectCast(catchClause.Filter.FilterExpression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia)
+                        Return Factory.CatchBlock(Factory.CatchStatement(Nothing, Nothing, filterOnly).WithTrailingTrivia(VbEolTrivia).WithAppendedTrailingTrivia(closingBraceTrailingTrivia), vbStatements)
+                    End If
                     Return Factory.CatchBlock(Factory.CatchStatement().WithTrailingTrivia(VbEolTrivia).WithAppendedTrailingTrivia(closingBraceTrailingTrivia), vbStatements)
                 End If
                 If openBraceLeadingTrivia.ContainsCommentOrDirectiveTrivia OrElse closingBraceTrailingTrivia.ContainsCommentOrDirectiveTrivia Then
