@@ -4900,6 +4900,45 @@ Public Class Use
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbEscapedBackslashStringArray()
+            TestConversionCSharpToVisualBasic("string[] x = new[] {
+""{\\rtf1\\ansi\\ansicpg\\lang1024\\noproof65001\\uc1 \\deff0{\\fonttbl{\\f0\\fnil\\fcharset0\\fprq1 Consolas;}}"",
+""\\fs24 "",
+""\\cf0 {0}"",
+""\\"",
+""\\\\"",
+""\\{"",
+""\\}"",
+""{\\b "",
+""\\cf{0} {1}{2}{3}{4}{5}"",
+""\\cf0 {0}"",""\\}"",
+""\\par "",
+""{\\colortbl;\r\n"",
+""\\red{0}\\green{1}\\blue{2};""
+};",
+"Module Program
+
+    Sub Main(args As String())
+        Dim x As String() = { _
+            ""{\rtf1\ansi\ansicpg\lang1024\noproof65001\uc1 \deff0{\fonttbl{\f0\fnil\fcharset0\fprq1 Consolas;}}"",
+            ""\fs24 "",
+            ""\cf0 {0}"",
+            ""\"",
+            ""\\"",
+            ""\{"",
+            ""\}"",
+            ""{\b "",
+            ""\cf{0} {1}{2}{3}{4}{5}"",
+            ""\cf0 {0}"", ""\}"",
+            ""\par "",
+            ""{\colortbl;"" & vbCrLf,
+            ""\red{0}\green{1}\blue{2};""}
+    End Sub
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace
