@@ -331,7 +331,12 @@ Friend Module SyntaxTriviaListExtensions
                                 newTriviaList.Add(VbEolTrivia)
                             Next
                         Else
-                            newTriviaList.Add(Factory.DisabledTextTrivia(trivia.ToString.Replace(vbLf, vbCrLf, StringComparison.Ordinal)))
+                            ' The inactive branch is C#, which VB cannot compile if that branch ever becomes active
+                            Dim disabledLines() As String = trivia.ToString.Replace(vbCrLf, vbLf, StringComparison.Ordinal).TrimEnd(vbLf(0)).Split(vbLf(0))
+                            newTriviaList.Add(Factory.DisabledTextTrivia($"' TODO: inactive branch not converted:{vbCrLf}"))
+                            For Each line As String In disabledLines
+                                newTriviaList.Add(Factory.DisabledTextTrivia($"' {line.TrimEnd(vbCr(0))}{vbCrLf}"))
+                            Next
                         End If
                     Case CS.SyntaxKind.RegionDirectiveTrivia
                         Dim regionDirective As CSS.RegionDirectiveTriviaSyntax = CType(structuredTrivia, CSS.RegionDirectiveTriviaSyntax)

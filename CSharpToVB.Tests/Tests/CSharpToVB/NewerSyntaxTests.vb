@@ -2273,6 +2273,62 @@ End Structure")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbConditionalCompilationAroundMembers()
+            TestConversionCSharpToVisualBasic("public static class Mode
+{
+#if DEBUG
+    public const string Name = ""debug"";
+#else
+    public const string Name = ""release"";
+#endif
+}
+public class P
+{
+#if NET8_0
+    public int V = 8;
+#elif NET10_0
+    public int V = 10;
+#else
+    public int V = 0;
+#endif
+    public void M() { }
+}",
+"Public Module Mode
+
+#If DEBUG
+
+    Public Const Name As String = ""debug""
+
+#Else
+
+    ' TODO: inactive branch not converted:
+    '     public const string Name = ""release"";
+#End If
+
+End Module
+
+Public Class P
+
+#If NET8_0
+
+' TODO: inactive branch not converted:
+'     public int V = 8;
+#ElseIf NET10_0
+
+' TODO: inactive branch not converted:
+'     public int V = 10;
+#Else
+
+    Public V As Integer = 0
+
+#End If
+
+    Public Sub M()
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

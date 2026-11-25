@@ -355,6 +355,10 @@ Public Module VisualBasicSyntaxFactory
     End Function
 
     Friend Function FactoryEndBlockStatement(EndBlockKind As SyntaxKind, BlockKeyword As SyntaxToken, finalTrivia As SyntaxTriviaList) As EndBlockStatementSyntax
+        If finalTrivia.Any(Function(t As SyntaxTrivia) t.IsDirective OrElse t.IsKind(SyntaxKind.DisabledTextTrivia)) Then
+            ' Conditional compilation before the closing brace has to stay in front of the End statement
+            Return Factory.EndBlockStatement(EndBlockKind, EndKeyword.WithLeadingTrivia(finalTrivia).WithTrailingTrivia(SpaceTrivia), BlockKeyword).WithTrailingEol
+        End If
         Return Factory.EndBlockStatement(EndBlockKind, EndKeyword.WithTrailingTrivia(SpaceTrivia), BlockKeyword).WithAppendedTrailingTrivia(finalTrivia).WithTrailingEol
     End Function
 
