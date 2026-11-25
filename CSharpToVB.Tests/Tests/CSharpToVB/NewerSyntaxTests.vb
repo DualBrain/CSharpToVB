@@ -3515,6 +3515,40 @@ Public Class Scoped61
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNestedCollectionInitializerFlagged()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class IdxInit84
+{
+    public int[] Arr = new int[3];
+    public Dictionary<string, int> D = new();
+    public void M()
+    {
+        var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
+        var l = new List<int> { 1, 2, 3 };
+        var d = new Dictionary<int, string> { { 1, ""a"" }, { 2, ""b"" } };
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class IdxInit84
+
+    Public Arr As Integer() = New Integer(2) {}
+
+    Public D As New Dictionary(Of String, Integer)()
+
+    Public Sub M()
+        ' TODO: Visual Basic does not support nested collection initializers in an object initializer.
+        ' Original statement:
+        ' var x = new IdxInit84 { Arr = { [0] = 1, [1] = 2 }, D = { [""a""] = 1, [""b""] = 2 } };
+
+        Dim l As Collections.Generic.List(Of Integer) = New List(Of Integer) From {1, 2, 3}
+        Dim d1 As Collections.Generic.Dictionary(Of Integer, String) = New Dictionary(Of Integer, String) From {{1, ""a""}, {2, ""b""}}
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

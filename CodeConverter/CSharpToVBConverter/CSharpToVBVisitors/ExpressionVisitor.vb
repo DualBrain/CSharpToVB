@@ -693,6 +693,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     If node.Parent.IsKind(CS.SyntaxKind.ObjectInitializerExpression) Then
                         Dim nodeRight As VB.VisualBasicSyntaxNode = node.Right.Accept(Me)
+                        If TypeOf nodeRight Is ObjectCollectionInitializerSyntax Then
+                            ' Member = { ... } adds to the existing collection, VB has no form for it
+                            Dim nestedInitializerStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                            nestedInitializerStatement.AddMarker(FlagUnsupportedStatements(nestedInitializerStatement, "nested collection initializers in an object initializer", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                            Return Factory.NamedFieldInitializer(Factory.IdentifierName(node.Left.ToString), NothingExpression)
+                        End If
                         If TypeOf nodeRight Is ObjectMemberInitializerSyntax Then
                             Dim objectMemberInitializer As ObjectMemberInitializerSyntax = DirectCast(nodeRight, ObjectMemberInitializerSyntax)
                             Dim attributeLists As SyntaxList(Of AttributeListSyntax) = Nothing
