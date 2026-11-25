@@ -2423,6 +2423,77 @@ Public Class K
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbValueTypeCaseWhenAndContinuationComments()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public string Describe(object o)
+    {
+        switch (o)
+        {
+            case int i when i > 10:
+                return ""big"";
+            case int i:
+                return ""int"";
+            case string s when s.Length > 3:
+                return ""long"";
+            default:
+                return ""other"";
+        }
+    }
+    public int Sum(int a, int b,
+        int c) // trailing
+    {
+        return a + b + // first
+            c; // second
+    }
+}",
+"Public Class C
+
+    Public Function Describe(o As Object) As String
+        Select Case True
+            Case TypeOf o Is Integer AndAlso (DirectCast(o, Integer)) > 10
+                Dim i As Integer = CType(o, Integer)
+                Return ""big""
+            Case TypeOf o Is Integer
+                Dim i As Integer = CType(o, Integer)
+                Return ""int""
+            Case TypeOf o Is String AndAlso (DirectCast(o, String)).Length > 3
+                Dim s As String = CType(o, String)
+                Return ""long""
+            Case Else
+                Return ""other""
+        End Select
+    End Function
+
+    Public Function Sum(a As Integer, b As Integer,
+        c1 As Integer) As Integer ' trailing
+        Return a + b + ' first
+        c1 ' second
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbCommentAfterLineContinuation()
+            TestConversionCSharpToVisualBasic("public class C // trailing
+{
+    /* block */ public int X; // after field
+    // before method
+    public void M(/* inline */ int a) { /* inside */ }
+}",
+"Public Class C ' trailing
+
+    ' block 
+    Public X As Integer ' after field
+
+    ' before method
+    Public Sub M( _ ' inline 
+        a As Integer) ' inside 
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
