@@ -3413,10 +3413,14 @@ public class Scoped61
 "Public Structure Window61
 
     Private _first As Integer
-    Public ReadOnly Property First As Integer
+    Public Property First As Integer
         Get
             Return _first
         End Get
+
+        Set(value As Integer)
+            _first = value
+        End Set
     End Property
     Public Sub New(ByRef f As Integer)
         _first = f
@@ -4859,6 +4863,40 @@ Public Class ParamsList
     Public Function M() As Integer
         Return Count(1, 2)
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRefPropertyIsAssignable()
+            TestConversionCSharpToVisualBasic("public class Holder
+{
+    private int _first;
+    public ref int First => ref _first;
+}
+public class Use
+{
+    public void N(Holder w) { w.First = 2; }
+}",
+"Public Class Holder
+
+    Private _first As Integer
+
+    Public Property First As Integer
+        Get
+            Return _first
+        End Get
+
+        Set(value As Integer)
+            _first = value
+        End Set
+    End Property
+End Class
+
+Public Class Use
+
+    Public Sub N(w As Holder)
+        w.First = 2
+    End Sub
 End Class")
         End Sub
 

@@ -1297,6 +1297,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return convertedProperty
             End Function
 
+            Private Shared Function IsAssignableRefProperty(node As CSS.PropertyDeclarationSyntax) As Boolean
+                Dim refExpression As CSS.RefExpressionSyntax = TryCast(node.ExpressionBody?.Expression, CSS.RefExpressionSyntax)
+                Return refExpression IsNot Nothing AndAlso TypeOf node.Type Is CSS.RefTypeSyntax AndAlso
+                       (TypeOf refExpression.Expression Is CSS.IdentifierNameSyntax OrElse TypeOf refExpression.Expression Is CSS.MemberAccessExpressionSyntax OrElse TypeOf refExpression.Expression Is CSS.ElementAccessExpressionSyntax)
+            End Function
+
             Private Function IsStructInstanceInitializer(node As CSS.PropertyDeclarationSyntax) As Boolean
                 Return node.Initializer IsNot Nothing AndAlso Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not Me.PropertyInitializerUsesPrimaryConstructorParameter(node) AndAlso
                        (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration))
@@ -1439,6 +1445,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                         Factory.GetAccessorStatement.WithTrailingEol,
                                                         statements,
                                                         Factory.EndGetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), GetKeyword)))
+                        ' ref int First => ref _first can be assigned through, so the VB property also gets a Set
+                        If IsAssignableRefProperty(node) Then
+                            Dim refTarget As VBS.ExpressionSyntax = DirectCast(DirectCast(node.ExpressionBody.Expression, CSS.RefExpressionSyntax).Expression.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia
+                            Dim valueType As VBS.TypeSyntax = DirectCast(DirectCast(node.Type, CSS.RefTypeSyntax).Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia
+                            Dim valueParameter As VBS.ParameterSyntax = Factory.Parameter(Factory.ModifiedIdentifier("value")).WithAsClause(Factory.SimpleAsClause(valueType.WithLeadingTrivia(SpaceTrivia)))
+                            accessors.Add(Factory.AccessorBlock(VB.SyntaxKind.SetAccessorBlock,
+                                                                Factory.SetAccessorStatement(Factory.List(Of VBS.AttributeListSyntax)(), Factory.TokenList(), Factory.ParameterList(Factory.SingletonSeparatedList(valueParameter))).WithTrailingEol,
+                                                                Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(refTarget, Factory.IdentifierName("value")).WithTrailingEol),
+                                                                Factory.EndSetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SetKeyword)))
+                        End If
                     Else
                         If node.AccessorList IsNot Nothing Then
                             If (Not node.Modifiers.Contains(CS.SyntaxKind.AbstractKeyword)) AndAlso csAccessors.Count = 2 AndAlso
@@ -1533,7 +1549,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         modifiers.Add(WriteOnlyKeyword)
                     End If
 
-                    If node.AccessorList Is Nothing Then
+                    If node.AccessorList Is Nothing AndAlso Not IsAssignableRefProperty(node) Then
                         modifiers.Add(ReadOnlyKeyword)
                     End If
 
