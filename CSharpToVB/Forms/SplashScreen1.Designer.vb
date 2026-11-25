@@ -20,7 +20,6 @@ Partial Class SplashScreen1
     Friend WithEvents Version As Label
     Friend WithEvents MainLayoutPanel As TableLayoutPanel
     Friend WithEvents DetailsLayoutPanel As TableLayoutPanel
-    Friend WithEvents UserName As Label
 
     'Required by the Windows Form Designer
     Private components As ComponentModel.IContainer
@@ -34,7 +33,6 @@ Partial Class SplashScreen1
         Me.MainLayoutPanel = New TableLayoutPanel()
         Me.DetailsLayoutPanel = New TableLayoutPanel()
         Me.ApplicationTitle = New Label()
-        Me.UserName = New Label()
         Me.Version = New Label()
         Me.MainLayoutPanel.SuspendLayout()
         Me.DetailsLayoutPanel.SuspendLayout()
@@ -64,11 +62,9 @@ Partial Class SplashScreen1
         Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 308.0!))
         Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 20.0!))
         Me.DetailsLayoutPanel.Controls.Add(Me.Version, 0, 0)
-        Me.DetailsLayoutPanel.Controls.Add(Me.UserName, 0, 1)
         Me.DetailsLayoutPanel.Location = New Point(3, 288)
         Me.DetailsLayoutPanel.Name = "DetailsLayoutPanel"
-        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0!))
-        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 50.0!))
+        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0!))
         Me.DetailsLayoutPanel.Size = New Size(308, 58)
         Me.DetailsLayoutPanel.TabIndex = 1
         '
@@ -83,18 +79,6 @@ Partial Class SplashScreen1
         Me.Version.TabIndex = 1
         Me.Version.Text = "Version: {0}.{1:00}.{2}.{3}"
         Me.Version.TextAlign = ContentAlignment.MiddleLeft
-        '
-        'UserName
-        '
-        Me.UserName.Anchor = AnchorStyles.Left
-        Me.UserName.AutoSize = True
-        Me.UserName.Font = New Font("Segoe UI", 9.0!, FontStyle.Bold, GraphicsUnit.Point)
-        Me.UserName.Location = New Point(3, 21)
-        Me.UserName.Name = "UserName"
-        Me.UserName.Size = New Size(69, 15)
-        Me.UserName.TabIndex = 2
-        Me.UserName.Text = "User Name"
-        Me.UserName.TextAlign = ContentAlignment.MiddleLeft
         '
         'ApplicationTitle
         '
