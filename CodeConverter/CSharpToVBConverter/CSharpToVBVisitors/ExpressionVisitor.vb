@@ -1461,7 +1461,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                     stmtWithIssues.AddMarker(Factory.EmptyStatement().WithLeadingTrivia(ConvertConditionalAccessExpressionToComment(node)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                 End If
-                Return Factory.ConditionalAccessExpression(expression, QuestionToken.WithTrailingTrivia(trailingTriviaList), DirectCast(node.WhenNotNull.Accept(Me), ExpressionSyntax)).WithConvertedTriviaFrom(node)
+                Dim whenNotNull As ExpressionSyntax = DirectCast(node.WhenNotNull.Accept(Me), ExpressionSyntax)
+                Dim outerAccess As CSS.ConditionalAccessExpressionSyntax = TryCast(node.Parent, CSS.ConditionalAccessExpressionSyntax)
+                If outerAccess IsNot Nothing AndAlso outerAccess.WhenNotNull Is node AndAlso trailingTriviaList.Count = 0 Then
+                    ' In a?.B()?.C the value of B() is already known to exist inside the chain, and VB has no ?. for a value type
+                    Dim receiverType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                    If receiverType IsNot Nothing AndAlso receiverType.IsValueType AndAlso receiverType.OriginalDefinition.SpecialType <> SpecialType.System_Nullable_T Then
+                        Return Factory.ParseExpression($"{expression.WithoutTrivia}{whenNotNull.WithoutTrivia}").WithConvertedTriviaFrom(node)
+                    End If
+                End If
+                Return Factory.ConditionalAccessExpression(expression, QuestionToken.WithTrailingTrivia(trailingTriviaList), whenNotNull).WithConvertedTriviaFrom(node)
             End Function
 
             Public Overrides Function VisitConditionalExpression(node As CSS.ConditionalExpressionSyntax) As VB.VisualBasicSyntaxNode

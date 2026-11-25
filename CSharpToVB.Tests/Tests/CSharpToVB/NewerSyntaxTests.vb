@@ -5936,6 +5936,30 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbConditionalAccessAfterValueType()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    int? M(DateTime? dt, string s)
+    {
+        var t = dt?.AddDays(1)?.Month;
+        var u = s?.Trim()?.Length;
+        var v = s?.Length.ToString()?.Length;
+        return t;
+    }
+}",
+"Class C
+
+    Private Function M(dt As DateTime?, s As String) As Integer?
+        Dim t = dt?.AddDays(1).Month
+        Dim u As Integer? = s?.Trim()?.Length
+        Dim v As Integer? = s?.Length.ToString()?.Length
+        Return t
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
