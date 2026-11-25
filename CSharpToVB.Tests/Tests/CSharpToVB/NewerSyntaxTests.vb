@@ -7404,6 +7404,28 @@ End Class")
         Return q
     End Function
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub InvokingANewDelegateDirectly()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    int F()
+    {
+        var a = new Func<int, int>(x => x * 2)(4);
+        new Action(() => Console.WriteLine(""now"")).Invoke();
+        return a;
+    }
+}",
+"Class C
+
+    Private Function F() As Integer
+        Dim a = (New Func(Of Integer, Integer)(Function(x) x * 2))(4)
+        Call New Action(Sub() Console.WriteLine(""now"")).Invoke()
+        Return a
+    End Function
+End Class")
         End SubEnd Class
 
 End Namespace

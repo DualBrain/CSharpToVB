@@ -2222,6 +2222,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
 
                 Dim vbEventExpression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax).WithoutLeadingSystemDot(_originalRequest.IsProjectConversion)
+                If TypeOf node.Expression Is CSS.ObjectCreationExpressionSyntax Then
+                    ' New T(a)(b) would read (b) as array bounds
+                    vbEventExpression = Factory.ParenthesizedExpression(vbEventExpression.WithoutTrivia)
+                End If
                 Dim argList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
                 Dim invocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(vbEventExpression.AdjustExpressionTrivia(adjustLeading:=False, directiveNotAllowed:=False), argList)
                 Dim hiddenExtension As InvocationExpressionSyntax = Me.CallExtensionMethodHiddenByProperty(node, vbEventExpression, argList)
