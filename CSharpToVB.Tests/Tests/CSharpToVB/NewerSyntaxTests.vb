@@ -6089,6 +6089,47 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCastToIntegerWithoutTruncation()
+            TestConversionCSharpToVisualBasic("enum Neg { A = -1, C = 10 }
+struct Pt { public int X; public static explicit operator int(Pt p) => p.X; }
+class C
+{
+    void M(Pt q, short s, byte b, long l, double d, object o)
+    {
+        int a = (int)Neg.C;
+        int c = (int)q;
+        int e = (int)s + (int)b;
+        int f = (int)l;
+        int g = (int)d;
+    }
+}",
+"Enum Neg
+    A = -1
+    C = 10
+End Enum
+
+Structure Pt
+
+    Public X As Integer
+    Public Shared Narrowing Operator CType(p As Pt) As Integer
+        Return p.X
+    End Operator
+
+End Structure
+
+Class C
+
+    Private Sub M(q As Pt, s As Short, b As Byte, l As Long, d As Double, o As Object)
+        Dim a = CInt(Neg.C)
+        Dim c1 = CInt(q)
+        Dim e As Integer = CInt(s) + CInt(b)
+        Dim f = CInt(CLng(Fix(l)) Mod Integer.MaxValue)
+        Dim g = CInt(CLng(Fix(d)) Mod Integer.MaxValue)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

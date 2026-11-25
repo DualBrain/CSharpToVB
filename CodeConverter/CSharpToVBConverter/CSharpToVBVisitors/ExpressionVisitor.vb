@@ -296,6 +296,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             End Function
 
+            Private Function FitsInInteger(csExpression As CSS.ExpressionSyntax) As Boolean
+                Dim sourceType As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).Type
+                If sourceType Is Nothing OrElse sourceType.TypeKind = TypeKind.Error Then
+                    Return False
+                End If
+                If sourceType.TypeKind = TypeKind.Enum Then
+                    sourceType = DirectCast(sourceType, INamedTypeSymbol).EnumUnderlyingType
+                End If
+                Select Case sourceType.SpecialType
+                    Case SpecialType.System_SByte, SpecialType.System_Byte, SpecialType.System_Int16, SpecialType.System_UInt16, SpecialType.System_Int32
+                        Return True
+                    Case SpecialType.None
+                        Return sourceType.TypeKind = TypeKind.Struct OrElse sourceType.TypeKind = TypeKind.Class
+                    Case Else
+                        Return False
+                End Select
+            End Function
+
             Private Function IsConcatenateStringsExpression(node As CSS.BinaryExpressionSyntax) As Boolean
                 If Not node.IsKind(CS.SyntaxKind.AddExpression) Then
                     Return False
@@ -1360,6 +1378,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Case SpecialType.System_Int32
                             If exprTypeStr = "char" Then
                                 cTypeExpression = Factory.ParseExpression($"ChrW({expr})").WithTrailingTrivia(newTrailingTrivia)
+                            ElseIf Me.FitsInInteger(node.Expression) Then
+                                ' nothing to truncate: an enum, a number of up to 32 bits or a user defined conversion
+                                cTypeExpression = Factory.PredefinedCastExpression(CIntKeyword, expr).WithTrailingTrivia(newTrailingTrivia)
                             Else
                                 Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr)))
                                 cTypeExpression = Factory.PredefinedCastExpression(CLngKeyword, Factory.InvocationExpression(fixExpr, argumentList))
