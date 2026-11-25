@@ -2196,6 +2196,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim vbEventExpression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax).WithoutLeadingSystemDot(_originalRequest.IsProjectConversion)
                 Dim argList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
                 Dim invocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(vbEventExpression.AdjustExpressionTrivia(adjustLeading:=False, directiveNotAllowed:=False), argList)
+                Dim hiddenExtension As InvocationExpressionSyntax = Me.CallExtensionMethodHiddenByProperty(node, vbEventExpression, argList)
+                If hiddenExtension IsNot Nothing Then
+                    invocationExpression = hiddenExtension
+                End If
                 Dim objectCreationExpression As CSS.ObjectCreationExpressionSyntax = TryCast(node.Expression.DescendantNodesAndSelf().OfType(Of CSS.MemberAccessExpressionSyntax).FirstOrDefault?.Expression, CSS.ObjectCreationExpressionSyntax)
                 If objectCreationExpression IsNot Nothing Then
                     If TypeOf node.Parent Is CSS.ExpressionStatementSyntax AndAlso objectCreationExpression IsNot Nothing Then
@@ -2235,6 +2239,44 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.InvocationExpression(invocationExpression.WithoutTrailingTrivia, Factory.ArgumentList()).WithTrailingTrivia(newTrailingTrivia)
                 End If
                 Return invocationExpression.WithTrailingTrivia(newTrailingTrivia)
+            End Function
+
+            ''' <summary>
+            ''' list.Count(predicate) is the Count extension method in C#, but VB binds list.Count to the property and then indexes it.
+            ''' Calling the extension method as a static method avoids the property.
+            ''' </summary>
+            Private Function CallExtensionMethodHiddenByProperty(node As CSS.InvocationExpressionSyntax, vbExpression As ExpressionSyntax, argList As ArgumentListSyntax) As InvocationExpressionSyntax
+                Dim memberAccess As MemberAccessExpressionSyntax = TryCast(vbExpression, MemberAccessExpressionSyntax)
+                Dim csMemberAccess As CSS.MemberAccessExpressionSyntax = TryCast(node.Expression, CSS.MemberAccessExpressionSyntax)
+                If memberAccess Is Nothing OrElse csMemberAccess Is Nothing OrElse node.ArgumentList.Arguments.Count = 0 Then
+                    Return Nothing
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If method Is Nothing OrElse method.ReducedFrom Is Nothing Then
+                    Return Nothing
+                End If
+                Dim receiverType As ITypeSymbol = _semanticModel.GetTypeInfo(csMemberAccess.Expression).Type
+                If receiverType Is Nothing OrElse receiverType.IsErrorType Then
+                    Return Nothing
+                End If
+                If receiverType.TypeKind = TypeKind.Array Then
+                    Return Nothing
+                End If
+                Dim candidates As IEnumerable(Of ISymbol) = receiverType.GetMembers(method.Name)
+                Dim baseType As INamedTypeSymbol = receiverType.BaseType
+                While baseType IsNot Nothing
+                    candidates = candidates.Concat(baseType.GetMembers(method.Name))
+                    baseType = baseType.BaseType
+                End While
+                If receiverType.TypeKind = TypeKind.Interface Then
+                    candidates = candidates.Concat(receiverType.AllInterfaces.SelectMany(Function(i As INamedTypeSymbol) i.GetMembers(method.Name)))
+                End If
+                If Not candidates.Any(Function(m As ISymbol) m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Field) Then
+                    Return Nothing
+                End If
+                Dim staticName As ExpressionSyntax = Factory.ParseExpression($"{method.ContainingType.ToDisplayString()}.{memberAccess.Name}")
+                Dim arguments As SeparatedSyntaxList(Of ArgumentSyntax) = argList.Arguments.Insert(0, Factory.SimpleArgument(memberAccess.Expression.WithoutTrivia))
+                Return Factory.InvocationExpression(staticName, Factory.ArgumentList(arguments))
             End Function
 
             Public Overrides Function VisitLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode

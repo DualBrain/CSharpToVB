@@ -7182,6 +7182,29 @@ Class C(Of TK, TV As Structure)
     End Function
 End Class")
         End Sub
-End Class
+
+        <Fact>
+        Public Shared Sub CountWithPredicateOnList()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+using System.Linq;
+class C
+{
+    int F(List<int> ps, int[] arr, HashSet<int> hs)
+    {
+        return ps.Count(p => p > 1) + arr.Count(p => p > 1) + hs.Count(p => p > 1) + ps.Count() + ps.Count;
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Class C
+
+    Private Function F(ps As List(Of Integer), arr As Integer(), hs As HashSet(Of Integer)) As Integer
+        Return System.Linq.Enumerable.Count(ps, Function(p) p > 1) + arr.Count(Function(p) p > 1) + System.Linq.Enumerable.Count(hs, Function(p) p > 1) + ps.Count() + ps.Count
+    End Function
+End Class")
+        End Sub
+
+    End Class
 
 End Namespace
