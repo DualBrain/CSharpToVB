@@ -1951,6 +1951,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                ' T.Zero on a static abstract interface member has no VB form
+                Dim accessedSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                If accessedSymbol IsNot Nothing AndAlso accessedSymbol.IsStatic AndAlso accessedSymbol.ContainingType?.TypeKind = TypeKind.Interface AndAlso (accessedSymbol.IsAbstract OrElse accessedSymbol.IsVirtual) Then
+                    Dim staticInterfaceStatement As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                    staticInterfaceStatement.AddMarker(FlagUnsupportedStatements(staticInterfaceStatement, "Access to a static abstract interface member", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                    Return Factory.IdentifierName(node.Name.Identifier.ValueText)
+                End If
                 If node.IsKind(CS.SyntaxKind.PointerMemberAccessExpression) Then
                     Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                     stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, $"Pointer Member Access Expressions", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)

@@ -1550,6 +1550,65 @@ Public Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbStaticAbstractInterfaceMembers()
+            TestConversionCSharpToVisualBasic("public interface IHasZero<T> where T : IHasZero<T>
+{
+    static abstract T Zero { get; }
+    static abstract T Make(int n);
+    int Size { get; }
+}
+public struct Meters : IHasZero<Meters>
+{
+    public static Meters Zero => default;
+    public static Meters Make(int n) => default;
+    public int Size => 1;
+}
+public class C { public static T GetZero<T>() where T : IHasZero<T> => T.Zero; }",
+"Public Interface IHasZero(Of T As IHasZero(Of T)
+)
+
+    ' TODO: Visual Basic does not support static abstract and static virtual interface members.
+    ' Original statement:
+    ' static abstract T Zero { get; }
+
+    ' TODO: Visual Basic does not support static abstract and static virtual interface members.
+    ' Original statement:
+    ' static abstract T Make(int n);
+
+    ReadOnly Property Size As Integer
+
+End Interface
+
+Public Structure Meters
+    Implements IHasZero(Of Meters)
+
+    Public Shared ReadOnly Property Zero As Meters
+        Get
+            Return Nothing
+        End Get
+    End Property
+    Public Shared Function Make(n As Integer) As Meters
+        Return Nothing
+    End Function
+    Public ReadOnly Property Size As Integer Implements IHasZero(Of Meters).Size
+        Get
+            Return 1
+        End Get
+    End Property
+
+End Structure
+
+Public Class C
+
+    Public Shared Function GetZero(Of T As IHasZero(Of T))() As T
+        ' TODO: Visual Basic does not support Access to a static abstract interface member.
+        ' Original statement:
+        ' => T.Zero
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

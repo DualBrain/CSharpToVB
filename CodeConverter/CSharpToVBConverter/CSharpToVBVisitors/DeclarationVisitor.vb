@@ -150,6 +150,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                            End Function) _
                     .ToImmutableArray()
                 End If
+                ' static interface members can't be implemented through Implements in VB
+                explicitImplementors = explicitImplementors.Where(Function(m As ISymbol) Not m.IsStatic).ToImmutableArray()
                 Return If(Not explicitImplementors.Any(), Nothing, CreateImplementsClauseSyntax(explicitImplementors, originalId))
             End Function
 
@@ -742,6 +744,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     node.Modifiers.Any(CS.SyntaxKind.PublicKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.InternalKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.ProtectedKeyword)) Then
                     Return FlagUnsupportedStatements(node, "partial methods that return a value or aren't private", commentOutOriginalStatements:=True)
                 End If
+                If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso
+                   (node.Modifiers.Any(CS.SyntaxKind.AbstractKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.VirtualKeyword)) Then
+                    Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
+                End If
 
                 If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax Then
                     Return FlagUnsupportedStatements(node, "ref return Functions", commentOutOriginalStatements:=True)
@@ -1124,6 +1130,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.OperatorToken.Text.EndsWith("=", StringComparison.Ordinal) AndAlso Not {"==", "!=", "<=", ">="}.Contains(node.OperatorToken.Text) Then
                     Return FlagUnsupportedStatements(node, "compound assignment operators", commentOutOriginalStatements:=True)
                 End If
+                If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso
+                   (node.Modifiers.Any(CS.SyntaxKind.AbstractKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.VirtualKeyword)) Then
+                    Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
+                End If
                 Dim returnAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
                 Dim finalTrailingDirective As New SyntaxTriviaList
                 Dim attributeLists As List(Of VBS.AttributeListSyntax) = Me.ConvertAndSplitAttributes(node.AttributeLists, returnAttributes, finalTrailingDirective)
@@ -1166,6 +1176,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitPropertyDeclaration(node As CSS.PropertyDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
                     Return FlagUnsupportedStatements(node, "partial properties", commentOutOriginalStatements:=True)
+                End If
+                If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso
+                   (node.Modifiers.Any(CS.SyntaxKind.AbstractKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.VirtualKeyword)) Then
+                    Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
                 End If
                 Dim savedNeedEndUsingCount As Integer = _neededEndUsingCount
                 Try
