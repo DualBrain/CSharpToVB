@@ -5061,6 +5061,34 @@ Public Class Widget
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbOptionCompareTextStringEquality()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    bool M(string a, string b, int i)
+    {
+        if (a == b) return true;
+        if (a != ""x"") return false;
+        return a == null || i == 1;
+    }
+}",
+"Class C
+
+    Private Function M(a As String, b As String, i As Integer) As Boolean
+        If String.Equals(a, b, StringComparison.Ordinal) Then
+            Return True
+        End If
+
+        If Not String.Equals(a, ""x"", StringComparison.Ordinal) Then
+            Return False
+        End If
+
+        Return a Is Nothing OrElse i = 1
+    End Function
+End Class", compareText:=True)
+        End Sub
+
     End Class
 
 End Namespace

@@ -19,7 +19,7 @@ Public Class DefaultVbOptions
 
     End Sub
 
-    Public ReadOnly Property OptionCompare As String = "Text"
+    Public ReadOnly Property OptionCompare As String = "Binary"
     Public ReadOnly Property OptionCompareInclude As Boolean
     Public ReadOnly Property OptionExplicit As String = "Off"
     Public ReadOnly Property OptionExplicitInclude As Boolean = True

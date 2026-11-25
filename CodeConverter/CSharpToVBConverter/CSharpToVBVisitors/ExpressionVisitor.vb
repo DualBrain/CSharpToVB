@@ -1057,6 +1057,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim tupleEquals As String = $"({tupleLeft}).Equals({tupleRight})"
                         Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {tupleEquals}", tupleEquals)).WithConvertedTriviaFrom(node)
                     End If
+                    If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso _defaultVbOptions.OptionCompare = "Text" AndAlso
+                       _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_String AndAlso _semanticModel.GetTypeInfo(node.Right).Type?.SpecialType = SpecialType.System_String Then
+                        ' With Option Compare Text = and <> ignore case, C# compares the characters exactly
+                        Dim stringLeft As String = node.Left.Accept(Me).WithoutTrivia.ToString
+                        Dim stringRight As String = node.Right.Accept(Me).WithoutTrivia.ToString
+                        Dim stringEquals As String = $"String.Equals({stringLeft}, {stringRight}, StringComparison.Ordinal)"
+                        Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {stringEquals}", stringEquals)).WithConvertedTriviaFrom(node)
+                    End If
                     Dim retExp As ExpressionSyntax
                     Dim leftNode As VB.VisualBasicSyntaxNode
                     Dim rightNode As VB.VisualBasicSyntaxNode
