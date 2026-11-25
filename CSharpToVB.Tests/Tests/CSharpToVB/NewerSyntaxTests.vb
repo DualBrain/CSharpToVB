@@ -412,7 +412,13 @@ End Class")
         Public Shared Sub CSharpToVbTopLevel()
             TestConversionCSharpToVisualBasic("using System;
 Console.WriteLine(""hi"");",
-"Console.WriteLine(""hi"")")
+"Module Program
+
+    Sub Main(args As String())
+        Console.WriteLine(""hi"")
+    End Sub
+
+End Module")
         End Sub
 
         <Fact>
@@ -1481,6 +1487,34 @@ End Class")
 
     Public Function Name() As String
         Return ""List""
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevelStatements()
+            TestConversionCSharpToVisualBasic("using System;
+var name = ""World"";
+Console.WriteLine($""Hello {name}"");
+if (args.Length > 0) Console.WriteLine(args[0]);
+
+public class Greeter { public string Hi() => ""hi""; }",
+"Module Program
+
+    Sub Main(args As String())
+        Dim name As String = ""World""
+        Console.WriteLine($""Hello {name}"")
+        If args.Length > 0 Then
+            Console.WriteLine(args(0))
+        End If
+    End Sub
+
+End Module
+
+Public Class Greeter
+
+    Public Function Hi() As String
+        Return ""hi""
     End Function
 End Class")
         End Sub
