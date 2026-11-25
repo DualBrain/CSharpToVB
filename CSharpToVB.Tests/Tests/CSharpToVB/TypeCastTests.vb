@@ -24,7 +24,7 @@ Namespace Tests.CSharpToVB
 
     Private Sub Test()
         Dim a = ""A""c
-        a = ChrW(AscW(a)) + 1
+        a = ChrW(AscW(a) + 1)
     End Sub
 
 End Module")
