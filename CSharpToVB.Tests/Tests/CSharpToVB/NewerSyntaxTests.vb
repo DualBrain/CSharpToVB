@@ -5313,6 +5313,111 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbIncrementDecrementAsArgument()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int i = 0;
+    void DoSomethingWithI(int x) { }
+    void M()
+    {
+        i++;
+        ++i;
+        i--;
+        --i;
+        DoSomethingWithI(i++);
+        DoSomethingWithI(++i);
+        DoSomethingWithI(i--);
+        DoSomethingWithI(--i);
+        int j = i++;
+        int k = --i;
+    }
+    int N(int n) { int local = 0; DoSomethingWithI(local++); return local++ + n; }
+}",
+"Class C
+
+    Private i As Integer = 0
+
+    Private Sub DoSomethingWithI(x As Integer)
+    End Sub
+
+    Private Sub M()
+        i += 1
+        i += 1
+        i -= 1
+        i -= 1
+        Dim tempVar = i
+        i += 1
+        DoSomethingWithI(tempVar)
+        i += 1
+        DoSomethingWithI(i)
+        Dim tempVar1 = i
+        i -= 1
+        DoSomethingWithI(tempVar1)
+        i -= 1
+        DoSomethingWithI(i)
+        Dim tempVar2 = i
+        i += 1
+        Dim j As Integer = tempVar2
+        i -= 1
+        Dim k As Integer = i
+    End Sub
+
+    Private Function N(n1 As Integer) As Integer
+        Dim local As Integer = 0
+        Dim tempVar3 = local
+        local += 1
+        DoSomethingWithI(tempVar3)
+        Dim tempVar4 = local
+        local += 1
+        Return tempVar4 + n1
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbIncrementKeepsInterlockedWhenOrderMatters()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    int i;
+    void F(int a, int b) { }
+    int G() => i;
+    void M(bool c)
+    {
+        while (i++ < 3) { }
+        F(i, i++);
+        F(G(), i++);
+        int x = c ? i++ : 0;
+        Func<int> f = () => i++;
+        if (c && i++ > 1) { }
+    }
+}",
+"Class C
+
+    Private i As Integer
+
+    Private Sub F(a As Integer, b As Integer)
+    End Sub
+
+    Private Function G() As Integer
+        Return i
+    End Function
+
+    Private Sub M(c1 As Boolean)
+        While Math.Min(Threading.Interlocked.Increment(i), i - 1) < 3
+        End While
+
+        F(i, Math.Min(Threading.Interlocked.Increment(i), i - 1))
+        F(G(), Math.Min(Threading.Interlocked.Increment(i), i - 1))
+        Dim x As Integer = If(c1, Math.Min(Threading.Interlocked.Increment(i), i - 1), 0)
+        Dim f1 As Func(Of Integer) = Function() Math.Min(Threading.Interlocked.Increment(i), i - 1)
+        If c1 AndAlso Math.Min(Threading.Interlocked.Increment(i), i - 1) > 1 Then
+        End If
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -2480,6 +2480,78 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.ExpandAsyncTaskLambda(node, Me.ConvertLambdaExpression(node, node.Body, node.ParameterList.Parameters, Factory.TokenList(node.AsyncKeyword)))
             End Function
 
+            ''' <summary>
+            ''' x++ or ++x used as a value, in a statement where its increment can simply come first, becomes statements of its own
+            ''' (Dim temp = x, x += 1, then temp is used) instead of an Interlocked call.
+            ''' </summary>
+            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax) As Boolean
+                result = Nothing
+                Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
+                If operandType Is Nothing OrElse Not (operandType.SpecialType >= SpecialType.System_SByte AndAlso operandType.SpecialType <= SpecialType.System_Double) OrElse
+                   operandType.SpecialType = SpecialType.System_Char OrElse operandType.SpecialType = SpecialType.System_Boolean Then
+                    Return False
+                End If
+                Dim operandSymbol As ISymbol = _semanticModel.GetSymbolInfo(operand).Symbol
+                If operandSymbol Is Nothing Then
+                    Return False
+                End If
+                Dim simpleOperand As Boolean = TypeOf operand Is CSS.IdentifierNameSyntax OrElse
+                    (TypeOf operand Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(operand, CSS.MemberAccessExpressionSyntax).Expression Is CSS.ThisExpressionSyntax)
+                If Not simpleOperand OrElse Not (TypeOf operandSymbol Is ILocalSymbol OrElse TypeOf operandSymbol Is IParameterSymbol OrElse TypeOf operandSymbol Is IFieldSymbol) Then
+                    Return False
+                End If
+                If TypeOf operandSymbol Is IParameterSymbol AndAlso DirectCast(operandSymbol, IParameterSymbol).RefKind <> RefKind.None Then
+                    Return False
+                End If
+                ' It has to be evaluated once, first: not under a lambda, a condition or short circuit, or in a loop
+                Dim current As SyntaxNode = node.Parent
+                Do While current IsNot Nothing AndAlso Not TypeOf current Is CSS.StatementSyntax
+                    If TypeOf current Is CSS.AnonymousFunctionExpressionSyntax OrElse TypeOf current Is CSS.ConditionalExpressionSyntax OrElse TypeOf current Is CSS.ConditionalAccessExpressionSyntax OrElse
+                       TypeOf current Is CSS.SwitchExpressionArmSyntax OrElse TypeOf current Is CSS.ArrowExpressionClauseSyntax OrElse TypeOf current Is CSS.EqualsValueClauseSyntax AndAlso Not TypeOf current.Parent Is CSS.VariableDeclaratorSyntax OrElse
+                       current.IsKind(CS.SyntaxKind.LogicalAndExpression, CS.SyntaxKind.LogicalOrExpression, CS.SyntaxKind.CoalesceExpression) Then
+                        Return False
+                    End If
+                    current = current.Parent
+                Loop
+                Dim statement As CSS.StatementSyntax = TryCast(current, CSS.StatementSyntax)
+                If statement Is Nothing OrElse Not (TypeOf statement Is CSS.ExpressionStatementSyntax OrElse TypeOf statement Is CSS.LocalDeclarationStatementSyntax OrElse
+                                                    TypeOf statement Is CSS.ReturnStatementSyntax OrElse TypeOf statement Is CSS.IfStatementSyntax) Then
+                    Return False
+                End If
+                If Not (TypeOf statement.Parent Is CSS.BlockSyntax OrElse TypeOf statement.Parent Is CSS.SwitchSectionSyntax) Then
+                    Return False
+                End If
+                ' Nothing else in the statement may use the variable, or run code that might
+                Dim ancestors As HashSet(Of SyntaxNode) = node.Ancestors().ToHashSet()
+                For Each other As SyntaxNode In statement.DescendantNodes()
+                    If other Is node OrElse other Is operand OrElse ancestors.Contains(other) OrElse node.Contains(other) Then
+                        Continue For
+                    End If
+                    If TypeOf other Is CSS.IdentifierNameSyntax AndAlso SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(other).Symbol, operandSymbol) Then
+                        Return False
+                    End If
+                    If TypeOf operandSymbol Is IFieldSymbol AndAlso (TypeOf other Is CSS.InvocationExpressionSyntax OrElse TypeOf other Is CSS.ObjectCreationExpressionSyntax OrElse
+                                                                    TypeOf other Is CSS.AssignmentExpressionSyntax OrElse TypeOf other Is CSS.PostfixUnaryExpressionSyntax OrElse TypeOf other Is CSS.PrefixUnaryExpressionSyntax) Then
+                        Return False
+                    End If
+                Next
+                Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                Dim operandText As ExpressionSyntax = vbOperand.WithoutTrivia
+                Dim incrementStatement As StatementSyntax = Factory.AssignmentStatement(If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement),
+                                                                                       operandText, If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement).GetOperatorToken(isReferenceType:=False),
+                                                                                       OneExpression).WithTrailingEol
+                If isPostfix Then
+                    Dim tempName As String = Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers)
+                    statementWithIssue.AddMarker(FactoryDimStatement(tempName, asClause:=Nothing, Factory.EqualsValue(operandText)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                    statementWithIssue.AddMarker(incrementStatement, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                    result = Factory.IdentifierName(tempName)
+                Else
+                    statementWithIssue.AddMarker(incrementStatement, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                    result = operandText
+                End If
+                Return True
+            End Function
+
             Public Overrides Function VisitPostfixUnaryExpression(node As CSS.PostfixUnaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim csExprKind As CS.SyntaxKind = CS.CSharpExtensions.Kind(node)
                 Dim leftExpr As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
@@ -2511,6 +2583,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                        leftExpr, kind.GetOperatorToken(isReferenceType:=False),
                                                        OneExpression)
                 Else
+                    Dim hoistedPostfix As ExpressionSyntax = Nothing
+                    If Me.TryHoistIncrement(node, node.Operand, leftExpr, isPostfix:=True, isIncrement:=kind = VB.SyntaxKind.AddAssignmentStatement, hoistedPostfix) Then
+                        Return hoistedPostfix.WithConvertedTriviaFrom(node)
+                    End If
                     Dim operatorName As IdentifierNameSyntax
                     Dim minMax As IdentifierNameSyntax
                     Dim op As VB.SyntaxKind
@@ -2574,6 +2650,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                        OneExpression).WithConvertedTriviaFrom(node)
                         End If
                     Else
+                        Dim hoistedPrefix As ExpressionSyntax = Nothing
+                        If Me.TryHoistIncrement(node, node.Operand, vbOperandExpression, isPostfix:=False, isIncrement:=kind = VB.SyntaxKind.AddAssignmentStatement, hoistedPrefix) Then
+                            Return hoistedPrefix.WithConvertedTriviaFrom(node)
+                        End If
                         Dim operatorName As IdentifierNameSyntax = If(kind = VB.SyntaxKind.AddAssignmentStatement, IncrementIdentifier, DecrementIdentifier)
                         Dim mathExpr As MemberAccessExpressionSyntax = Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, SytemInterlockedExpression, DotToken, operatorName)
                         Return Factory.InvocationExpression(mathExpr,
