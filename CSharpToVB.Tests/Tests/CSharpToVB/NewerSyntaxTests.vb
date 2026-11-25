@@ -3305,6 +3305,25 @@ public class Sample
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbFixedSizeBufferFlagged()
+            TestConversionCSharpToVisualBasic("public unsafe struct Buf
+{
+    public fixed byte Data[16];
+    public int Length;
+}",
+"' TODO TASK: VB has no direct equivalent to C# unsafe Structure
+Public Structure Buf
+
+    ' TODO: Visual Basic does not support fixed-size buffers.
+    ' Original statement:
+    ' public fixed byte Data[16];
+
+    Public Length As Integer
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

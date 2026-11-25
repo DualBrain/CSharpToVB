@@ -583,6 +583,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitFieldDeclaration(node As CSS.FieldDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If node.Modifiers.Any(CS.SyntaxKind.FixedKeyword) Then
+                    Return FlagUnsupportedStatements(node, "fixed-size buffers", commentOutOriginalStatements:=True)
+                End If
                 Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(node.Declaration.Type)
                 Dim variableOrConstOrReadonly As TokenContext = TokenContext.VariableOrConst
                 If typeInf.ConvertedType IsNot Nothing AndAlso typeInf.ConvertedType.TypeKind = TypeKind.Class Then
