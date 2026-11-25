@@ -156,7 +156,7 @@ End Class")
 
     Private Sub Test()
         Dim o As Object = 5
-        Dim i = CInt(CLng(Fix(o)) Mod Integer.MaxValue)
+        Dim i = DirectCast(o, Integer)
     End Sub
 
 End Module
@@ -243,7 +243,7 @@ End Class")
 
     Private Sub Test()
         Dim o As Object = New Collections.Generic.List(Of Integer)
-        Dim l As Collections.Generic.List(Of Integer) = TryCast(o, Collections.Generic.List(Of Integer))
+        Dim l = TryCast(o, Collections.Generic.List(Of Integer))
     End Sub
 End Class")
         End Sub

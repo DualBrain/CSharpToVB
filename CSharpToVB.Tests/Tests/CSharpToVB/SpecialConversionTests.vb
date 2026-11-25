@@ -133,7 +133,7 @@ End Namespace")
 }", "Module TestModule
 
     Private Function Method(test As Object) As Integer
-        Dim tesT1 = CInt(CLng(Fix(test)) Mod Integer.MaxValue)
+        Dim tesT1 = DirectCast(test, Integer)
         Return tesT1
     End Function
 
@@ -153,7 +153,7 @@ End Module")
 
     Private Sub Test()
         Dim aB As Object = 5
-        Dim Ab1 = CInt(CLng(Fix(aB)) Mod Integer.MaxValue)
+        Dim Ab1 = DirectCast(aB, Integer)
     End Sub
 
 End Module")
@@ -184,13 +184,13 @@ End Module")
     Public Custom Event Test As EventHandler
         AddHandler(value As EventHandler)
             Dim teSt1 As Object = 5
-            Dim tesT2 = CInt(CLng(Fix(teSt1)) Mod Integer.MaxValue)
+            Dim tesT2 = DirectCast(teSt1, Integer)
             _test = CType([Delegate].Combine(_test, value), EventHandler)
         End AddHandler
 
         RemoveHandler(value As EventHandler)
             Dim teSt1 As Object = 5
-            Dim tesT2 = CInt(CLng(Fix(teSt1)) Mod Integer.MaxValue)
+            Dim tesT2 = DirectCast(teSt1, Integer)
             _test = CType([Delegate].Remove(_test, value), EventHandler)
         End RemoveHandler
 
@@ -214,7 +214,7 @@ End Class")
 
     Private Sub Test()
         Dim test1 As Object = 5
-        Dim tesT2 = CInt(CLng(Fix(test1)) Mod Integer.MaxValue)
+        Dim tesT2 = DirectCast(test1, Integer)
     End Sub
 
 End Module")
@@ -232,7 +232,7 @@ End Module")
 }", "Public ReadOnly Property Test As Integer
     Get
         Dim test1 As Object = 5
-        Dim tesT2 = CInt(CLng(Fix(test1)) Mod Integer.MaxValue)
+        Dim tesT2 = DirectCast(test1, Integer)
         Return test1
     End Get
 End Property")

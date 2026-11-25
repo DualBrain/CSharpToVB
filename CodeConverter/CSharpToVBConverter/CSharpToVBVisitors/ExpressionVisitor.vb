@@ -1314,6 +1314,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     Dim exprTypeStr As String = _semanticModel.GetTypeInfo(node.Expression).Type?.ToString
                     Dim fixExpr As ExpressionSyntax = Factory.IdentifierName("Fix")
+                    Dim sourceType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                    If sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Object OrElse sourceType.TypeKind = TypeKind.Dynamic) AndAlso
+                       type.SpecialType >= SpecialType.System_Boolean AndAlso type.SpecialType <= SpecialType.System_Decimal Then
+                        ' unboxing: the value has to be of exactly this type, which is what DirectCast checks
+                        Return Factory.DirectCastExpression(expr, DirectCast(node.Type.Accept(Me), TypeSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
+                    End If
                     If _semanticModel.GetTypeInfo(node.Expression).Type?.SpecialType = SpecialType.System_Char AndAlso
                        type.SpecialType >= SpecialType.System_SByte AndAlso type.SpecialType <= SpecialType.System_Double AndAlso type.SpecialType <> SpecialType.System_Char Then
                         ' The number of a character is AscW(c), converted to the type asked for

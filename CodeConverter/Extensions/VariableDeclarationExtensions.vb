@@ -163,6 +163,9 @@ Friend Module VariableDeclarationExtensions
                  TypeOf value Is CSS.CastExpressionSyntax,
                  TypeOf value Is CSS.InterpolatedStringExpressionSyntax
                 Return True
+            Case value.IsKind(CS.SyntaxKind.AsExpression)
+                ' TryCast has the type that was asked for
+                Return initializerType.IsReferenceType
             Case TypeOf value Is CSS.BinaryExpressionSyntax, TypeOf value Is CSS.PrefixUnaryExpressionSyntax
                 ' VB keeps the type of small integers in arithmetic, C# widens them to Integer
                 Select Case initializerType.SpecialType

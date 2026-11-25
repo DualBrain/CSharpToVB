@@ -6255,6 +6255,51 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbTryCastOmitsAs()
+            TestConversionCSharpToVisualBasic("using System.Windows.Forms;
+class C
+{
+    void M(object sender, object o)
+    {
+        var btn = sender as Button;
+        var s = o as string;
+    }
+}",
+"Imports System.Windows.Forms
+
+Class C
+
+    Private Sub M(sender As Object, o As Object)
+        Dim btn = TryCast(sender, Button)
+        Dim s = TryCast(o, String)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbUnboxingCastIsDirectCast()
+            TestConversionCSharpToVisualBasic("class C
+{
+    void M(object o)
+    {
+        int i = (int)o;
+        var v = (int)o + 1;
+        long l = (long)o;
+        bool b = (bool)o;
+    }
+}",
+"Class C
+
+    Private Sub M(o As Object)
+        Dim i = DirectCast(o, Integer)
+        Dim v = DirectCast(o, Integer) + 1
+        Dim l = DirectCast(o, Long)
+        Dim b = DirectCast(o, Boolean)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
