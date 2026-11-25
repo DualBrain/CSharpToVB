@@ -318,6 +318,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Not node.IsKind(CS.SyntaxKind.AddExpression) Then
                     Return False
                 End If
+                Dim resultType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                If resultType IsNot Nothing AndAlso resultType.TypeKind <> TypeKind.Error AndAlso resultType.SpecialType <> SpecialType.System_String AndAlso resultType.SpecialType <> SpecialType.System_Object Then
+                    ' XNamespace + "name" is a user defined operator, only a string result is a concatenation
+                    Return False
+                End If
                 If Me.IsStringExpression(node.Left) AndAlso Me.IsStringExpression(node.Right) Then
                     Return True
                 End If

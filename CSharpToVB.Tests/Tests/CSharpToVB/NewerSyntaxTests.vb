@@ -6812,6 +6812,30 @@ Class A
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub XNamespacePlusStringIsNotConcatenation()
+            TestConversionCSharpToVisualBasic("using System.Linq;
+using System.Xml.Linq;
+class A
+{
+    void M(XDocument x)
+    {
+        var ns = XNamespace.Get(""urn:x"");
+        var q = x.Descendants(ns + ""i"");
+    }
+}",
+"Imports System.Linq
+Imports System.Xml.Linq
+
+Class A
+
+    Private Sub M(x As XDocument)
+        Dim ns = XNamespace.[Get](""urn:x"")
+        Dim q = x.Descendants(ns + ""i"")
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
