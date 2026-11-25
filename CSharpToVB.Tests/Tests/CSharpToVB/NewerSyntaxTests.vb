@@ -1519,6 +1519,37 @@ Public Class Greeter
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNullConditionalAssignment()
+            TestConversionCSharpToVisualBasic("public class Customer { public string Order { get; set; } public int[] Items { get; set; } public int Count { get; set; } }
+public class C
+{
+    public void Set(Customer customer)
+    {
+        customer?.Order = ""new"";
+        customer?.Count += 2;
+        customer?.Items[0] = 5;
+    }
+}",
+"Public Class Customer
+
+    Public Property Order As String
+
+    Public Property Items As Integer()
+
+    Public Property Count As Integer
+End Class
+
+Public Class C
+
+    Public Sub [Set](customer1 As Customer)
+        If customer1 IsNot Nothing Then customer1.Order = ""new""
+        If customer1 IsNot Nothing Then customer1.Count += 2
+        If customer1 IsNot Nothing Then customer1.Items(0) = 5
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

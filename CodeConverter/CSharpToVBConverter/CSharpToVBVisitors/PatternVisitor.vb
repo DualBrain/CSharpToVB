@@ -317,7 +317,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' True when the subject can be repeated in the generated condition without re-evaluating anything.
             ''' </summary>
-            Private Shared Function IsRepeatableSubject(expression As VBS.ExpressionSyntax) As Boolean
+            Friend Shared Function IsRepeatableSubject(expression As VBS.ExpressionSyntax) As Boolean
                 Select Case True
                     Case TypeOf expression Is VBS.IdentifierNameSyntax, TypeOf expression Is VBS.MeExpressionSyntax
                         Return True

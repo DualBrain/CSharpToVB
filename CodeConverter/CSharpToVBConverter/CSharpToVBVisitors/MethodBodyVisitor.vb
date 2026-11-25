@@ -1004,6 +1004,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitExpressionStatement(node As CSS.ExpressionStatementSyntax) As SyntaxList(Of StatementSyntax)
+                ' a?.b = c is parsed as a?.(b = c), it only assigns when a isn't Nothing
+                Dim nullConditionalAccess As CSS.ConditionalAccessExpressionSyntax = TryCast(node.Expression, CSS.ConditionalAccessExpressionSyntax)
+                Dim nullConditionalAssignment As CSS.AssignmentExpressionSyntax = TryCast(nullConditionalAccess?.WhenNotNull, CSS.AssignmentExpressionSyntax)
+                If nullConditionalAssignment IsNot Nothing Then
+                    Dim receiver As ExpressionSyntax = DirectCast(nullConditionalAccess.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
+                    If Not {"=", "+=", "-=", "*=", "/="}.Contains(nullConditionalAssignment.OperatorToken.Text) OrElse Not NodesVisitor.IsRepeatableSubject(receiver) Then
+                        Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "null-conditional assignment", commentOutOriginalStatements:=True))
+                    End If
+                    Dim targetPart As String = nullConditionalAssignment.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    Dim assignedValue As String = nullConditionalAssignment.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    Dim guardedStatement As StatementSyntax = Factory.ParseExecutableStatement($"If {receiver} IsNot Nothing Then {receiver}{targetPart} {nullConditionalAssignment.OperatorToken.Text} {assignedValue}")
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(guardedStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                End If
                 Dim statementList As List(Of StatementSyntax) = Me.ConvertSingleExpression(node.Expression,
                                                                                            node.GetLeadingTrivia,
                                                                                            node.GetTrailingTrivia)
