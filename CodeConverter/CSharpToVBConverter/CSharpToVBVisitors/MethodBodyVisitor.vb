@@ -741,6 +741,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             caseLabelExpr = Nothing
                             caseLabelWhenExpr = Nothing
                     End Select
+                    If caseLabelExpr Is Nothing AndAlso caseLabelWhenExpr Is Nothing AndAlso TypeOf caseLabel Is CSS.CasePatternSwitchLabelSyntax Then
+                        ' a pattern that has no Case form, the section can't match anything useful
+                        caseLabelExpr = NothingExpression
+                        vbLabelLeadingTrivia = vbLabelLeadingTrivia.AddRange(section.CheckCorrectnessLeadingTrivia(attemptToPortMade:=False, $"VB has no equivalent to the C# pattern '{DirectCast(caseLabel, CSS.CasePatternSwitchLabelSyntax).Pattern}' in 'case' statements"))
+                    End If
                     If caseLabelExpr Is Nothing Then
                         labelList.Add(Factory.SimpleCaseClause(caseLabelWhenExpr))
                         csLabelTrailingTrivia = csLabelTrailingTrivia.AddRange(section.GetTrailingTrivia)

@@ -3418,6 +3418,54 @@ Public Class ListPat21
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchStatementUnsupportedPatterns()
+            TestConversionCSharpToVisualBasic("using System;
+public class SwitchStmt93
+{
+    public void M(object o)
+    {
+        switch (o)
+        {
+            case int n when n < 0:
+            case long:
+                Console.WriteLine(""neg or long"");
+                break;
+            case int[] and [1, 2]:
+                break;
+            case string { Length: > 3 } s:
+                Console.WriteLine(s);
+                break;
+            default:
+                break;
+        }
+    }
+}",
+"Public Class SwitchStmt93
+
+    Public Sub M(o As Object)
+        Select Case True
+            Case TypeOf o Is Integer AndAlso (DirectCast(o, Integer)) < 0, TypeOf o Is Long
+                Dim n As Integer = CType(o, Integer)
+                Console.WriteLine(""neg or long"")
+            ' TODO TASK: VB has no equivalent to the C# pattern 'int[] and [1, 2]' in 'case' statements:
+            ' Original statement:
+            ' case int[] and [1, 2]:
+            ' break;
+            Case Nothing
+            ' TODO TASK: VB has no equivalent to the C# 'Recursive Pattern(string { Length: > 3 } s) in 'case' statements:
+            ' Original statement:
+            ' case string { Length: > 3 } s:
+            ' Console.WriteLine(s);
+            ' break;
+            Case Nothing
+                Console.WriteLine(s)
+            Case Else
+        End Select
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
