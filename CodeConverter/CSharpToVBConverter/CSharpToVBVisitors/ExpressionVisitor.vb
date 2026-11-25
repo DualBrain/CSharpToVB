@@ -2685,7 +2685,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             awaitNotSupported = " Await removed, in non Async Function,"
                         End If
                         declarationToBeAdded = FactoryDimStatement(uniqueName, asClause:=Nothing, initializer).WithPrependedLeadingTrivia(Factory.CommentTrivia($" ' TODO: Check,{awaitNotSupported} VB does not directly support MemberAccess off a Conditional If Expression")).WithTrailingEol
-                        statementWithIssue.AddMarker(declarationToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=False)
+                        statementWithIssue.AddMarker(declarationToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                         Return uniqueIdentifier
                     ElseIf TypeOf node.Parent Is CSS.ConditionalAccessExpressionSyntax Then
                         Dim uniqueName As String = Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers)

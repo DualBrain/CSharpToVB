@@ -6783,6 +6783,35 @@ Class A
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub TwoAwaitsWithMemberAccessInOneStatement()
+            TestConversionCSharpToVisualBasic("using System.Threading.Tasks;
+class A
+{
+    async Task<string> Get(string s) { await Task.Delay(1); return s; }
+    async Task M()
+    {
+        var len = (await Get(""x"")).Length + (await Get(""y"")).Length;
+    }
+}",
+"Imports System.Threading.Tasks
+
+Class A
+
+    Private Async Function [Get](s As String) As Task(Of String)
+        Await Task.Delay(1)
+        Return s
+    End Function
+
+    Private Async Function M() As Task
+        ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression
+        Dim tempVar = Await [Get](""x"")
+        Dim tempVar1 = Await [Get](""y"")
+        Dim len = tempVar.Length + tempVar1.Length
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
