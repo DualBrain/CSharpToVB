@@ -441,10 +441,33 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         fullElementList.Add(right)
                     Next
                 End If
-                members.Add(Factory.ConstructorBlock(Factory.SubNewStatement(attributeLists:=Nothing,
-                                                 modifiers:=Nothing,
-                                                 parameterList
-                                                ).WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False)).WithTrailingEol(), constructorStatements))
+                ' Members declared in the body take part in Equals, GetHashCode and ToString as well
+                Dim declaredNames As New List(Of String)
+                For Each propertyNode As CSS.PropertyDeclarationSyntax In node.Members.OfType(Of CSS.PropertyDeclarationSyntax)
+                    ' Only auto properties have a field that the record compares
+                    If Not propertyNode.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso propertyNode.ExplicitInterfaceSpecifier Is Nothing AndAlso
+                       propertyNode.ExpressionBody Is Nothing AndAlso propertyNode.AccessorList IsNot Nothing AndAlso
+                       propertyNode.AccessorList.Accessors.All(Function(acc As CSS.AccessorDeclarationSyntax) acc.Body Is Nothing AndAlso acc.ExpressionBody Is Nothing) Then
+                        declaredNames.Add(propertyNode.Identifier.ValueText)
+                    End If
+                Next
+                For Each fieldNode As CSS.FieldDeclarationSyntax In node.Members.OfType(Of CSS.FieldDeclarationSyntax)
+                    If fieldNode.Modifiers.Any(CS.SyntaxKind.PublicKeyword) AndAlso Not fieldNode.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not fieldNode.Modifiers.Any(CS.SyntaxKind.ConstKeyword) Then
+                        declaredNames.AddRange(fieldNode.Declaration.Variables.Select(Function(v As CSS.VariableDeclaratorSyntax) v.Identifier.ValueText))
+                    End If
+                Next
+                For Each declaredName As String In declaredNames
+                    If Not fullElementList.Any(Function(n As VBS.SimpleNameSyntax) String.Equals(n.Identifier.ValueText, declaredName, StringComparison.OrdinalIgnoreCase)) Then
+                        fullElementList.Add(Factory.IdentifierName(declaredName))
+                    End If
+                Next
+                ' A Structure can't declare a parameterless constructor
+                If Not (isRecordStruct AndAlso (parameterList Is Nothing OrElse Not parameterList.Parameters.Any)) Then
+                    members.Add(Factory.ConstructorBlock(Factory.SubNewStatement(attributeLists:=Nothing,
+                                                     modifiers:=Nothing,
+                                                     parameterList
+                                                    ).WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False)).WithTrailingEol(), constructorStatements))
+                End If
 
                 ' Finalize Block (a Structure can't have one)
                 Dim myBaseInvocationExpr As VBS.InvocationExpressionSyntax

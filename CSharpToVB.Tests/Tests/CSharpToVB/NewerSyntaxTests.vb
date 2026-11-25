@@ -4237,6 +4237,88 @@ Public Class AsyncStream31
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbRecordStructWithoutParameters()
+            TestConversionCSharpToVisualBasic("public record struct MutableRS { public int A { get; set; } public string B { get; set; } }",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Structure MutableRS
+
+    Public Property A As Integer
+    Public Property B As String
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        If Not TypeOf anotherObject Is MutableRS Then Return False
+        Return Me.Equals(DirectCast(anotherObject, MutableRS))
+    End Function
+    Public Overloads Function Equals(anotherRecord As MutableRS) As Boolean
+        If Not Me.A.Equals(anotherRecord.A) Then Return False
+        If Not Me.B.Equals(anotherRecord.B) Then Return False
+        Return True
+    End Function
+    Public Overrides Function GetHashCode() As Integer
+        Return HashCode.Combine(Me.A, Me.B)
+    End Function
+    Public Overrides Function ToString() As String
+        Return $""MutableRS = {{ A = {Me.A}, B = {Me.B} }}""
+    End Function
+
+End Structure")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRecordBodyMembersAreCompared()
+            TestConversionCSharpToVisualBasic("public record Email78
+{
+    public string Value { get; }
+    public int Length => Value.Length;
+    public Email78(string value) { Value = value; }
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Email78
+
+    Public ReadOnly Property Value As String
+
+    Public ReadOnly Property Length As Integer
+        Get
+            Return Value.Length
+        End Get
+    End Property
+
+    Public Sub New(value1 As String)
+        Me.Value = value1
+    End Sub
+
+    Sub New
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Email78
+        Return DirectCast(Me.MemberwiseClone, Email78)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Email78 = TryCast(anotherObject, Email78)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Email78) As Boolean
+        If Not Me.Value.Equals(anotherRecord.Value) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Email78 = {{ Value = {Me.Value} }}""
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
