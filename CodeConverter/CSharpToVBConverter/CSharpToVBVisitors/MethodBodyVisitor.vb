@@ -577,13 +577,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If labelExpression.IsKind(VB.SyntaxKind.NothingLiteralExpression) Then
                     Return Factory.IsExpression(switchValue, NothingExpression)
                 End If
+                If _nodesVisitor.CompareIsText AndAlso _semanticModel.GetTypeInfo(switchStatement.Expression).Type?.SpecialType = SpecialType.System_String Then
+                    Return Factory.ParseExpression($"String.Equals({switchValue}, {labelExpression.WithoutTrivia}, StringComparison.Ordinal)")
+                End If
                 Return Factory.EqualsExpression(switchValue, labelExpression.WithoutTrivia)
             End Function
 
             ''' <summary>
             ''' A switch with a type pattern label can't Select Case on the value, it becomes Select Case True with a condition per label.
             ''' </summary>
-            Private Shared Function SwitchSelectsTrue(switchStatement As CSS.SwitchStatementSyntax) As Boolean
+            Private Function SwitchSelectsTrue(switchStatement As CSS.SwitchStatementSyntax) As Boolean
+                ' Select Case on a string would ignore case with Option Compare Text
+                If _nodesVisitor.CompareIsText AndAlso _semanticModel.GetTypeInfo(switchStatement.Expression).Type?.SpecialType = SpecialType.System_String Then
+                    Return True
+                End If
                 Return switchStatement.Sections.Any(Function(s As CSS.SwitchSectionSyntax) s.Labels.OfType(Of CSS.CasePatternSwitchLabelSyntax).Any(
                                                         Function(l As CSS.CasePatternSwitchLabelSyntax) TypeOf l.Pattern Is CSS.DeclarationPatternSyntax OrElse TypeOf l.Pattern Is CSS.TypePatternSyntax))
             End Function
@@ -665,7 +672,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim variableNameToken As SyntaxToken
                             caseLabelWhenExpr = CType(patternLabel.WhenClause?.Accept(_nodesVisitor), ExpressionSyntax)
                             Dim relationalClauses As New List(Of CaseClauseSyntax)
-                            If caseLabelWhenExpr Is Nothing AndAlso Me.TryConvertRelationalCaseClauses(patternLabel.Pattern, relationalClauses) Then
+                            If caseLabelWhenExpr Is Nothing AndAlso Not SwitchSelectsTrue(DirectCast(section.Parent, CSS.SwitchStatementSyntax)) AndAlso Me.TryConvertRelationalCaseClauses(patternLabel.Pattern, relationalClauses) Then
                                 labelList.AddRange(relationalClauses)
                                 csLabelTrailingTrivia = csLabelTrailingTrivia.AddRange(caseLabel.GetTrailingTrivia)
                                 Continue For

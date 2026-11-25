@@ -5089,6 +5089,117 @@ class C
 End Class", compareText:=True)
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbOptionCompareTextStringSwitch()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int M(string s)
+    {
+        switch (s)
+        {
+            case ""a"":
+            case ""b"":
+                return 1;
+            case ""c"":
+                return 2;
+            case null:
+                return 3;
+            default:
+                return 0;
+        }
+    }
+}",
+"Class C
+
+    Private Function M(s As String) As Integer
+        Select Case True
+            Case String.Equals(s, ""a"", StringComparison.Ordinal), String.Equals(s, ""b"", StringComparison.Ordinal)
+                Return 1
+            Case String.Equals(s, ""c"", StringComparison.Ordinal)
+                Return 2
+            Case s Is Nothing
+                Return 3
+            Case Else
+                Return 0
+        End Select
+    End Function
+End Class", compareText:=True)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbOptionCompareTextStringPatterns()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int M(string s)
+    {
+        if (s is ""a"") return 1;
+        if (s is ""b"" or ""c"") return 2;
+        return s switch { ""d"" => 3, ""e"" => 4, _ => 0 };
+    }
+}",
+"Class C
+
+    Private Function M(s As String) As Integer
+        If String.Equals(s, ""a"", StringComparison.Ordinal) Then
+            Return 1
+        End If
+
+        If String.Equals(s, ""b"", StringComparison.Ordinal) OrElse String.Equals(s, ""c"", StringComparison.Ordinal) Then
+            Return 2
+        End If
+
+        Dim tempVar As Integer
+        Select True
+            Case String.Equals(s, ""d"", StringComparison.Ordinal)
+                tempVar = 3
+            Case String.Equals(s, ""e"", StringComparison.Ordinal)
+                tempVar = 4
+            Case Else
+                tempVar = 0
+        End Select
+
+        Return tempVar
+    End Function
+End Class", compareText:=True)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbStringConstantPatternComparesValue()
+            TestConversionCSharpToVisualBasic("class C
+{
+    int M(string s)
+    {
+        if (s is ""a"") return 1;
+        if (s is ""b"" or ""c"") return 2;
+        return s switch { ""d"" => 3, ""e"" => 4, _ => 0 };
+    }
+}",
+"Class C
+
+    Private Function M(s As String) As Integer
+        If s = ""a"" Then
+            Return 1
+        End If
+
+        If s = ""b"" OrElse s = ""c"" Then
+            Return 2
+        End If
+
+        Dim tempVar As Integer
+        Select s
+            Case = ""d""
+                tempVar = 3
+            Case = ""e""
+                tempVar = 4
+            Case Else
+                tempVar = 0
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

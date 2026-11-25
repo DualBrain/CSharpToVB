@@ -21,6 +21,27 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Private ReadOnly _commonConversions As CommonConversions
             Private ReadOnly _defaultVbOptions As DefaultVbOptions
+
+            ''' <summary>
+            ''' With Option Compare Text VB compares strings ignoring case, C# compares them exactly
+            ''' </summary>
+            Friend ReadOnly Property CompareIsText As Boolean
+                Get
+                    Return _defaultVbOptions.OptionCompare = "Text"
+                End Get
+            End Property
+
+            Friend Function IsStringExpression(expression As CSS.ExpressionSyntax) As Boolean
+                Dim expressionType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
+                Return expressionType IsNot Nothing AndAlso expressionType.SpecialType = SpecialType.System_String
+            End Function
+
+            ''' <summary>
+            ''' Strings are equal when their characters are, whatever Option Compare is
+            ''' </summary>
+            Friend Function StringEqualsCondition(subject As String, value As String) As String
+                Return If(Me.CompareIsText, $"String.Equals({subject}, {value}, StringComparison.Ordinal)", $"{subject} = {value}")
+            End Function
             Private ReadOnly _isModuleStack As New Stack(Of Boolean)
             Private ReadOnly _originalRequest As ConvertRequest
             Private ReadOnly _placeholder As Integer = 1
@@ -769,7 +790,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim governingExpression As VBS.ExpressionSyntax = CType(node.GoverningExpression.Accept(Me), VBS.ExpressionSyntax)
                 ' type patterns can only be tested with TypeOf ... Is, which needs Select Case True
-                Dim selectOnTrue As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax) TypeOf a.Pattern Is CSS.DeclarationPatternSyntax)
+                Dim selectOnTrue As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax) TypeOf a.Pattern Is CSS.DeclarationPatternSyntax) OrElse
+                                              (Me.CompareIsText AndAlso Me.IsStringExpression(node.GoverningExpression))
                 Dim selectCaseStatement As VBS.SelectStatementSyntax
                 If selectOnTrue Then
                     selectCaseStatement = Factory.SelectStatement(Factory.TrueLiteralExpression(TrueKeyword).WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(governingExpression.GetLeadingTrivia)
@@ -810,7 +832,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If TypeOf arm.Pattern Is CSS.ConstantPatternSyntax Then
                         Dim constantPatternExpression As VBS.ExpressionSyntax = CType(arm.Pattern.Accept(Me), VBS.ExpressionSyntax)
                         If selectOnTrue Then
-                            caseStatement = Factory.CaseStatement(Factory.SimpleCaseClause(Factory.EqualsExpression(governingExpression.WithoutTrivia, constantPatternExpression.WithoutTrivia))).WithPrependedLeadingTrivia(constantPatternExpression.GetLeadingTrivia)
+                            Dim selectedCondition As VBS.ExpressionSyntax
+                            If DirectCast(arm.Pattern, CSS.ConstantPatternSyntax).Expression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                                selectedCondition = Factory.IsExpression(governingExpression.WithoutTrivia, NothingExpression)
+                            ElseIf _semanticModel.GetTypeInfo(node.GoverningExpression).Type?.SpecialType = SpecialType.System_String Then
+                                selectedCondition = Factory.ParseExpression(Me.StringEqualsCondition(governingExpression.WithoutTrivia.ToString, constantPatternExpression.WithoutTrivia.ToString))
+                            Else
+                                selectedCondition = Factory.EqualsExpression(governingExpression.WithoutTrivia, constantPatternExpression.WithoutTrivia)
+                            End If
+                            caseStatement = Factory.CaseStatement(Factory.SimpleCaseClause(selectedCondition)).WithPrependedLeadingTrivia(constantPatternExpression.GetLeadingTrivia)
                         Else
                             Dim relationalCaseClause As VBS.RelationalCaseClauseSyntax = Factory.CaseEqualsClause(CType(arm.Pattern.Accept(Me), VBS.ExpressionSyntax).WithLeadingTrivia(SpaceTrivia))
                             caseStatement = Factory.CaseStatement(relationalCaseClause).WithPrependedLeadingTrivia(constantPatternExpression.GetLeadingTrivia)
