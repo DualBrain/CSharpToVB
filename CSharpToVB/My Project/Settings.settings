@@ -45,7 +45,7 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="OptionCompare" Type="System.String" Scope="User">
-      <Value Profile="(Default)">Text</Value>
+      <Value Profile="(Default)">Binary</Value>
     </Setting>
     <Setting Name="OptionCompareIncludeInCode" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>

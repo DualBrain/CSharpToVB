@@ -81,9 +81,10 @@ Public Module Compile
         Dim assemblyName As String = Path.GetRandomFileName()
 
         Dim compilationOptions As New VisualBasicCompilationOptions(outputKind:=OutputKind.DynamicallyLinkedLibrary,
-                                                                    optionExplicit:=False,
-                                                                    optionInfer:=True,
-                                                                    optionStrict:=OptionStrict.Off,
+                                                                    optionExplicit:=My.Settings.OptionExplicit = "On",
+                                                                    optionInfer:=My.Settings.OptionInfer = "On",
+                                                                    optionStrict:=If(My.Settings.OptionStrict = "On", OptionStrict.On, OptionStrict.Off),
+                                                                    optionCompareText:=My.Settings.OptionCompare = "Text",
                                                                     parseOptions:=parseOptions)
         Dim compilation As VisualBasicCompilation =
             VisualBasicCompilation.Create(assemblyName,

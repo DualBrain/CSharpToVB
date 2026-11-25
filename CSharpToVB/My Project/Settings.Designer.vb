@@ -222,7 +222,7 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("Text")>  _
+         Global.System.Configuration.DefaultSettingValueAttribute("Binary")>  _
         Public Property OptionCompare() As String
             Get
                 Return CType(Me("OptionCompare"),String)
