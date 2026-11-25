@@ -7635,6 +7635,44 @@ public class C
 End Class")
         End Sub
 
-    End Class
+        <Fact>
+        Public Shared Sub DeconstructMethodOfCustomType()
+            TestConversionCSharpToVisualBasic("public struct Vec
+{
+    public double X, Y;
+    public void Deconstruct(out double x, out double y) { x = X; y = Y; }
+}
+public class C
+{
+    public double M(Vec v)
+    {
+        var (px, py) = v;
+        return px + py;
+    }
+}",
+"Imports System.Runtime.InteropServices
+
+Public Structure Vec
+
+    Public X, Y As Double
+    Public Sub Deconstruct(<Out> ByRef x1 As Double, <Out> ByRef y1 As Double)
+        x1 = X
+        y1 = Y
+    End Sub
+
+End Structure
+
+Public Class C
+
+    Public Function M(v As Vec) As Double
+
+        Dim TempVar As Vec = v
+        Dim px As Double
+        Dim py As Double
+        Call TempVar.Deconstruct(px, py)
+        Return px + py
+    End Function
+End Class")
+        End SubEnd Class
 
 End Namespace

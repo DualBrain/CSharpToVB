@@ -931,7 +931,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         statementList = statementList.Add(FactoryDimStatement(tempIdentifier(0).Identifier, simpleAs, initializer).
                                                             WithPrependedLeadingTrivia(Factory.CommentTrivia($" ' TODO: Visual Basic has no equivalent to C# deconstruction declarations, an attempt was made to convert."), VbEolTrivia))
 
-                        For variableIndex As Integer = 0 To variableNames.Count - 1
+                        ' a type with a Deconstruct method (and no properties named like its parameters) fills the variables through its out parameters
+                        Dim deconstructMethod As IMethodSymbol = Nothing
+                        If rightTypeInfo.Type IsNot Nothing AndAlso Not rightTypeInfo.Type.IsTupleType AndAlso Not rightTypeInfo.Type.IsErrorType AndAlso
+                           designation.Variables.All(Function(v As CSS.VariableDesignationSyntax) TypeOf v Is CSS.SingleVariableDesignationSyntax) Then
+                            deconstructMethod = rightTypeInfo.Type.GetMembers("Deconstruct").OfType(Of IMethodSymbol).FirstOrDefault(Function(m As IMethodSymbol) Not m.IsStatic AndAlso m.Parameters.Length = variableNames.Count AndAlso m.Parameters.All(Function(pr As IParameterSymbol) pr.RefKind = RefKind.Out))
+                            If deconstructMethod IsNot Nothing AndAlso deconstructMethod.Parameters.All(Function(pr As IParameterSymbol) rightTypeInfo.Type.GetMembers().OfType(Of IPropertySymbol).Any(Function(pp As IPropertySymbol) String.Equals(pp.Name, pr.Name, StringComparison.OrdinalIgnoreCase))) Then
+                                deconstructMethod = Nothing
+                            End If
+                        End If
+                        If deconstructMethod IsNot Nothing Then
+                            Dim deconstructArguments As New List(Of ArgumentSyntax)
+                            For variableIndex As Integer = 0 To variableNames.Count - 1
+                                Dim parameterType As TypeSyntax = deconstructMethod.Parameters(variableIndex).Type.ConvertToType()
+                                statementList = statementList.Add(FactoryDimStatement(variableNames(variableIndex), Factory.SimpleAsClause(parameterType), initializer:=Nothing))
+                                deconstructArguments.Add(Factory.SimpleArgument(Factory.IdentifierName(variableNames(variableIndex))))
+                            Next
+                            statementList = statementList.Add(Factory.CallStatement(Factory.InvocationExpression(Factory.ParseExpression($"{identifierName}.Deconstruct"), Factory.ArgumentList(Factory.SeparatedList(deconstructArguments)))))
+                        End If
+                        For variableIndex As Integer = 0 To If(deconstructMethod IsNot Nothing, -1, variableNames.Count - 1)
                             If variableNames(variableIndex) = $"__DiscardDesignation{variableIndex}" Then
                                 Continue For
                             End If
