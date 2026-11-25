@@ -234,7 +234,7 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("True")>  _
+         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
         Public Property OptionCompareIncludeInCode() As Boolean
             Get
                 Return CType(Me("OptionCompareIncludeInCode"),Boolean)
@@ -258,7 +258,7 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("True")>  _
+         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
         Public Property OptionExplicitIncludeInCode() As Boolean
             Get
                 Return CType(Me("OptionExplicitIncludeInCode"),Boolean)
@@ -270,7 +270,7 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("True")>  _
+         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
         Public Property OptionInferIncludeInCode() As Boolean
             Get
                 Return CType(Me("OptionInferIncludeInCode"),Boolean)
@@ -294,7 +294,7 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("True")>  _
+         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
         Public Property OptionStrictIncludeInCode() As Boolean
             Get
                 Return CType(Me("OptionStrictIncludeInCode"),Boolean)
