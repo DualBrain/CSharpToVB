@@ -145,7 +145,7 @@ Friend Module VariableDeclarationExtensions
     Friend Function RemodelVariableDeclaration(variableDeclaration As CSS.VariableDeclarationSyntax, visitor As NodesVisitor, model As SemanticModel, isFieldDeclaration As Boolean, ByRef leadingTrivia As SyntaxTriviaList) As SeparatedSyntaxList(Of VBS.VariableDeclaratorSyntax)
         Dim vbType As VBS.TypeSyntax
         Dim declarationType As VB.VisualBasicSyntaxNode = variableDeclaration.Type.Accept(visitor)
-        Dim addNullableTypeSpecifier As Boolean = TypeOf variableDeclaration.Type Is CSS.NullableTypeSyntax AndAlso TypeOf declarationType IsNot VBS.NullableTypeSyntax
+        Dim addNullableTypeSpecifier As Boolean = TypeOf variableDeclaration.Type Is CSS.NullableTypeSyntax AndAlso TypeOf declarationType IsNot VBS.NullableTypeSyntax AndAlso (model.GetTypeInfo(DirectCast(variableDeclaration.Type, CSS.NullableTypeSyntax).ElementType).Type?.IsValueType).GetValueOrDefault
         Dim typeOrAddressOf As VB.VisualBasicSyntaxNode = declarationType.WithConvertedLeadingTriviaFrom(variableDeclaration.Type)
         Dim typeLeadingTrivia As SyntaxTriviaList = typeOrAddressOf.GetLeadingTrivia
 

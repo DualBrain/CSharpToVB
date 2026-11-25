@@ -76,8 +76,7 @@ Public Module TypeConverterSupport
         Dim length As Integer
         Dim start As Integer = currentIndex
         If commaIndex < 0 Then
-            length = csNamedTypeString.Length - currentIndex - 1
-            start = currentIndex + 1
+            length = csNamedTypeString.Length - currentIndex
         Else
             length = commaIndex - currentIndex
         End If
@@ -285,10 +284,14 @@ Public Module TypeConverterSupport
     Friend Function ConvertToType(possibleTupleType As ITypeSymbol) As VBS.TypeSyntax
         If possibleTupleType.IsKind(SymbolKind.ArrayType) Then
             Dim elementType As VBS.TypeSyntax = DirectCast(possibleTupleType, IArrayTypeSymbol).ElementType.ConvertToType
-            If TypeOf elementType Is VBS.ArrayTypeSyntax Then
-                Return elementType
+            Dim rank As Integer = DirectCast(possibleTupleType, IArrayTypeSymbol).Rank
+            Dim outerRank As VBS.ArrayRankSpecifierSyntax = Factory.ArrayRankSpecifier(OpenParenToken, Factory.TokenList(Enumerable.Repeat(CommaToken, rank - 1)), CloseParenToken)
+            Dim innerArray As VBS.ArrayTypeSyntax = TryCast(elementType, VBS.ArrayTypeSyntax)
+            If innerArray IsNot Nothing Then
+                ' jagged array, the outermost array comes first in VB
+                Return Factory.ArrayType(innerArray.ElementType, innerArray.RankSpecifiers.Insert(0, outerRank))
             End If
-            Return Factory.ArrayType(elementType)
+            Return Factory.ArrayType(elementType, Factory.SingletonList(outerRank))
         End If
         If possibleTupleType.IsTupleType Then
             Dim tupleElementList As New List(Of VBS.TupleElementSyntax)

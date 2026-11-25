@@ -373,7 +373,7 @@ Friend Module SyntaxTriviaListExtensions
 
                     Case CS.SyntaxKind.PreprocessingMessageTrivia
                         newTriviaList.Add(Factory.CommentTrivia($" ' {trivia}"))
-                    Case CS.SyntaxKind.LineDirectiveTrivia
+                    Case CS.SyntaxKind.LineDirectiveTrivia, CS.SyntaxKind.LineSpanDirectiveTrivia
                         newTriviaList.Add(Factory.CommentTrivia($"' TODO: Check VB does not support Line Directive trivia, Original Directive {trivia}"))
                     Case CS.SyntaxKind.PragmaChecksumDirectiveTrivia
                         Dim pragmaChecksumDirective As CSS.PragmaChecksumDirectiveTriviaSyntax = DirectCast(structuredTrivia, CSS.PragmaChecksumDirectiveTriviaSyntax)

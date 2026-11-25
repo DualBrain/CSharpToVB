@@ -225,6 +225,53 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' VB names are case insensitive, so a field that only differs by case from another member
+            ''' of its type (field name, property Name) gets a leading underscore.
+            ''' </summary>
+            ''' <returns>The new name, or Nothing if id is not such a field</returns>
+            Private Function GetFieldNameWithoutCaseClash(id As SyntaxToken) As String
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim field As IFieldSymbol
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax Then
+                    field = TryCast(_semanticModel.GetDeclaredSymbol(idParent), IFieldSymbol)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    field = TryCast(_semanticModel.GetSymbolInfo(idParent).Symbol, IFieldSymbol)
+                End If
+                If field Is Nothing OrElse field.IsImplicitlyDeclared OrElse field.ContainingType Is Nothing Then
+                    Return Nothing
+                End If
+                If field.ContainingType.TypeKind = TypeKind.Enum Then
+                    Return Nothing
+                End If
+                Dim clashes As Boolean = field.ContainingType.GetMembers.Any(
+                    Function(m As ISymbol) As Boolean
+                        If m Is field OrElse m.IsImplicitlyDeclared OrElse m.Kind = SymbolKind.Method AndAlso DirectCast(m, IMethodSymbol).AssociatedSymbol IsNot Nothing Then
+                            Return False
+                        End If
+                        If Not String.Equals(m.Name, field.Name, StringComparison.OrdinalIgnoreCase) OrElse String.Equals(m.Name, field.Name, StringComparison.Ordinal) Then
+                            Return False
+                        End If
+                        Return m.Kind <> SymbolKind.Field OrElse String.CompareOrdinal(m.Name, field.Name) < 0
+                    End Function)
+                If Not clashes Then
+                    Return Nothing
+                End If
+                ' an auto-property named Label has the hidden backing field _Label in VB
+                Dim backingFieldName As String = "_" & field.Name
+                Dim hasBackingFieldClash As Boolean = field.ContainingType.GetMembers.OfType(Of IPropertySymbol).Any(
+                    Function(p As IPropertySymbol) As Boolean
+                        Dim propertyDeclaration As CSS.PropertyDeclarationSyntax = TryCast(p.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.PropertyDeclarationSyntax)
+                        Return propertyDeclaration IsNot Nothing AndAlso propertyDeclaration.ExpressionBody Is Nothing AndAlso
+                               propertyDeclaration.AccessorList.Accessors.All(Function(a As CSS.AccessorDeclarationSyntax) a.Body Is Nothing AndAlso a.ExpressionBody Is Nothing) AndAlso
+                               String.Equals("_" & p.Name, backingFieldName, StringComparison.OrdinalIgnoreCase)
+                    End Function)
+                Return If(hasBackingFieldClash, "m_" & field.Name, backingFieldName)
+            End Function
+
+            ''' <summary>
             ''' Returns Safe VB Name
             ''' </summary>
             ''' <param name="id">Original Variable Name</param>
@@ -235,6 +282,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Function GenerateSafeVbToken(id As SyntaxToken, node As CS.CSharpSyntaxNode, isQualifiedName As Boolean, isTypeName As Boolean) As SyntaxToken
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
+                End If
+                If Not isTypeName Then
+                    Dim clashFreeName As String = Me.GetFieldNameWithoutCaseClash(id)
+                    If clashFreeName IsNot Nothing Then
+                        Return Factory.Identifier(clashFreeName).WithConvertedTriviaFrom(id)
+                    End If
                 End If
                 Dim keywordKind As VB.SyntaxKind = VB.SyntaxFacts.GetKeywordKind(id.ValueText)
                 If isTypeName Then
@@ -428,6 +481,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.IdentifierName(Factory.Identifier(PrimaryConstructorFieldName(primaryConstructorParameter.Name)).WithConvertedTriviaFrom(node.Identifier))
                 End If
 
+                ' dynamic is Object, late binding is VB's default for Object
+                If node.Identifier.Text = "dynamic" AndAlso _semanticModel.GetSymbolInfo(node).Symbol?.Kind = SymbolKind.DynamicType Then
+                    Return PredefinedTypeObject.WithConvertedTriviaFrom(node)
+                End If
+
                 ' A discard (_) has no VB equivalent, a variable that is never used takes its place
                 If node.Identifier.Text = "_" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IDiscardSymbol Then
                     Dim discardType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
@@ -577,7 +635,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If TypeOf originalNameParent Is CSS.QualifiedNameSyntax Then
                     Return Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, originalNameParent.IsKind(CS.SyntaxKind.QualifiedName), isTypeName:=TypeOf originalNameParent Is CSS.InvocationExpressionSyntax))
                 End If
-                Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, originalNameParent.IsKind(CS.SyntaxKind.QualifiedName), isTypeName:=TypeOf originalNameParent Is CSS.InvocationExpressionSyntax)), node)
+                Dim isInvokedName As Boolean = TypeOf originalNameParent Is CSS.InvocationExpressionSyntax
+                If isInvokedName Then
+                    ' invoking a delegate held in a parameter or local, it is renamed with its declaration
+                    Dim invokedSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                    If TypeOf invokedSymbol Is IParameterSymbol OrElse TypeOf invokedSymbol Is ILocalSymbol Then
+                        isInvokedName = False
+                    End If
+                End If
+                Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, originalNameParent.IsKind(CS.SyntaxKind.QualifiedName), isTypeName:=isInvokedName)), node)
             End Function
 
             Public Overrides Function VisitQualifiedName(node As CSS.QualifiedNameSyntax) As VB.VisualBasicSyntaxNode

@@ -499,6 +499,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return False
             End Function
 
+            ''' <summary>
+            ''' Converts Changed?.Invoke(a, b) on an event to RaiseEvent Changed(a, b)
+            ''' </summary>
+            Friend Function TryCreateNullConditionalRaiseEvent(node As CSS.ConditionalAccessExpressionSyntax, ByRef raiseEventStatement As VBS.RaiseEventStatementSyntax) As Boolean
+                raiseEventStatement = Nothing
+                Dim invocation As CSS.InvocationExpressionSyntax = TryCast(node.WhenNotNull, CSS.InvocationExpressionSyntax)
+                Dim binding As CSS.MemberBindingExpressionSyntax = TryCast(invocation?.Expression, CSS.MemberBindingExpressionSyntax)
+                If binding Is Nothing OrElse Not IsInvokeIdentifier(binding.Name) Then
+                    Return False
+                End If
+                If Not _commonConversions.IsEventHandlerIdentifier(node.Expression) Then
+                    Return False
+                End If
+                Dim expressionSyntax As ExpressionSyntax = CType(node.Expression.Accept(Me), ExpressionSyntax)
+                Dim argumentList As ArgumentListSyntax = CType(invocation.ArgumentList.Accept(Me), ArgumentListSyntax)
+                raiseEventStatement = Factory.RaiseEventStatement(GetIdentifierNameFromName(expressionSyntax), argumentList)
+                Return True
+            End Function
+
             Public Overrides Function VisitAnonymousMethodExpression(node As CSS.AnonymousMethodExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim parameters As New SeparatedSyntaxList(Of CSS.ParameterSyntax)
                 If node.ParameterList IsNot Nothing Then
@@ -986,6 +1005,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim operatorToken As SyntaxToken
                 Try
+                    If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso
+                       _semanticModel.GetTypeInfo(node.Left).Type?.IsTupleType = True AndAlso _semanticModel.GetTypeInfo(node.Right).Type?.IsTupleType = True Then
+                        ' VB can't compare tuples with = or <>
+                        Dim tupleLeft As String = node.Left.Accept(Me).WithoutTrivia.ToString
+                        Dim tupleRight As String = node.Right.Accept(Me).WithoutTrivia.ToString
+                        Dim tupleEquals As String = $"({tupleLeft}).Equals({tupleRight})"
+                        Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {tupleEquals}", tupleEquals)).WithConvertedTriviaFrom(node)
+                    End If
                     Dim retExp As ExpressionSyntax
                     Dim leftNode As VB.VisualBasicSyntaxNode
                     Dim rightNode As VB.VisualBasicSyntaxNode
@@ -993,7 +1020,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim rightExp As ExpressionSyntax
                     If Me.IsConcatenateStringsExpression(node) Then
                         Dim csNodesOrTokens As New List(Of SyntaxNodeOrToken)
-                        For Each n As SyntaxNodeOrToken In node.DescendantNodesAndTokens(Function(a As SyntaxNode) (TypeOf a Is CSS.BinaryExpressionSyntax))
+                        For Each n As SyntaxNodeOrToken In node.DescendantNodesAndTokens(Function(a As SyntaxNode) a.IsKind(CS.SyntaxKind.AddExpression))
                             If n.IsNode Then
                                 If Not CType(n, SyntaxNode).IsKind(CS.SyntaxKind.AddExpression) Then
                                     csNodesOrTokens.Add(n)
@@ -1554,7 +1581,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "Collection expression spread elements", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
                         Return NothingExpression
                     End If
-                    elements.Add(expressionElement.Expression.Accept(Me).WithoutTrivia.ToString)
+                    ' The element text is parsed again below, so it has to be on one line
+                    elements.Add(System.Text.RegularExpressions.Regex.Replace(expressionElement.Expression.Accept(Me).WithoutTrivia.NormalizeWhitespaceEx(useDefaultCasing:=True, indentation:="    ").ToString, "\s*[\r\n]+\s*", " "))
                 Next
                 Dim items As String = String.Join(", ", elements)
 
@@ -1624,7 +1652,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If expressionItems.Any Then
                     RestructureNodesAndSeparators(openBraceTokenWithTrivia, expressionItems, separators, closeBraceTokenWithTrivia)
                     Dim exprInitializers As SeparatedSyntaxList(Of ExpressionSyntax) = Factory.SeparatedList(expressionItems, separators)
-                    Return Factory.CollectionInitializer(openBraceTokenWithTrivia, exprInitializers, closeBraceTokenWithTrivia).WithConvertedLeadingTriviaFrom(node.NewKeyword)
+                    Dim arrayInitializer As CollectionInitializerSyntax = Factory.CollectionInitializer(openBraceTokenWithTrivia, exprInitializers, closeBraceTokenWithTrivia).WithConvertedLeadingTriviaFrom(node.NewKeyword)
+                    Dim createdArray As IArrayTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node).Type, IArrayTypeSymbol)
+                    If createdArray IsNot Nothing AndAlso createdArray.Rank = 1 AndAlso node.Parent.IsKind(CS.SyntaxKind.CollectionInitializerExpression, CS.SyntaxKind.ArrayInitializerExpression) Then
+                        ' an element of a collection initializer needs the array type, a bare {..} would be an Add call with several arguments
+                        Return Factory.ArrayCreationExpression(Factory.Token(VB.SyntaxKind.NewKeyword).WithTrailingTrivia(SpaceTrivia),
+                                                               Nothing,
+                                                               createdArray.ElementType.ConvertToType.WithoutTrivia,
+                                                               Nothing,
+                                                               Factory.SingletonList(Factory.ArrayRankSpecifier()),
+                                                               arrayInitializer.WithLeadingTrivia(SpaceTrivia))
+                    End If
+                    Return arrayInitializer
                 Else
                     RestructureNodesAndSeparators(openBraceTokenWithTrivia, namedFieldItems, separators, closeBraceTokenWithTrivia)
                     Dim initializers As SeparatedSyntaxList(Of FieldInitializerSyntax) = Factory.SeparatedList(namedFieldItems)
@@ -2029,6 +2068,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim groupIdentifier As CSS.IdentifierNameSyntax = TryCast(node.Expression, CSS.IdentifierNameSyntax)
+                If groupIdentifier IsNot Nothing AndAlso node.Name.Identifier.ValueText = "Key" AndAlso _groupContinuationNames.Contains(groupIdentifier.Identifier.ValueText) Then
+                    Return Factory.IdentifierName("Key").WithConvertedTriviaFrom(node)
+                End If
                 ' T.Zero on a static abstract interface member has no VB form
                 Dim accessedSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
                 If accessedSymbol IsNot Nothing AndAlso accessedSymbol.IsStatic AndAlso accessedSymbol.ContainingType?.TypeKind = TypeKind.Interface AndAlso (accessedSymbol.IsAbstract OrElse accessedSymbol.IsVirtual) Then

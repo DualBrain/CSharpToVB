@@ -169,10 +169,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 ' Top-level statements are the body of Main in a Module
                 If _globalStatements.Any Then
-                    Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
-                    Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
-                    mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
-                    _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock)))
+                    If _globalStatements.Any(Function(s As VBS.StatementSyntax) s.DescendantNodesAndSelf().OfType(Of VBS.AwaitExpressionSyntax).Any) Then
+                        ' VB has no async Main, so Main waits for an async function that holds the statements
+                        Dim asyncModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf &
+                                                                                                           "    Sub Main(args As String())" & vbCrLf &
+                                                                                                           "        MainAsync(args).GetAwaiter().GetResult()" & vbCrLf &
+                                                                                                           "    End Sub" & vbCrLf & vbCrLf &
+                                                                                                           "    Async Function MainAsync(args As String()) As System.Threading.Tasks.Task" & vbCrLf &
+                                                                                                           "    End Function" & vbCrLf &
+                                                                                                           "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
+                        Dim asyncBlock As VBS.MethodBlockSyntax = DirectCast(asyncModule.Members(1), VBS.MethodBlockSyntax)
+                        asyncBlock = asyncBlock.WithStatements(Factory.List(_globalStatements))
+                        _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock)))
+                    Else
+                        Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
+                        Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
+                        mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
+                        _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock)))
+                    End If
                     _globalStatements.Clear()
                 End If
                 Dim listOfAttributes As List(Of VBS.AttributesStatementSyntax) = node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) Factory.AttributesStatement(Factory.SingletonList(DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))).ToList
@@ -311,18 +325,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim vbSyntaxNode As VB.VisualBasicSyntaxNode = node.Initializer?.Accept(Me)
                 Dim attributeLists As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
                 Dim argumentList As VBS.ArgumentListSyntax = CType(node.ArgumentList.Accept(Me), VBS.ArgumentListSyntax)
+                ' new() takes its type from the target
+                Dim createdType As VBS.TypeSyntax = PredefinedTypeObject
+                Dim createdTypeSymbol As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                If createdTypeSymbol IsNot Nothing AndAlso Not createdTypeSymbol.IsErrorType Then
+                    createdType = createdTypeSymbol.ConvertToType()
+                End If
                 If TypeOf vbSyntaxNode Is VBS.ObjectCreationExpressionSyntax Then
                     Dim initializer As VBS.ObjectCreationInitializerSyntax = CType(vbSyntaxNode, VBS.ObjectCreationInitializerSyntax)
-                    Return Factory.ObjectCreationExpression(attributeLists, PredefinedTypeObject, argumentList, initializer)
+                    Return Factory.ObjectCreationExpression(attributeLists, createdType, argumentList, initializer)
                 ElseIf TypeOf vbSyntaxNode Is VBS.CollectionInitializerSyntax Then
                     Return vbSyntaxNode
                 ElseIf TypeOf vbSyntaxNode Is VBS.ObjectMemberInitializerSyntax Then
                     '	Private Shared ReadOnly s_xmlSettings As New XmlReaderSettings() With {.DtdProcessing = DtdProcessing.Prohibit}
                     Dim initializer As VBS.ObjectMemberInitializerSyntax = CType(vbSyntaxNode, VBS.ObjectMemberInitializerSyntax)
-                    Return Factory.ObjectCreationExpression(newKeyword:=NewKeyword, attributeLists, PredefinedTypeSByte, argumentList, initializer)
+                    Return Factory.ObjectCreationExpression(newKeyword:=NewKeyword, attributeLists, createdType, argumentList, initializer)
 
                 ElseIf vbSyntaxNode Is Nothing Then
-                    Return Factory.ObjectCreationExpression(attributeLists, PredefinedTypeObject, argumentList, Nothing)
+                    Return Factory.ObjectCreationExpression(attributeLists, createdType, argumentList, Nothing)
                 End If
                 Throw UnreachableException
             End Function
@@ -560,6 +580,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                     Factory.ArgumentList())
 
                 Dim getHashCodeStatement As SyntaxList(Of VBS.StatementSyntax) = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(myBaseInvocationExpr))
+                If isRecordStruct Then
+                    ' A Structure has no MyBase to call, HashCode.Combine takes up to 8 values
+                    Dim hashParts As String = String.Join(", ", fullElementList.Take(8).Select(Function(n As VBS.SimpleNameSyntax) $"Me.{n}"))
+                    getHashCodeStatement = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(If(hashParts.Length = 0, Factory.ParseExpression("0"), Factory.ParseExpression($"HashCode.Combine({hashParts})"))))
+                End If
                 members.Add(Factory.FunctionBlock(getHashCodeFuncStmt, getHashCodeStatement))
 
                 ' Public Overrides Function ToString() As String
@@ -881,6 +906,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim p1Identifier As VBS.SimpleNameSyntax = Factory.IdentifierName("_p1")
                 Dim tempIdToken As SyntaxToken = Factory.Identifier("temp")
                 Dim expr As VBS.ExpressionSyntax = Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, p1Identifier, DotToken, CloneIdentifier)
+                If Not variableITypeSymbol._Error AndAlso variableITypeSymbol._ITypeSymbol.IsValueType Then
+                    ' a struct is copied by assignment
+                    expr = p1Identifier
+                End If
                 Dim initializer As VBS.EqualsValueSyntax = Factory.EqualsValue(expr)
                 statements = statements.Add(FactoryDimStatement(tempIdToken, asClause, initializer))
                 Dim withBlock As New SyntaxList(Of VBS.StatementSyntax)

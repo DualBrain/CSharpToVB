@@ -58,8 +58,7 @@ public interface iDisplay
 
     Property iDisplay_Name As String Implements iDisplay.Name
 
-    Private Sub DisplayName()
-        Implements iDisplay.DisplayName
+    Private Sub DisplayName() Implements iDisplay.DisplayName
     End Sub
 End Class
 
@@ -85,15 +84,14 @@ public interface iDisplay {
 }", "Public Class ToBeDisplayed
     Implements iDisplay
 
-    Default Private Property item(i As Integer) As Object
-    Implements iDisplay.item
-    Get
-    Throw New NotImplementedException
-    End Get
+    Default Private Property item(i As Integer) As Object Implements iDisplay.item
+        Get
+            Throw New NotImplementedException
+        End Get
 
-    Set(value As Object)
-    Throw New NotImplementedException
-    End Set
+        Set(value As Object)
+            Throw New NotImplementedException
+        End Set
     End Property
 End Class
 
@@ -212,8 +210,7 @@ End Enum")
 "Public Class TestClass
     Implements ComponentModel.INotifyPropertyChanged
 
-    Public Event PropertyChanged As ComponentModel.PropertyChangedEventHandler
-    Implements ComponentModel.INotifyPropertyChanged.PropertyChanged
+    Public Event PropertyChanged As ComponentModel.PropertyChangedEventHandler Implements ComponentModel.INotifyPropertyChanged.PropertyChanged
 End Class")
         End Sub
 
@@ -249,8 +246,7 @@ public class TestClass : INotifyPropertyChanged {
 Public Class TestClass
     Implements INotifyPropertyChanged
 
-    Public Event PropertyChanged As PropertyChangedEventHandler
-    Implements ComponentModel.INotifyPropertyChanged.PropertyChanged
+    Public Event PropertyChanged As PropertyChangedEventHandler Implements ComponentModel.INotifyPropertyChanged.PropertyChanged
 End Class")
         End Sub
 

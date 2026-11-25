@@ -577,7 +577,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                          Factory.TokenList(ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Member)),
                                                         id,
                                                         parameterList:=Nothing,
-                                                        Factory.SimpleAsClause(attributeLists:=Nothing, DirectCast(node.Declaration.Type.Accept(Me), VBS.TypeSyntax)).WithTrailingEol,
+                                                        If(implementsClauseOrNothing Is Nothing, Factory.SimpleAsClause(attributeLists:=Nothing, DirectCast(node.Declaration.Type.Accept(Me), VBS.TypeSyntax)).WithTrailingEol, Factory.SimpleAsClause(attributeLists:=Nothing, DirectCast(node.Declaration.Type.Accept(Me), VBS.TypeSyntax)).WithTrailingTrivia(SpaceTrivia)),
                                                         implementsClauseOrNothing).WithConvertedTriviaFrom(node).WithTrailingEol
                 End If
             End Function
@@ -712,11 +712,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim parameterList As VBS.ParameterListSyntax = DirectCast(node.ParameterList?.Accept(Me), VBS.ParameterListSyntax).WithRestructuredEolTrivia
                 Dim nodeType As VBS.TypeSyntax = DirectCast(node.Type.Accept(Me), VBS.TypeSyntax)
                 Dim asClause As VBS.SimpleAsClauseSyntax = Factory.SimpleAsClause(returnAttributes, nodeType.WithLeadingTrivia(SpaceTrivia))
+                ' A comment after the ] belongs at the end of the header line, after the type and any Implements clause
+                Dim headerComments As New SyntaxTriviaList
+                headerComments = headerComments.Add(SpaceTrivia)
+                If parameterList IsNot Nothing Then
+                    headerComments = headerComments.AddRange(parameterList.GetTrailingTrivia.Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia)))
+                    parameterList = parameterList.WithTrailingTrivia(SpaceTrivia)
+                End If
+                If implementsClauseOrNothing Is Nothing Then
+                    asClause = asClause.WithTrailingTrivia(headerComments).WithTrailingEol
+                Else
+                    asClause = asClause.WithTrailingTrivia(SpaceTrivia)
+                    implementsClauseOrNothing = implementsClauseOrNothing.WithTrailingTrivia(headerComments)
+                End If
                 Dim stmt As VBS.PropertyStatementSyntax = Factory.PropertyStatement(Factory.List(attributeLists),
                                                                                     Factory.TokenList(modifiers),
                                                                                     id,
                                                                                     parameterList,
-                                                                                    asClause.WithTrailingEol,
+                                                                                    asClause,
                                                                                     initializer:=Nothing,
                                                                                     implementsClauseOrNothing).WithTrailingEol
                 If finalTrailingDirective.Any Then
@@ -788,7 +801,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If e.IsLast And finalLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                         finalLeadingTrivia = New SyntaxTriviaList
                     End If
-                    If TypeOf replacementStatement IsNot VBS.EmptyStatementSyntax OrElse replacementStatement.ContainsCommentOrDirectiveTrivia Then
+                    If TypeOf replacementStatement IsNot VBS.EmptyStatementSyntax OrElse replacementStatement.ContainsCommentOrDirectiveTrivia OrElse replacementStatement.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                         vbStatements.Add(replacementStatement)
                     End If
                 Next
@@ -846,6 +859,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 Else
                     modifiers = ConvertModifiers(node.Modifiers, Me.IsModule, If(containingType?.IsInterfaceType() = True, TokenContext.Local, TokenContext.Member)).ToList
+                End If
+                If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) AndAlso (node.Body IsNot Nothing OrElse node.ExpressionBody IsNot Nothing) Then
+                    ' only the declaration of a partial method is Partial in VB, its implementation is a plain method
+                    modifiers.RemoveAll(Function(t As SyntaxToken) t.IsKind(VB.SyntaxKind.PartialKeyword))
                 End If
                 If methodBodyVisitor.IsIterator And Not isReturnVoid Then
                     modifiers.Add(IteratorKeyword)
@@ -974,6 +991,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         endSubOrFunction = Factory.EndSubStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SubKeyword)
                     End If
 
+                    If implementsClauseOrNothing IsNot Nothing AndAlso parameterList IsNot Nothing AndAlso parameterList.GetTrailingTrivia.ContainsEolTrivia Then
+                        ' The brace on the next line left a line end before Implements, which has to follow on the same line
+                        Dim keptTrivia As New SyntaxTriviaList
+                        keptTrivia = keptTrivia.Add(SpaceTrivia)
+                        keptTrivia = keptTrivia.AddRange(parameterList.GetTrailingTrivia.Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia)))
+                        parameterList = parameterList.WithTrailingTrivia(SpaceTrivia)
+                        implementsClauseOrNothing = implementsClauseOrNothing.WithTrailingTrivia(keptTrivia)
+                    End If
                     If typeParameterList IsNot Nothing OrElse parameterList IsNot Nothing Then
                         methodNameToken = methodNameToken.WithTrailingTrivia(SpaceTrivia)
                     End If
@@ -1056,6 +1081,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 If asClause.GetTrailingTrivia.ContainsCommentTrivia Then
                     functionStmtTrailingTrivia = functionStmtTrailingTrivia.InsertRange(0, asClause.GetTrailingTrivia.ToList)
+                    asClause = asClause.WithTrailingTrivia(SpaceTrivia)
+                End If
+                If implementsClauseOrNothing IsNot Nothing AndAlso asClause.GetTrailingTrivia.ContainsEolTrivia Then
+                    ' Implements has to follow on the same line as the signature
                     asClause = asClause.WithTrailingTrivia(SpaceTrivia)
                 End If
                 Dim initialTriviaList As SyntaxTriviaList = If(modifiers.Any, modifiers(0).LeadingTrivia, Nothing)

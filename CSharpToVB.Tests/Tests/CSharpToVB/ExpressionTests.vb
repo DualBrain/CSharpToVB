@@ -781,7 +781,7 @@ End Class")
         Dim numbers As Integer() = {5, 4, 1, 3, 9, 8, 6, 7, 2, 0}
 
         Dim numberGroups = From n In numbers
-                           Group n By __groupByKey0__ = n Mod 5 Into g Select New With {Key .Remainder = g.Key, Key .Numbers = g}
+                           Group n By Key = n Mod 5 Into g = Group Select New With {Key .Remainder = Key, Key .Numbers = g}
 
         For Each g In numberGroups
             Console.WriteLine($""Numbers with a remainder of {g.Remainder} when divided by 5:"")
@@ -824,7 +824,7 @@ End Class")
         Dim numbers As Integer() = {5, 4, 1, 3, 9, 8, 6, 7, 2, 0}
 
         Dim numberGroups = From n In numbers
-                           Group n By __groupByKey0__ = n Mod 5 Into g Select New With {Key .Remainder = g.Key, Key .Numbers = g}
+                           Group n By Key = n Mod 5 Into g = Group Select New With {Key .Remainder = Key, Key .Numbers = g}
 
         For Each g In numberGroups
             Console.WriteLine($""Numbers with a remainder of {g.Remainder} when divided by 5:"")

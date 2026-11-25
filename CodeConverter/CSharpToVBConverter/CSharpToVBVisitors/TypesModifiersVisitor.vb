@@ -84,6 +84,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.ArrayType(Factory.NullableType(arrayElementType),
                                              arrayType.RankSpecifiers).WithConvertedTriviaFrom(node)
                 End If
+                Dim elementTypeInfo As ITypeSymbol = _semanticModel.GetTypeInfo(node.ElementType).Type
+                If elementTypeInfo IsNot Nothing AndAlso elementTypeInfo.TypeKind <> TypeKind.Error Then
+                    ' T? on a reference type is only a nullable annotation, VB has no equivalent
+                    If Not elementTypeInfo.IsValueType Then
+                        Return elementType
+                    End If
+                    If TypeOf elementType Is VBS.NullableTypeSyntax Then
+                        Return elementType
+                    End If
+                    Return Factory.NullableType(DirectCast(elementType, VBS.TypeSyntax)).WithConvertedTriviaFrom(node)
+                End If
                 If Not elementType.IsKind(VB.SyntaxKind.PredefinedType) OrElse elementType.ToString = "String" Then
                     Return elementType
                 End If

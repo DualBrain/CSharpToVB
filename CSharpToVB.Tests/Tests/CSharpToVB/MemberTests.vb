@@ -330,11 +330,11 @@ End Class")
 }", "Public Class HasConflictingMethodAndField
 
     Public Function HasConflictingParam(test As Integer) As Integer
-        Me.teSt = test
+        Me._teSt = test
         Return test
     End Function
 
-    Private teSt As Integer
+    Private _teSt As Integer
 
     Private Function test() As Integer
         Return 1
@@ -373,19 +373,19 @@ End Class")
 }", "Public Class HasConflictingPropertyAndField
 
     Public Function HasConflictingParam(test As Integer) As Integer
-        Me.test = test
+        Me._test = test
         Return test
     End Function
 
-    Private test As Integer
+    Private _test As Integer
 
     Public Property Test As Integer
         Get
-            Return Me.test
+            Return _test
         End Get
 
         Set(value As Integer)
-            test = value
+            _test = value
         End Set
     End Property
 End Class")
@@ -439,14 +439,13 @@ class TestClass : IList {
 Class TestClass
     Implements IList
 
-    Default Public Property item(index As Integer) As Object
-    Implements Collections.IList.item
-    Get
-    Return index
-    End Get
+    Default Public Property item(index As Integer) As Object Implements Collections.IList.item
+        Get
+            Return index
+        End Get
 
-    Set(value As Object)
-    End Set
+        Set(value As Object)
+        End Set
     End Property
 End Class")
         End Sub
@@ -721,16 +720,16 @@ class OwnerClass : INotifyPropertyChanged {
 
 Class TestClass
 
-    Private owner As OwnerClass
+    Private _owner As OwnerClass
 
     Public Property Owner As OwnerClass
         Get
-            Return Me.owner
+            Return _owner
         End Get
 
         Set(value As OwnerClass)
-            owner = value
-            AddHandler CType(owner, INotifyPropertyChanged).PropertyChanged, AddressOf OnOwnerChanged
+            _owner = value
+            AddHandler CType(_owner, INotifyPropertyChanged).PropertyChanged, AddressOf OnOwnerChanged
         End Set
     End Property
 

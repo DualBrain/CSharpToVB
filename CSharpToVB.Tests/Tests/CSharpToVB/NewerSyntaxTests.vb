@@ -74,7 +74,7 @@ public class C { public event EventHandler Changed; public void F() { Changed?.I
     Public Event Changed As EventHandler
 
     Public Sub F()
-        Changed?.Invoke(Me, EventArgs.Empty)
+        RaiseEvent Changed(Me, EventArgs.Empty)
     End Sub
 End Class")
         End Sub
@@ -1417,7 +1417,7 @@ Public Partial Class C
     ' Original statement:
     ' private partial int Value() => 42;
 
-    Private Partial Sub Log(s As String)
+    Private Sub Log(s As String)
     End Sub
 
     Private _name As String = """"
@@ -2389,7 +2389,7 @@ Public Structure Point
         Return True
     End Function
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.X, Me.Y)
     End Function
     Public Overrides Function ToString() As String
         Return $""Point = {{ X = {Me.X}, Y = {Me.Y} }}""
@@ -2490,6 +2490,769 @@ End Class")
     ' before method
     Public Sub M( _ ' inline 
         a As Integer) ' inside 
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRelationalCaseLabels()
+            TestConversionCSharpToVisualBasic("public class Sample
+{
+    public void M()
+    {
+        DisplayMeasurement(-4);  // Output: Measured value is -4; out of an acceptable range.
+        DisplayMeasurement(50);  // Output: Measured value is 50.
+
+        void DisplayMeasurement(int measurement)
+        {
+            switch (measurement)
+            {
+                case < 0:
+                case > 100:
+                    Console.WriteLine($""Measured value is {measurement}; out of an acceptable range."");
+                    break;
+
+                default:
+                    Console.WriteLine($""Measured value is {measurement}."");
+                    break;
+            }
+        }
+    }
+}",
+"Public Class Sample
+
+    Public Sub M()
+        ' TODO Check: Local function was replaced with Lambda
+        Dim DisplayMeasurement As Action(Of Integer) = Sub(measurement As Integer)
+
+                                                           Select Case measurement
+                                                               Case Is < 0, Is > 100
+                                                                   Console.WriteLine($""Measured value is {measurement}; out of an acceptable range."")
+                                                               Case Else
+                                                                   Console.WriteLine($""Measured value is {measurement}."")
+                                                           End Select
+                                                       End Sub
+        DisplayMeasurement(-4)  ' Output: Measured value is -4; out of an acceptable range.
+        DisplayMeasurement(50)  ' Output: Measured value is 50.
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRelationalCaseRanges()
+            TestConversionCSharpToVisualBasic("public class Sample
+{
+    public void M()
+    {
+        DisplayMeasurement(-4);  // Output: Measured value is -4; too low.
+        DisplayMeasurement(5);  // Output: Measured value is 5.
+        DisplayMeasurement(30);  // Output: Measured value is 30; too high.
+        DisplayMeasurement(double.NaN);  // Output: Failed measurement.
+
+        void DisplayMeasurement(double measurement)
+        {
+            switch (measurement)
+            {
+                case < 0.0:
+                    Console.WriteLine($""Measured value is {measurement}; too low."");
+                    break;
+
+                case > 15.0:
+                    Console.WriteLine($""Measured value is {measurement}; too high."");
+                    break;
+
+                case double.NaN:
+                    Console.WriteLine(""Failed measurement."");
+                    break;
+
+                default:
+                    Console.WriteLine($""Measured value is {measurement}."");
+                    break;
+            }
+        }
+    }
+}",
+"Public Class Sample
+
+    Public Sub M()
+        ' TODO Check: Local function was replaced with Lambda
+        Dim DisplayMeasurement As Action(Of Double) = Sub(measurement As Double)
+
+                                                          Select Case measurement
+                                                              Case Is < 0.0
+                                                                  Console.WriteLine($""Measured value is {measurement}; too low."")
+
+                                                              Case Is > 15.0
+                                                                  Console.WriteLine($""Measured value is {measurement}; too high."")
+
+                                                              Case Double.NaN
+                                                                  Console.WriteLine(""Failed measurement."")
+                                                              Case Else
+                                                                  Console.WriteLine($""Measured value is {measurement}."")
+                                                          End Select
+                                                      End Sub
+        DisplayMeasurement(-4)  ' Output: Measured value is -4; too low.
+        DisplayMeasurement(5)  ' Output: Measured value is 5.
+        DisplayMeasurement(30)  ' Output: Measured value is 30; too high.
+        DisplayMeasurement(Double.NaN)  ' Output: Failed measurement.
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbDelegateFromMethodGroup()
+            TestConversionCSharpToVisualBasic("delegate void MultiplyCallback(int i, double j);
+
+class MathClass
+{
+    static void Main()
+    {
+        MathClass m = new MathClass();
+
+        // Delegate instantiation using ""MultiplyNumbers""
+        MultiplyCallback d = m.MultiplyNumbers;
+
+        // Invoke the delegate object.
+        Console.WriteLine(""Invoking the delegate using 'MultiplyNumbers':"");
+        for (int i = 1; i <= 5; i++)
+        {
+            d(i, 2);
+        }
+    }
+
+    // Declare the associated method.
+    void MultiplyNumbers(int m, double n)
+    {
+        Console.Write(m * n + "" "");
+    }
+}",
+"Delegate Sub MultiplyCallback(i As Integer, j As Double)
+
+Class MathClass
+
+    Public Shared Sub Main()
+        Dim m As New MathClass
+
+        ' Delegate instantiation using ""MultiplyNumbers""
+        Dim d As MultiplyCallback = m.MultiplyNumbers
+
+        ' Invoke the delegate object.
+        Console.WriteLine(""Invoking the delegate using 'MultiplyNumbers':"")
+        For i As Integer = 1 To 5
+            d(i, 2)
+        Next
+    End Sub
+
+    ' Declare the associated method.
+    Private Sub MultiplyNumbers(m As Integer, n As Double)
+        Console.Write(m * n & "" "")
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbLineSpanDirective()
+            TestConversionCSharpToVisualBasic("class Sample
+{
+#line (1, 1) - (5, 60) 10 ""partial-class.cs""
+/*34567*/int b = 0;
+}",
+"Class Sample
+
+    ' TODO: Check VB does not support Line Directive trivia, Original Directive #line (1, 1) - (5, 60) 10 ""partial-class.cs""
+    ' 34567
+    Private b As Integer = 0
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbImplementsSeveralInterfaces()
+            TestConversionCSharpToVisualBasic("public interface IControl
+{
+    void Paint();
+}
+public interface ISurface
+{
+    void Paint();
+}
+public class SampleClass : IControl, ISurface
+{
+    // Both ISurface.Paint and IControl.Paint call this method.
+    public void Paint()
+    {
+        Console.WriteLine(""Paint method in SampleClass"");
+    }
+}
+
+public class Caller
+{
+    public void M()
+    {
+        SampleClass sample = new SampleClass();
+        IControl control = sample;
+        ISurface surface = sample;
+
+        // The following lines all call the same method.
+        sample.Paint();
+        control.Paint();
+        surface.Paint();
+    }
+}",
+"Public Interface IControl
+
+    Sub Paint()
+
+End Interface
+
+Public Interface ISurface
+
+    Sub Paint()
+
+End Interface
+
+Public Class SampleClass
+    Implements IControl, ISurface
+
+    ' Both ISurface.Paint and IControl.Paint call this method.
+    Public Sub Paint() Implements IControl.Paint, ISurface.Paint
+        Console.WriteLine(""Paint method in SampleClass"")
+    End Sub
+End Class
+
+Public Class Caller
+
+    Public Sub M()
+        Dim sample As New SampleClass
+        Dim control As IControl = sample
+        Dim surface As ISurface = sample
+
+        ' The following lines all call the same method.
+        sample.Paint()
+        control.Paint()
+        surface.Paint()
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbImplementsAllmanMembers()
+            TestConversionCSharpToVisualBasic("public interface IShape
+{
+    int Area();
+    int Size { get; set; }
+    int this[int i] { get; set; }
+    event System.EventHandler Changed;
+}
+public class Box : IShape
+{
+    public int Area()
+    {
+        return 1;
+    }
+
+    public int Size
+    {
+        get { return 1; }
+        set { }
+    }
+
+    public int this[int i]   // indexer declaration
+    {
+        // body comment
+        get => i;
+        set { }
+    }
+
+    public event System.EventHandler Changed;
+}",
+"Public Interface IShape
+
+    Function Area() As Integer
+    Property Size As Integer
+    Default Property item(i As Integer) As Integer
+    Event Changed As EventHandler
+
+End Interface
+
+Public Class Box
+    Implements IShape
+
+    Public Function Area() As Integer Implements IShape.Area
+        Return 1
+    End Function
+
+    Public Property Size As Integer Implements IShape.Size
+        Get
+            Return 1
+        End Get
+
+        Set(value As Integer)
+        End Set
+    End Property
+
+    Default Public Property item(i As Integer) As Integer Implements IShape.item ' indexer declaration
+        ' body comment
+        Get
+            Return i
+        End Get
+
+        Set(value As Integer)
+        End Set
+    End Property
+
+    Public Event Changed As EventHandler Implements IShape.Changed
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTargetTypedNewInCollection()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class Item { public string Name { get; set; } = """"; }
+public class S
+{
+    public List<Item> A()
+    {
+        List<Item> items = [new() { Name = ""Alice"" }, new() { Name = ""Bob"" }];
+        return items;
+    }
+    public List<Item> B() => [new Item { Name = ""x"" }];
+    public Item C()
+    {
+        Item i = new() { Name = ""n"" };
+        return i;
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Item
+
+    Public Property Name As String = """"
+End Class
+
+Public Class S
+
+    Public Function A() As List(Of Item)
+        Dim items As New List(Of Item) From {New Item() With {.Name = ""Alice""}, New Item() With {.Name = ""Bob""}}
+        Return items
+    End Function
+
+    Public Function B() As List(Of Item)
+        Return New List(Of Item) From {New Item With {.Name = ""x""}}
+    End Function
+
+    Public Function C() As Item
+        Dim i As New Item() With
+            {.Name = ""n""}
+        Return i
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTopLevelAwait()
+            TestConversionCSharpToVisualBasic("Console.Write(""Hello "");
+await Task.Delay(5000);
+Console.WriteLine(""World!"");",
+"Module Program
+
+    Sub Main(args As String())
+        MainAsync(args).GetAwaiter().GetResult()
+    End Sub
+
+    Async Function MainAsync(args As String()) As System.Threading.Tasks.Task
+        Console.Write(""Hello "")
+        Await Task.Delay(5000)
+        Console.WriteLine(""World!"")
+    End Function
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRefConditional()
+            TestConversionCSharpToVisualBasic("public class Sample
+{
+    public void M()
+    {
+        int[] smallArray = {1, 2, 3, 4, 5};
+        int[] largeArray = {10, 20, 30, 40, 50};
+
+        int index = 7;
+        ref int refValue = ref ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]);
+        refValue = 0;
+
+        index = 2;
+        ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]) = 100;
+
+        Console.WriteLine(string.Join("" "", smallArray));
+        Console.WriteLine(string.Join("" "", largeArray));
+    }
+}",
+"Public Class Sample
+
+    Public Sub M()
+        Dim smallArray As Integer() = {1, 2, 3, 4, 5}
+        Dim largeArray As Integer() = {10, 20, 30, 40, 50}
+
+        Dim index As Integer = 7
+        ' TODO: Visual Basic does not support Ref local.
+        ' Original statement:
+        ' ref int refValue = ref ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]);
+
+        refValue = 0
+
+        index = 2
+        ' TODO: Visual Basic does not support Ref conditional.
+        ' Original statement:
+        ' ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]) = 100;
+
+
+        Console.WriteLine(String.Join("" "", smallArray))
+        Console.WriteLine(String.Join("" "", largeArray))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbNullableReferenceTypes()
+            TestConversionCSharpToVisualBasic("#nullable enable
+using System;
+public class Sample
+{
+    public struct Pt { public int X; }
+    public class Node { public Node? Next; }
+    private object? _o;
+    private Action<int>? _cb;
+    private Pt? _p;
+    private string? _s;
+    public event EventHandler? Changed;
+    public object? Find(Func<int, bool>? predicate, Pt? start, Node? n)
+    {
+        object? local = null;
+        Pt? maybe = null;
+        Node? next = n?.Next;
+        string?[] names = new string?[2];
+        return local;
+    }
+}",
+"Public Class Sample
+
+    Public Structure Pt
+
+        Public X As Integer
+
+    End Structure
+
+    Public Class Node
+
+        Public [Next] As Node
+    End Class
+
+    Private _o As Object
+
+    Private _cb As Action(Of Integer)
+
+    Private _p As Pt?
+
+    Private _s As String
+
+    Public Event Changed As EventHandler
+
+    Public Function Find(predicate As Func(Of Integer, Boolean), start As Pt?, n As Node) As Object
+        Dim local As Object = Nothing
+        Dim maybe As Pt? = Nothing
+        Dim [next] As Node = n?.[Next]
+        Dim names As String() = New String(1) {}
+        Return local
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRaiseEventNullConditional()
+            TestConversionCSharpToVisualBasic("using System;
+public class Sample
+{
+    public event EventHandler Changed;
+    public event Action<int> Progress;
+    protected void OnChanged() { Changed?.Invoke(this, EventArgs.Empty); }
+    protected void OnProgress(int p) { Progress?.Invoke(p); }
+    protected void OnBoth() { Changed?.Invoke(this, EventArgs.Empty); Progress?.Invoke(1); }
+}",
+"Public Class Sample
+
+    Public Event Changed As EventHandler
+
+    Public Event Progress As Action(Of Integer)
+
+    Protected Sub OnChanged()
+        RaiseEvent Changed(Me, EventArgs.Empty)
+    End Sub
+
+    Protected Sub OnProgress(p As Integer)
+        RaiseEvent Progress(p)
+    End Sub
+
+    Protected Sub OnBoth()
+        RaiseEvent Changed(Me, EventArgs.Empty)
+        RaiseEvent Progress(1)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbTupleElementNames()
+            TestConversionCSharpToVisualBasic("using System;
+public class Sample
+{
+    public (int min, int max) Range(int[] a) { return (a[0], a[1]); }
+    public (string Name, int Quantity, double Price) Item() { return (""a"", 1, 2.0); }
+    public void M()
+    {
+        var (lo, hi) = Range(new[] { 1, 2 });
+        var item = (Name: ""x"", Quantity: 2);
+        Console.WriteLine(item.Quantity);
+    }
+}",
+"Public Class Sample
+
+    Public Function Range(a As Integer()) As (min As Integer, max As Integer)
+        Return (a(0), a(1))
+    End Function
+
+    Public Function Item() As (Name As String, Quantity As Integer, Price As Double)
+        Return (""a"", 1, 2.0)
+    End Function
+
+    Public Sub M()
+
+        Dim TupleTempVar = Range({1, 2})
+        Dim lo = TupleTempVar.item1
+        Dim hi = TupleTempVar.item2
+        Dim item1 As (Name As String, Quantity As Integer) = (Name:=""x"", Quantity:=2)
+        Console.WriteLine(item1.Quantity)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbGroupByInto()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Linq;
+public class Sample
+{
+    public void M(string[] words)
+    {
+        var q = from w in words
+                group w by w.Length into g
+                orderby g.Key
+                select new { Len = g.Key, Count = g.Count() };
+        var q2 = from w in words group w by w[0] into g select g.Key;
+        foreach (var item in q) Console.WriteLine(item.Len);
+    }
+}",
+"Imports System.Linq
+
+Public Class Sample
+
+    Public Sub M(words As String())
+        Dim q = From w In words
+                Group w By Key = w.Length Into g = Group Order By Key
+                Select New With {Key .Len = Key, Key .Count = g.Count()}
+        Dim q2 As Collections.Generic.IEnumerable(Of Char) = From w In words Group w By Key = w(0) Into g = Group Select Key
+        For Each item In q
+            Console.WriteLine(item.Len)
+        Next
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbMiscGaps()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class Sample
+{
+    private string name;
+    public string Name { get { return name; } set { name = value; } }
+    public void M(Action callback)
+    {
+        Action d = null;
+        d += callback;
+        d -= callback;
+        dynamic x = 5;
+        float[] temps = { 1.5f, 2.5f };
+        string[][] jagged = { new[] { ""a"" }, new[] { ""b"" } };
+        foreach (var s in jagged) Console.WriteLine(s.Length);
+        var lists = new List<int[]> { new[] { 1, 2 }, new[] { 3 } };
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Sample
+
+    Private _name As String
+
+    Public Property Name As String
+        Get
+            Return _name
+        End Get
+
+        Set(value As String)
+            _name = value
+        End Set
+    End Property
+
+    Public Sub M(callback As Action)
+        Dim d As Action = Nothing
+        d = CType([Delegate].Combine(d, CType(callback, System.Action)), System.Action)
+        d = CType([Delegate].Remove(d, CType(callback, System.Action)), System.Action)
+        Dim x As Object = 5
+        Dim temps As Single() = {1.5F, 2.5F}
+        Dim jagged As String()() = {New String() {""a""}, New String() {""b""}}
+        For Each s As String() In jagged
+            Console.WriteLine(s.Length)
+        Next
+
+        Dim lists As Collections.Generic.List(Of Integer()) = New List(Of Integer()) From {New Integer() {1, 2}, New Integer() {3}}
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbParameterNamedLikeType()
+            TestConversionCSharpToVisualBasic("public class Sample
+{
+    public delegate void Callback(string message);
+
+    public static void DelegateMethod(string message)
+    {
+        Console.WriteLine(message);
+    }
+
+    public static void MethodWithCallback(int param1, int param2, Callback callback)
+    {
+        callback(""The number is: "" + (param1 + param2).ToString());
+    }
+
+    public void M()
+    {
+        Callback handler = DelegateMethod;
+        handler(""Hello World"");
+        MethodWithCallback(1, 2, handler);
+    }
+}",
+"Public Class Sample
+
+    Public Delegate Sub Callback(message As String)
+
+    Public Shared Sub DelegateMethod(message As String)
+        Console.WriteLine(message)
+    End Sub
+
+    Public Shared Sub MethodWithCallback(param1 As Integer, param2 As Integer, callback1 As Callback)
+        callback1(""The number is: "" & (param1 + param2).ToString())
+    End Sub
+
+    Public Sub M()
+        Dim handler As Callback = AddressOf DelegateMethod
+        handler(""Hello World"")
+        MethodWithCallback(1, 2, handler)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbMiscGaps2()
+            TestConversionCSharpToVisualBasic("using System;
+public partial class Sample
+{
+    partial void OnChanged(int v);
+    partial void OnChanged(int v) { Console.WriteLine(v); }
+    public struct Pt { public int X; public int Y; }
+    public void M()
+    {
+        var p = new Pt { X = 1, Y = 2 };
+        var q = p with { X = 5 };
+        (int, int) a = (1, 2);
+        (int, int) b = (1, 2);
+        bool same = a == b;
+        T Id<T>(T value) => value;
+        Console.WriteLine(Id(3));
+    }
+}",
+"Public Partial Class Sample
+
+    Private Partial Sub OnChanged(v As Integer)
+    End Sub
+
+    Private Sub OnChanged(v As Integer)
+        Console.WriteLine(v)
+    End Sub
+
+    Public Structure Pt
+
+        Public X As Integer
+        Public Y As Integer
+
+    End Structure
+
+    Public Sub M()
+        ' TODO: Visual Basic does not support Generic local function.
+        ' Original statement:
+        ' T Id<T>(T value) => value;
+
+        Dim p As Sample.Pt = New Pt With
+            {.X = 1, .Y = 2}
+        Dim q As Sample.Pt = Function(_p1 As Pt) As Pt
+                                 Dim temp As Pt = _p1
+                                 With temp
+                                     .X = 5
+                                 End With
+                                 Return temp
+                             End Function(p)
+        Dim a As (Integer, Integer) = (1, 2)
+        Dim b As (Integer, Integer) = (1, 2)
+        Dim same As Boolean = (a).Equals(b)
+        Console.WriteLine(Id(3))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbFieldAutoPropertyCaseClash()
+            TestConversionCSharpToVisualBasic("public class Sample
+{
+    private string label;
+    public string Label { get; set; }
+    private int count;
+    public int Count { get; private set; }
+    public Sample(string label) { this.label = label; Label = label; count = 1; }
+}",
+"Public Class Sample
+
+    Private m_label As String
+
+    Public Property Label As String
+
+    Private m_count As Integer
+
+    Private _count As Integer
+
+    Public Property Count As Integer
+        Get
+            Return _count
+        End Get
+
+        Private Set(value As Integer)
+            _count = value
+        End Set
+    End Property
+
+    Public Sub New(label1 As String)
+        Me.m_label = label1
+        Me.Label = label1
+        m_count = 1
     End Sub
 End Class")
         End Sub

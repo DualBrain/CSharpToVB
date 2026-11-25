@@ -110,11 +110,11 @@ End Class")
 
     Public Class TestClass
 
-        Private test As Integer
+        Private _test As Integer
 
         Public ReadOnly Property Test As Integer
             Get
-                Return Me.test
+                Return _test
             End Get
         End Property
     End Class
@@ -179,23 +179,23 @@ End Module")
     }
 }", "Class TestClass
 
-    Private test As EventHandler
+    Private _test As EventHandler
 
-    Public Custom Event Test1 As EventHandler
+    Public Custom Event Test As EventHandler
         AddHandler(value As EventHandler)
-            Dim teSt2 As Object = 5
-            Dim tesT3 As Integer = CInt(CLng(Fix(teSt2)) Mod Integer.MaxValue)
-            AddHandler test, value
+            Dim teSt1 As Object = 5
+            Dim tesT2 As Integer = CInt(CLng(Fix(teSt1)) Mod Integer.MaxValue)
+            AddHandler _test, value
         End AddHandler
 
         RemoveHandler(value As EventHandler)
-            Dim teSt2 As Object = 5
-            Dim tesT3 As Integer = CInt(CLng(Fix(teSt2)) Mod Integer.MaxValue)
-            RemoveHandler test, value
+            Dim teSt1 As Object = 5
+            Dim tesT2 As Integer = CInt(CLng(Fix(teSt1)) Mod Integer.MaxValue)
+            RemoveHandler _test, value
         End RemoveHandler
 
         RaiseEvent()
-            RaiseEvent Test1
+            RaiseEvent Test
         End RaiseEvent
     End Event
 End Class")
@@ -284,13 +284,11 @@ Public Class AdditionalLocals
 
     Private ReadOnly _additionalLocals As New Stack(Of Dictionary(Of String, Integer))
 
-    Public Function GetEnumerator() As IEnumerator(Of KeyValuePair(Of String, Integer))
-        Implements Collections.Generic.IEnumerable(Of Collections.Generic.KeyValuePair(Of String, Integer)).GetEnumerator
+    Public Function GetEnumerator() As IEnumerator(Of KeyValuePair(Of String, Integer)) Implements Collections.Generic.IEnumerable(Of Collections.Generic.KeyValuePair(Of String, Integer)).GetEnumerator
         Return _additionalLocals.Peek().GetEnumerator()
     End Function
 
-    Private Function GetEnumerator1() As IEnumerator
-        Implements Collections.IEnumerable.GetEnumerator
+    Private Function GetEnumerator1() As IEnumerator Implements Collections.IEnumerable.GetEnumerator
         Return _additionalLocals.Peek().GetEnumerator()
     End Function
 End Class")
@@ -414,19 +412,19 @@ public class TestClass {
 }",
 "Public Class TestClass
 
-    Private value As EventHandler
+    Private _value As EventHandler
 
-    Public Custom Event Value1 As EventHandler
+    Public Custom Event Value As EventHandler
         AddHandler(value As EventHandler)
-            AddHandler Me.value, value
+            AddHandler Me._value, value
         End AddHandler
 
         RemoveHandler(value As EventHandler)
-            RemoveHandler Me.value, value
+            RemoveHandler Me._value, value
         End RemoveHandler
 
         RaiseEvent()
-            RaiseEvent Value1
+            RaiseEvent Value
         End RaiseEvent
     End Event
 End Class")
@@ -631,7 +629,7 @@ class TestClass
         RaiseEvent MyEvent(Me, EventArgs.Empty)
         RaiseEvent MyEvent(Me, EventArgs.Empty)
         RaiseEvent MyEvent(Me, EventArgs.Empty)
-        MyEvent?.Invoke(Me, EventArgs.Empty)
+        RaiseEvent MyEvent(Me, EventArgs.Empty)
     End Sub
 End Class")
         End Sub

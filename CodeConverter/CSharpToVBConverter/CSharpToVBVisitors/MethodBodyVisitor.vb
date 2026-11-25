@@ -61,6 +61,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 For Each block As CaseBlockSyntax In blocks
                     Dim caseBlock As CaseBlockSyntax = block
                     For Each caseClause As CaseClauseSyntax In caseBlock.CaseStatement.Cases
+                        If Not TypeOf caseClause Is SimpleCaseClauseSyntax AndAlso Not TypeOf caseClause Is ElseCaseClauseSyntax Then
+                            ' Relational and range clauses can't be a goto case target
+                            Continue For
+                        End If
                         Dim expression As VB.VisualBasicSyntaxNode = If(TypeOf caseClause Is ElseCaseClauseSyntax, DirectCast(caseClause, VB.VisualBasicSyntaxNode), DirectCast(caseClause, SimpleCaseClauseSyntax).Value)
                         If gotoLabels.Any(Function(label As VB.VisualBasicSyntaxNode) label.IsEquivalentTo(expression.WithoutTrivia)) Then
                             caseBlock = caseBlock.WithStatements(caseBlock.Statements.Insert(0, Factory.LabelStatement(Me.MakeGotoSwitchLabel(expression))))
@@ -595,6 +599,50 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return condition.ReplaceNodes(uses, Function(original As IdentifierNameSyntax, rewritten As IdentifierNameSyntax) parenthesized)
             End Function
 
+            ''' <summary>
+            ''' case &lt; 0, case &gt;= 1 and &lt;= 5, case 1 or 2 become Case Is &lt; 0, Case 1 To 5, Case 1, 2.
+            ''' </summary>
+            Private Function TryConvertRelationalCaseClauses(pattern As CSS.PatternSyntax, clauses As List(Of CaseClauseSyntax)) As Boolean
+                Select Case True
+                    Case TypeOf pattern Is CSS.ParenthesizedPatternSyntax
+                        Return Me.TryConvertRelationalCaseClauses(DirectCast(pattern, CSS.ParenthesizedPatternSyntax).Pattern, clauses)
+                    Case TypeOf pattern Is CSS.RelationalPatternSyntax
+                        Dim relational As CSS.RelationalPatternSyntax = DirectCast(pattern, CSS.RelationalPatternSyntax)
+                        Dim value As ExpressionSyntax = DirectCast(relational.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
+                        Select Case relational.OperatorToken.RawKind
+                            Case CS.SyntaxKind.LessThanToken
+                                clauses.Add(Factory.RelationalCaseClause(VB.SyntaxKind.CaseLessThanClause, Factory.Token(VB.SyntaxKind.IsKeyword).WithTrailingTrivia(SpaceTrivia), Factory.Token(VB.SyntaxKind.LessThanToken).WithTrailingTrivia(SpaceTrivia), value))
+                            Case CS.SyntaxKind.LessThanEqualsToken
+                                clauses.Add(Factory.RelationalCaseClause(VB.SyntaxKind.CaseLessThanOrEqualClause, Factory.Token(VB.SyntaxKind.IsKeyword).WithTrailingTrivia(SpaceTrivia), Factory.Token(VB.SyntaxKind.LessThanEqualsToken).WithTrailingTrivia(SpaceTrivia), value))
+                            Case CS.SyntaxKind.GreaterThanToken
+                                clauses.Add(Factory.RelationalCaseClause(VB.SyntaxKind.CaseGreaterThanClause, Factory.Token(VB.SyntaxKind.IsKeyword).WithTrailingTrivia(SpaceTrivia), Factory.Token(VB.SyntaxKind.GreaterThanToken).WithTrailingTrivia(SpaceTrivia), value))
+                            Case CS.SyntaxKind.GreaterThanEqualsToken
+                                clauses.Add(Factory.RelationalCaseClause(VB.SyntaxKind.CaseGreaterThanOrEqualClause, Factory.Token(VB.SyntaxKind.IsKeyword).WithTrailingTrivia(SpaceTrivia), Factory.Token(VB.SyntaxKind.GreaterThanEqualsToken).WithTrailingTrivia(SpaceTrivia), value))
+                            Case Else
+                                Return False
+                        End Select
+                        Return True
+                    Case TypeOf pattern Is CSS.ConstantPatternSyntax
+                        clauses.Add(Factory.SimpleCaseClause(DirectCast(DirectCast(pattern, CSS.ConstantPatternSyntax).Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia))
+                        Return True
+                    Case TypeOf pattern Is CSS.BinaryPatternSyntax
+                        Dim binary As CSS.BinaryPatternSyntax = DirectCast(pattern, CSS.BinaryPatternSyntax)
+                        If binary.IsKind(CS.SyntaxKind.OrPattern) Then
+                            Return Me.TryConvertRelationalCaseClauses(binary.Left, clauses) AndAlso Me.TryConvertRelationalCaseClauses(binary.Right, clauses)
+                        End If
+                        Dim lower As CSS.RelationalPatternSyntax = TryCast(binary.Left, CSS.RelationalPatternSyntax)
+                        Dim upper As CSS.RelationalPatternSyntax = TryCast(binary.Right, CSS.RelationalPatternSyntax)
+                        If lower IsNot Nothing AndAlso upper IsNot Nothing AndAlso
+                           lower.OperatorToken.IsKind(CS.SyntaxKind.GreaterThanEqualsToken) AndAlso upper.OperatorToken.IsKind(CS.SyntaxKind.LessThanEqualsToken) Then
+                            clauses.Add(Factory.RangeCaseClause(DirectCast(lower.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia,
+                                                                DirectCast(upper.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia))
+                            Return True
+                        End If
+                        Return False
+                End Select
+                Return False
+            End Function
+
             Private Function ConvertSwitchSection(section As CSS.SwitchSectionSyntax) As CaseBlockSyntax
                 Dim leadingStatements As New List(Of StatementSyntax)
                 If section.Labels.OfType(Of CSS.DefaultSwitchLabelSyntax)().Any() Then
@@ -616,6 +664,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim patternLabel As CSS.CasePatternSwitchLabelSyntax = DirectCast(caseLabel, CSS.CasePatternSwitchLabelSyntax)
                             Dim variableNameToken As SyntaxToken
                             caseLabelWhenExpr = CType(patternLabel.WhenClause?.Accept(_nodesVisitor), ExpressionSyntax)
+                            Dim relationalClauses As New List(Of CaseClauseSyntax)
+                            If caseLabelWhenExpr Is Nothing AndAlso Me.TryConvertRelationalCaseClauses(patternLabel.Pattern, relationalClauses) Then
+                                labelList.AddRange(relationalClauses)
+                                csLabelTrailingTrivia = csLabelTrailingTrivia.AddRange(caseLabel.GetTrailingTrivia)
+                                Continue For
+                            End If
                             If TypeOf patternLabel.Pattern Is CSS.ConstantPatternSyntax Then
                                 Dim constantPattern As CSS.ConstantPatternSyntax = DirectCast(patternLabel.Pattern, CSS.ConstantPatternSyntax)
                                 caseLabelExpr = DirectCast(constantPattern.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithConvertedLeadingTriviaFrom(patternLabel)
@@ -1039,6 +1093,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' a?.b = c is parsed as a?.(b = c), it only assigns when a isn't Nothing
                 Dim nullConditionalAccess As CSS.ConditionalAccessExpressionSyntax = TryCast(node.Expression, CSS.ConditionalAccessExpressionSyntax)
                 Dim nullConditionalAssignment As CSS.AssignmentExpressionSyntax = TryCast(nullConditionalAccess?.WhenNotNull, CSS.AssignmentExpressionSyntax)
+                Dim nullConditionalRaiseEvent As RaiseEventStatementSyntax = Nothing
+                If nullConditionalAccess IsNot Nothing AndAlso _nodesVisitor.TryCreateNullConditionalRaiseEvent(nullConditionalAccess, nullConditionalRaiseEvent) Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(Of StatementSyntax)(nullConditionalRaiseEvent.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                End If
                 If nullConditionalAssignment IsNot Nothing Then
                     Dim receiver As ExpressionSyntax = DirectCast(nullConditionalAccess.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
                     If Not {"=", "+=", "-=", "*=", "/="}.Contains(nullConditionalAssignment.OperatorToken.Text) OrElse Not NodesVisitor.IsRepeatableSubject(receiver) Then
@@ -1048,6 +1106,30 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim assignedValue As String = nullConditionalAssignment.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
                     Dim guardedStatement As StatementSyntax = Factory.ParseExecutableStatement($"If {receiver} IsNot Nothing Then {receiver}{targetPart} {nullConditionalAssignment.OperatorToken.Text} {assignedValue}")
                     Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(guardedStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                End If
+                Dim refAssignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
+                If refAssignment IsNot Nothing AndAlso refAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression) Then
+                    ' a delegate variable, as opposed to an event, is combined with Delegate.Combine/Remove
+                    Dim delegateSymbol As ISymbol = _semanticModel.GetSymbolInfo(refAssignment.Left).Symbol
+                    Dim delegateType As ITypeSymbol = _semanticModel.GetTypeInfo(refAssignment.Left).Type
+                    If delegateType IsNot Nothing AndAlso delegateType.TypeKind = TypeKind.Delegate AndAlso TypeOf delegateSymbol IsNot IEventSymbol AndAlso delegateSymbol IsNot Nothing Then
+                        Dim delegateLeft As String = refAssignment.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
+                        Dim delegateRight As String = refAssignment.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
+                        Dim delegateTypeName As String = delegateType.ConvertToType.ToString
+                        Dim combineMethod As String = If(refAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression), "Combine", "Remove")
+                        Dim combineStatement As StatementSyntax = Factory.ParseExecutableStatement($"{delegateLeft} = CType([Delegate].{combineMethod}({delegateLeft}, CType({delegateRight}, {delegateTypeName})), {delegateTypeName})")
+                        Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(combineStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                    End If
+                End If
+                If refAssignment IsNot Nothing Then
+                    Dim assignedTarget As CSS.ExpressionSyntax = refAssignment.Left
+                    Do While TypeOf assignedTarget Is CSS.ParenthesizedExpressionSyntax
+                        assignedTarget = DirectCast(assignedTarget, CSS.ParenthesizedExpressionSyntax).Expression
+                    Loop
+                    Dim refConditional As CSS.ConditionalExpressionSyntax = TryCast(assignedTarget, CSS.ConditionalExpressionSyntax)
+                    If refConditional IsNot Nothing AndAlso TypeOf refConditional.WhenTrue Is CSS.RefExpressionSyntax Then
+                        Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Ref conditional", commentOutOriginalStatements:=True))
+                    End If
                 End If
                 Dim statementList As List(Of StatementSyntax) = Me.ConvertSingleExpression(node.Expression,
                                                                                            node.GetLeadingTrivia,
@@ -1069,7 +1151,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim type As TypeSyntax = variableITypeSymbol._ITypeSymbol.ConvertITypeSymbolToType
                         Select Case True
                             Case TypeOf type Is ArrayTypeSyntax
-                                type = CType(type, ArrayTypeSyntax).ElementType
+                                Dim arrayType As ArrayTypeSyntax = CType(type, ArrayTypeSyntax)
+                                If arrayType.RankSpecifiers.Count > 1 Then
+                                    ' a jagged array yields its inner arrays
+                                    type = Factory.ArrayType(arrayType.ElementType, Factory.List(arrayType.RankSpecifiers.Skip(1)))
+                                Else
+                                    type = arrayType.ElementType
+                                End If
                             Case TypeOf type Is GenericNameSyntax
                                 Dim genericName As GenericNameSyntax = CType(type, GenericNameSyntax)
                                 Select Case genericName.TypeArgumentList.Arguments.Count
@@ -1542,6 +1630,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitLocalFunctionStatement(node As CSS.LocalFunctionStatementSyntax) As SyntaxList(Of StatementSyntax)
                 If node.AncestorsAndSelf().OfType(Of CSS.LocalFunctionStatementSyntax).Count > 1 Then
                     Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement)
+                End If
+                If node.TypeParameterList IsNot Nothing Then
+                    ' a lambda can't have type parameters
+                    Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Generic local function", commentOutOriginalStatements:=True))
                 End If
                 Dim localFunctionSymbol As IMethodSymbol = CType(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
                 Dim indexOfFirstReferencingStatement As Integer

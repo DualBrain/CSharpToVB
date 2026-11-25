@@ -22,7 +22,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Else
                     Dim group As CSS.GroupClauseSyntax = DirectCast(body.SelectOrGroup, CSS.GroupClauseSyntax)
                     Dim items As VBS.ExpressionRangeVariableSyntax = Factory.ExpressionRangeVariable(DirectCast(group.GroupExpression.Accept(Me), VBS.ExpressionSyntax))
-                    Dim nameEquals As VBS.VariableNameEqualsSyntax = Factory.VariableNameEquals(Factory.ModifiedIdentifier(Me.GeneratePlaceholder("groupByKey")))
+                    Dim nameEquals As VBS.VariableNameEqualsSyntax = Factory.VariableNameEquals(Factory.ModifiedIdentifier("Key"))
                     Dim expression As VBS.ExpressionSyntax = DirectCast(group.ByExpression.Accept(Me), VBS.ExpressionSyntax)
                     Dim keys As VBS.ExpressionRangeVariableSyntax
                     Dim functionNameToken As SyntaxToken
@@ -33,15 +33,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         keys = Factory.ExpressionRangeVariable(nameEquals, expression)
                         functionNameToken = Me.GenerateSafeVbToken(body.Continuation.Identifier, node)
                     End If
-                    Dim aggravationRange As VBS.AggregationRangeVariableSyntax = Factory.AggregationRangeVariable(Factory.FunctionAggregation(functionNameToken))
+                    Dim aggravationRange As VBS.AggregationRangeVariableSyntax
+                    If body.Continuation Is Nothing Then
+                        aggravationRange = Factory.AggregationRangeVariable(Factory.FunctionAggregation(functionNameToken))
+                    Else
+                        ' Into g = Group, g.Key is then just Key
+                        aggravationRange = Factory.AggregationRangeVariable(Factory.VariableNameEquals(Factory.ModifiedIdentifier(functionNameToken)), Factory.GroupAggregation())
+                        _groupContinuationNames.Add(body.Continuation.Identifier.ValueText)
+                    End If
                     Yield Factory.GroupByClause(Factory.SingletonSeparatedList(items), Factory.SingletonSeparatedList(keys), Factory.SingletonSeparatedList(aggravationRange))
                     If body.Continuation?.Body IsNot Nothing Then
+                        For Each continuationClause As CSS.QueryClauseSyntax In body.Continuation.Body.Clauses
+                            Yield DirectCast(continuationClause.Accept(Me).WithConvertedTriviaFrom(continuationClause), VBS.QueryClauseSyntax)
+                        Next
                         For Each clause As VBS.QueryClauseSyntax In Me.ConvertQueryBody(node, body.Continuation.Body)
                             Yield clause
                         Next
                     End If
                 End If
             End Function
+
+            ' Identifiers of group ... into g continuations, whose g.Key becomes Key in VB
+            Private ReadOnly _groupContinuationNames As New HashSet(Of String)
 
             Private Function GeneratePlaceholder(v As String) As String
                 Return $"__{v}{Math.Min(Threading.Interlocked.Increment(_placeholder), _placeholder - 1)}__"
