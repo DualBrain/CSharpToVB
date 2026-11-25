@@ -23,10 +23,10 @@ Imports System.Threading.Tasks
 
 Public Class C
 
-    Public Async Iterator Function F() As IAsyncEnumerable(Of Integer)
-        Await Task.Delay(1)
-        Yield 1
-    End Function
+    ' TODO: Visual Basic does not support async iterators (async methods that yield).
+    ' Original statement:
+    ' public async IAsyncEnumerable<int> F() { await Task.Delay(1); yield return 1; }
+
 End Class")
         End Sub
 
@@ -4202,6 +4202,37 @@ Public Class ParamsColl54
 
     Public Shared Function Count(ParamArray xs As Integer()) As Integer
         Return xs.Count
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbAsyncIteratorFlagged()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+using System.Threading.Tasks;
+public class AsyncStream31
+{
+    public async IAsyncEnumerable<int> Gen(int n)
+    {
+        for (int i = 0; i < n; i++) { await Task.Delay(1); yield return i; }
+    }
+    public async Task<int> Plain() { await Task.Delay(1); return 1; }
+}",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class AsyncStream31
+
+    ' TODO: Visual Basic does not support async iterators (async methods that yield).
+    ' Original statement:
+    ' public async IAsyncEnumerable<int> Gen(int n)
+    '     {
+    '         for (int i = 0; i < n; i++) { await Task.Delay(1); yield return i; }
+    '     }
+
+    Public Async Function Plain() As Task(Of Integer)
+        Await Task.Delay(1)
+        Return 1
     End Function
 End Class")
         End Sub

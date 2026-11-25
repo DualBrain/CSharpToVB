@@ -795,6 +795,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax Then
                     Return FlagUnsupportedStatements(node, "ref return Functions", commentOutOriginalStatements:=True)
                 End If
+                If node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
+                    ' VB can't combine Async and Iterator
+                    Return FlagUnsupportedStatements(node, "async iterators (async methods that yield)", commentOutOriginalStatements:=True)
+                End If
                 _originalRequest.UsedStacks.Push(_usedIdentifiers)
 
                 Dim methodNameToken As SyntaxToken = Me.GenerateSafeVbToken(node.Identifier, node)
