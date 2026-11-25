@@ -6000,6 +6000,28 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbQueryKeepsParenthesesForMemberAccess()
+            TestConversionCSharpToVisualBasic("using System.Linq;
+class Q
+{
+    int M(int[] nums)
+    {
+        var f = (from n in nums select n).Sum();
+        return (from n in nums where n > 1 select n).Count() + (from n in nums select n).ToArray()[0];
+    }
+}",
+"Imports System.Linq
+
+Class Q
+
+    Private Function M(nums As Integer()) As Integer
+        Dim f = (From n In nums Select n).Sum()
+        Return (From n In nums Where n > 1 Select n).Count() + (From n In nums Select n).ToArray()(0)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
