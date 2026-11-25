@@ -1427,6 +1427,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 cTypeExpression = expr
                             ElseIf {"int", "ushort"}.Contains(exprTypeStr, StringComparer.OrdinalIgnoreCase) Then
                                 cTypeExpression = Factory.ParseExpression($"ChrW({expr})")
+                            ElseIf sourceType IsNot Nothing AndAlso (sourceType.TypeKind = TypeKind.Enum OrElse (sourceType.SpecialType >= SpecialType.System_SByte AndAlso sourceType.SpecialType <= SpecialType.System_Decimal AndAlso sourceType.SpecialType <> SpecialType.System_Char)) Then
+                                ' CChar doesn't convert a number or an enum, the character with that code is ChrW
+                                cTypeExpression = Factory.ParseExpression($"ChrW(CInt({expr}))")
                             Else
                                 cTypeExpression = Factory.PredefinedCastExpression(CCharKeyword, expr)
                             End If

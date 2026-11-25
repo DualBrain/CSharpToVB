@@ -6637,6 +6637,36 @@ class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCastEnumAndNumberToChar()
+            TestConversionCSharpToVisualBasic("enum Keys { Back = 8 }
+class C
+{
+    void M(byte b, long l, int i, object o)
+    {
+        char a = (char)Keys.Back;
+        char c = (char)b;
+        char d = (char)l;
+        char e = (char)i;
+        bool same = a != (char)Keys.Back;
+    }
+}",
+"Enum Keys
+    Back = 8
+End Enum
+
+Class C
+
+    Private Sub M(b As Byte, l As Long, i As Integer, o As Object)
+        Dim a = ChrW(CInt(Keys.Back))
+        Dim c1 = ChrW(CInt(b))
+        Dim d = ChrW(CInt(l))
+        Dim e = ChrW(i)
+        Dim same As Boolean = a <> ChrW(CInt(Keys.Back))
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
