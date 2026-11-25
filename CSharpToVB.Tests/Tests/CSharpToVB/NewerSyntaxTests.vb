@@ -2163,6 +2163,50 @@ Public Module G
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbCheckedAndNotOperators()
+            TestConversionCSharpToVisualBasic("public readonly struct Small
+{
+    public int V { get; }
+    public Small(int v) => V = v;
+    public static explicit operator Small(int x) => new Small(x);
+    public static explicit operator checked Small(int x) => new Small(checked(x));
+    public static Small operator +(Small a, Small b) => new Small(a.V + b.V);
+    public static Small operator checked +(Small a, Small b) => new Small(checked(a.V + b.V));
+    public static bool operator !(Small a) => a.V == 0;
+    public static Small operator ~(Small a) => new Small(~a.V);
+}",
+"Public Structure Small
+
+    Public ReadOnly Property V As Integer
+    Public Sub New(v1 As Integer)
+        Me.V = v1
+    End Sub
+    Public Shared Narrowing Operator CType(x As Integer) As Small
+        Return New Small(x)
+    End Operator
+    ' TODO: Visual Basic does not support checked conversion operators.
+    ' Original statement:
+    ' public static explicit operator checked Small(int x) => new Small(checked(x));
+
+    Public Shared Operator +(a As Small, b As Small) As Small
+        Return New Small(a.V + b.V)
+    End Operator
+    ' TODO: Visual Basic does not support checked operators.
+    ' Original statement:
+    ' public static Small operator checked +(Small a, Small b) => new Small(checked(a.V + b.V));
+
+    ' TODO: Visual Basic does not support the ! operator next to the ~ operator.
+    ' Original statement:
+    ' public static bool operator !(Small a) => a.V == 0;
+
+    Public Shared Operator Not(a As Small) As Small
+        Return New Small(Not a.V)
+    End Operator
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

@@ -413,6 +413,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <param name="node"></param>
             ''' <returns></returns>
             Public Overrides Function VisitConversionOperatorDeclaration(node As CSS.ConversionOperatorDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If Not node.CheckedKeyword.IsKind(CS.SyntaxKind.None) Then
+                    Return FlagUnsupportedStatements(node, "checked conversion operators", commentOutOriginalStatements:=True)
+                End If
                 Dim returnAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
                 Dim finalTrailingDirective As New SyntaxTriviaList
                 Dim attributeLists As List(Of VBS.AttributeListSyntax) = Me.ConvertAndSplitAttributes(node.AttributeLists, returnAttributes, finalTrailingDirective)
@@ -1127,6 +1130,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitOperatorDeclaration(node As CSS.OperatorDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                If Not node.CheckedKeyword.IsKind(CS.SyntaxKind.None) Then
+                    Return FlagUnsupportedStatements(node, "checked operators", commentOutOriginalStatements:=True)
+                End If
+                If node.OperatorToken.IsKind(CS.SyntaxKind.ExclamationToken) AndAlso TypeOf node.Parent Is CSS.TypeDeclarationSyntax Then
+                    ' ! and ~ are both Not in VB, which allows only one of them
+                    Dim sameParameterType As String = node.ParameterList.Parameters.FirstOrDefault()?.Type?.ToString()
+                    If DirectCast(node.Parent, CSS.TypeDeclarationSyntax).Members.OfType(Of CSS.OperatorDeclarationSyntax).Any(
+                            Function(o As CSS.OperatorDeclarationSyntax) o.OperatorToken.IsKind(CS.SyntaxKind.TildeToken) AndAlso o.ParameterList.Parameters.FirstOrDefault()?.Type?.ToString() = sameParameterType) Then
+                        Return FlagUnsupportedStatements(node, "the ! operator next to the ~ operator", commentOutOriginalStatements:=True)
+                    End If
+                End If
                 If node.OperatorToken.Text.EndsWith("=", StringComparison.Ordinal) AndAlso Not {"==", "!=", "<=", ">="}.Contains(node.OperatorToken.Text) Then
                     Return FlagUnsupportedStatements(node, "compound assignment operators", commentOutOriginalStatements:=True)
                 End If
