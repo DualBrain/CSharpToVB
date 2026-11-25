@@ -7673,6 +7673,45 @@ Public Class C
         Return px + py
     End Function
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub SwitchGuardOnConstantAndVarLabels()
+            TestConversionCSharpToVisualBasic("public class C
+{
+    public void Args(string[] args)
+    {
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case ""-v"": case ""--verbose"": System.Console.WriteLine(""v""); break;
+                case ""-o"" when i + 1 < args.Length: System.Console.WriteLine(args[++i]); break;
+                case var s when s.StartsWith(""-""): System.Console.WriteLine(""unknown "" + s); break;
+                default: System.Console.WriteLine(args[i]); break;
+            }
+        }
+    }
+}",
+"Public Class C
+
+    Public Sub Args(args1 As String())
+        For i As Integer = 0 To args1.Length - 1
+            Select Case True
+                Case args1(i) = ""-v"", args1(i) = ""--verbose""
+                    Console.WriteLine(""v"")
+                Case args1(i) = ""-o"" AndAlso i + 1 < args1.Length
+                    i += 1
+                    Console.WriteLine(args1(i))
+                Case (args1(i)).StartsWith(""-"")
+                    Dim s As String = args1(i)
+                    Console.WriteLine(""unknown "" & s)
+                Case Else
+                    Console.WriteLine(args1(i))
+            End Select
+        Next
+    End Sub
+End Class")
         End SubEnd Class
 
 End Namespace

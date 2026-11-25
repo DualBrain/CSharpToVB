@@ -601,8 +601,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If subjectType IsNot Nothing AndAlso (subjectType.SpecialType = SpecialType.System_Object OrElse (_nodesVisitor.CompareIsText AndAlso subjectType.SpecialType = SpecialType.System_String)) Then
                     Return True
                 End If
+                ' a guard is part of the condition of its label, which a Select Case on the value can't express
                 Return switchStatement.Sections.Any(Function(s As CSS.SwitchSectionSyntax) s.Labels.OfType(Of CSS.CasePatternSwitchLabelSyntax).Any(
-                                                        Function(l As CSS.CasePatternSwitchLabelSyntax) TypeOf l.Pattern Is CSS.DeclarationPatternSyntax OrElse TypeOf l.Pattern Is CSS.TypePatternSyntax))
+                                                        Function(l As CSS.CasePatternSwitchLabelSyntax) l.WhenClause IsNot Nothing OrElse TypeOf l.Pattern Is CSS.DeclarationPatternSyntax OrElse TypeOf l.Pattern Is CSS.TypePatternSyntax))
             End Function
 
             ''' <summary>
@@ -691,6 +692,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Dim constantPattern As CSS.ConstantPatternSyntax = DirectCast(patternLabel.Pattern, CSS.ConstantPatternSyntax)
                                 caseLabelExpr = DirectCast(constantPattern.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithConvertedLeadingTriviaFrom(patternLabel)
                                 caseLabelExpr = Me.CompareToSwitchValueWhenSelectingTrue(section, caseLabelExpr)
+                                If caseLabelWhenExpr IsNot Nothing Then
+                                    caseLabelExpr = Factory.AndAlsoExpression(caseLabelExpr.WithoutTrivia, AndAlsoKeyword.WithLeadingTrivia(SpaceTrivia).WithTrailingTrivia(SpaceTrivia), caseLabelWhenExpr.WithoutTrivia)
+                                    caseLabelWhenExpr = Nothing
+                                End If
                                 csLabelTrailingTrivia = csLabelTrailingTrivia.AddRange(caseLabel.GetTrailingTrivia)
                             ElseIf TypeOf patternLabel.Pattern Is CSS.DeclarationPatternSyntax Then
                                 Dim pattern As CSS.DeclarationPatternSyntax = DirectCast(patternLabel.Pattern, CSS.DeclarationPatternSyntax)
@@ -741,10 +746,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 ElseIf varPattern.Designation.IsKind(CS.SyntaxKind.SingleVariableDesignation) Then
                                     variableNameToken = _nodesVisitor.GenerateSafeVbToken(DirectCast(varPattern.Designation, CSS.SingleVariableDesignationSyntax).Identifier,
                                         section)
+                                    Dim switchValueType As ITypeSymbol = _semanticModel.GetTypeInfo(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression).Type
+                                    Dim varType As TypeSyntax = If(switchValueType Is Nothing OrElse switchValueType.IsErrorType, Factory.PredefinedType(ObjectKeyword), switchValueType.ConvertToType())
                                     leadingStatements.Add(FactoryDimStatement(variableNameToken,
-                                                                                Factory.SimpleAsClause(Factory.PredefinedType(ObjectKeyword)),
+                                                                                Factory.SimpleAsClause(varType),
                                                                                 Factory.EqualsValue(switchExpression1)).WithTrailingEol)
-                                    caseLabelExpr = Factory.IdentifierName("Else")
+                                    If patternLabel.WhenClause IsNot Nothing Then
+                                        ' the guard is the condition of the case, with the switch value where it uses the variable
+                                        caseLabelExpr = ReplacePatternVariable(DirectCast(patternLabel.WhenClause.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia, variableNameToken.ValueText, switchExpression1.WithoutTrivia)
+                                        caseLabelWhenExpr = Nothing
+                                    Else
+                                        caseLabelExpr = Factory.IdentifierName("Else")
+                                    End If
                                 Else
                                     caseLabelExpr = Nothing
                                 End If
