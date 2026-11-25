@@ -87,7 +87,8 @@ Public Module DoConversion
                                                 reportException,
                                                 mProgress,
                                                 If(requestToConvert.IsProjectConversion, GetGlobalSymbols(compilation), New List(Of String)),
-                                                requestToConvert.CancelToken
+                                                requestToConvert.CancelToken,
+                                                requestToConvert.WrapTopLevelStatements
                                                )
                 requestToConvert.UsedStacks.Clear()
                 Return New ConversionResult(convertedNode, LanguageNames.CSharp, LanguageNames.VisualBasic, vbPreprocessorSymbols)

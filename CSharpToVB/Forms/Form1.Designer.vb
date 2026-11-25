@@ -396,7 +396,8 @@ Partial Class Form1
         '
         'MenuConvertConvertTopLevelStmts
         '
-        Me.MenuConvertConvertTopLevelStmts.Enabled = False
+        Me.MenuConvertConvertTopLevelStmts.Enabled = True
+        Me.MenuConvertConvertTopLevelStmts.ShortcutKeys = CType((System.Windows.Forms.Keys.Control Or System.Windows.Forms.Keys.T), System.Windows.Forms.Keys)
         Me.MenuConvertConvertTopLevelStmts.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
         Me.MenuConvertConvertTopLevelStmts.Name = "MenuConvertConvertTopLevelStmts"
         Me.MenuConvertConvertTopLevelStmts.Size = New System.Drawing.Size(237, 22)

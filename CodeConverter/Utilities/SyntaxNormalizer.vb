@@ -930,7 +930,16 @@ Friend Class SyntaxNormalizer
             Me.AddLineBreaksAfterElementsIfNeeded(node.Attributes, 1, 1)
         End If
 
-        Me.AddLineBreaksAfterElementsIfNeeded(node.Members, 2, 1)
+        ' Statements of a snippet follow each other, declarations are separated by a blank line
+        For memberIndex As Integer = 0 To node.Members.Count - 1
+            Dim member As StatementSyntax = node.Members(memberIndex)
+            If memberIndex < node.Members.Count - 1 Then
+                Me.AddLineBreaksAfterTokenIfNeeded(member.GetLastToken(),
+                                                   If(TypeOf member Is ExecutableStatementSyntax AndAlso TypeOf node.Members(memberIndex + 1) Is ExecutableStatementSyntax, 1, 2))
+            Else
+                Me.AddLineBreaksAfterTokenIfNeeded(member.GetLastToken(), 1)
+            End If
+        Next
 
         Return MyBase.VisitCompilationUnit(node)
     End Function

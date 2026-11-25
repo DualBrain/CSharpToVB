@@ -152,7 +152,7 @@ Option Strict Off
             Return pSourceText?.WithChanges(result).ToString()
         End Function
 
-        Friend Shared Sub TestConversionCSharpToVisualBasic(csharpCode As String, desiredResult As String, Optional csharpOptions As CSharpParseOptions = Nothing, Optional vbOptions As VisualBasicParseOptions = Nothing, Optional includeOptions As Boolean = True)
+        Friend Shared Sub TestConversionCSharpToVisualBasic(csharpCode As String, desiredResult As String, Optional csharpOptions As CSharpParseOptions = Nothing, Optional vbOptions As VisualBasicParseOptions = Nothing, Optional includeOptions As Boolean = True, Optional wrapTopLevelStatements As Boolean = True)
             Dim csharpWorkspace As TestWorkspace = Nothing
             Dim vbWorkspace As TestWorkspace = Nothing
             Dim inputDocument As Document = Nothing
@@ -172,7 +172,8 @@ Option Strict Off
                                                                                 reportException:=Nothing,
                                                                                 progress:=Nothing,
                                                                                 globalSymbols:=Nothing,
-                                                                                CancellationToken.None)
+                                                                                CancellationToken.None,
+                                                                                wrapTopLevelStatements)
 
             Dim actualResult As String = outputDocument.WithSyntaxRoot(
                 root:=outputNode.NormalizeWhitespaceEx(useDefaultCasing:=True,

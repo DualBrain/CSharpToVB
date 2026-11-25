@@ -4955,6 +4955,20 @@ Assert.IsTrue(arr.ElementAt(^2) == 4); // Take the second element from the end",
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSnippetOfTopLevelStatementsHasNoModule()
+            TestConversionCSharpToVisualBasic("// 6 element indexed from 0 to 5
+var arr = new[] { 0, 1, 2, 3, 4, 5 };
+Assert.IsTrue(arr.ElementAt(^2) == 4); // Take the second element from the end
+Console.WriteLine(1);
+Console.WriteLine(2);",
+"' 6 element indexed from 0 to 5
+Dim arr = {0, 1, 2, 3, 4, 5}
+Assert.IsTrue(arr.ElementAt(arr.Length - 2) = 4) ' Take the second element from the end
+Console.WriteLine(1)
+Console.WriteLine(2)", wrapTopLevelStatements:=False)
+        End Sub
+
     End Class
 
 End Namespace

@@ -15,7 +15,6 @@ Partial Public Class Form1
     Private Shared _loading As Boolean = True
     Private ReadOnly _frameworkTypeList As New List(Of ToolStripMenuItem)
     Private ReadOnly _frameworkVersionList As New Dictionary(Of String, (item As ToolStripMenuItem, Parent As ToolStripMenuItem))
-    Private _topLevelStatementConversionEnable As Boolean
     Friend ReadOnly _client As New HttpClient()
     Friend _cancellationTokenSource As CancellationTokenSource
     Friend _doNotFailOnError As Boolean
@@ -193,22 +192,6 @@ Partial Public Class Form1
         Me.MenuFileSaveSnippet.Enabled = inputBufferInUse
         If Me.MenuOptionsColorizeSource.Checked AndAlso Not _inColorize Then
             Colorize1Range(Me.ConversionInput, LanguageNames.CSharp)
-        End If
-        If Me.ConversionInput.Text.Any() Then
-            If _topLevelStatementConversionEnable = False AndAlso Me.ConversionInput.Text(0) <> "/" Then
-                Dim selectionStart As Integer = Me.ConversionInput.SelectionStart
-                Dim selectionLength As Integer = Me.ConversionInput.SelectionLength
-
-                _topLevelStatementConversionEnable = Me.ConversionInput.Text(0) <> "/"
-                Dim keywordIndex As Integer = Me.ConversionInput.FindIndexOfAny("namespace", "internal static class")
-                If keywordIndex >= 0 Then
-                    Dim firstCharIndexOfNamespaceLine As Integer = Me.ConversionInput.GetFirstCharIndexFromLine(Me.ConversionInput.GetLineFromCharIndex(keywordIndex))
-                    _topLevelStatementConversionEnable = keywordIndex <> firstCharIndexOfNamespaceLine
-                End If
-                Me.ConversionInput.Select(selectionStart, selectionLength)
-            End If
-        Else
-            _topLevelStatementConversionEnable = False
         End If
     End Sub
 
@@ -443,8 +426,8 @@ Partial Public Class Form1
 
     Private Sub MenuConvert_DropDownOpening(sender As Object, e As EventArgs) Handles MenuConvert.DropDownOpening
         If Me.ConversionInput.Text.Any Then
-            Me.MenuConvertConvertSnippet.Enabled = True ' For now always enable, Not _topLevelStatementConversionEnable
-            Me.MenuConvertConvertTopLevelStmts.Enabled = _topLevelStatementConversionEnable
+            Me.MenuConvertConvertSnippet.Enabled = True
+            Me.MenuConvertConvertTopLevelStmts.Enabled = True
         Else
             Me.MenuConvertConvertSnippet.Enabled = False
             Me.MenuConvertConvertTopLevelStmts.Enabled = False
@@ -457,39 +440,14 @@ Partial Public Class Form1
 
     Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertSnippet.Click
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
-        Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text)
+        Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=False)
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Sub
 
     Private Async Sub MenuConvertConvertTopLevelStmts_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertTopLevelStmts.Click
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
-        Dim usingSb As New StringBuilder
-        Dim stmts As New StringBuilder
-        Dim asyncValue As String = ""
-        For Each stmt As String In Me.ConversionInput.Text.SplitLines
-            If stmt.StartsWith("using") Then
-                usingSb.AppendLine(stmt)
-            Else
-                If stmt.Trim.StartsWith("await", StringComparison.Ordinal) Then
-                    asyncValue = " async"
-                End If
-                stmts.AppendLine(stmt)
-            End If
-        Next
-
-        Await Me.ConvertSnippetOfTopLevelStmt($"/* Top Level Code boilerplate is included, to remove deselect 'Top Level Statements' under Options/Advance Options */
-{usingSb}
-namespace Application
-{{
-    class Program
-    {{
-        static{asyncValue} void Main(string[] args)
-        {{
-            {stmts}
-        }}
-    }}
-}}
-")
+        ' A top level program: the statements are placed in Module Program / Sub Main
+        Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=True)
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Sub
 

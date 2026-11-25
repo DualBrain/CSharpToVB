@@ -171,8 +171,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     _originalRequest.CancelToken.ThrowIfCancellationRequested()
                     Dim statement As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax)
                     Dim fieldStatement As VBS.FieldDeclarationSyntax = TryCast(statement, VBS.FieldDeclarationSyntax)
-                    If fieldStatement IsNot Nothing AndAlso hasGlobalStatements AndAlso Not hasLocalFunctions Then
-                        _globalStatements.Add(Factory.LocalDeclarationStatement(Factory.TokenList(DimKeyword.WithTrailingTrivia(SpaceTrivia)), fieldStatement.Declarators).WithLeadingTrivia(fieldStatement.GetLeadingTrivia).WithTrailingEol)
+                    If fieldStatement IsNot Nothing AndAlso hasGlobalStatements AndAlso (Not hasLocalFunctions OrElse Not _originalRequest.WrapTopLevelStatements) Then
+                        _globalStatements.Add(Factory.LocalDeclarationStatement(Factory.TokenList(DimKeyword.WithTrailingTrivia(SpaceTrivia)), fieldStatement.Declarators).WithLeadingTrivia(fieldStatement.GetLeadingTrivia))
                     ElseIf statement Is Nothing Then
                         options = New SyntaxList(Of VBS.OptionStatementSyntax)
                     Else
@@ -182,26 +182,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 ' Top-level statements are the body of Main in a Module
                 If _globalStatements.Any OrElse _globalMethods.Any Then
-                    ' return 0; in top-level statements is the exit code of Main
-                    Dim returnsExitCode As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any(
-                        Function(g As CSS.GlobalStatementSyntax) g.Statement.DescendantNodesAndSelf(Function(n As SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).
-                            OfType(Of CSS.ReturnStatementSyntax).Any(Function(r As CSS.ReturnStatementSyntax) r.Expression IsNot Nothing))
-                    If _globalStatements.Any(Function(s As VBS.StatementSyntax) s.DescendantNodesAndSelf().OfType(Of VBS.AwaitExpressionSyntax).Any) Then
-                        ' VB has no async Main, so Main waits for an async function that holds the statements
-                        Dim asyncModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf &
-                                                                                                           If(returnsExitCode, "    Function Main(args As String()) As Integer" & vbCrLf & "        Return MainAsync(args).GetAwaiter().GetResult()" & vbCrLf & "    End Function" & vbCrLf & vbCrLf,
-                                                                                                                              "    Sub Main(args As String())" & vbCrLf & "        MainAsync(args).GetAwaiter().GetResult()" & vbCrLf & "    End Sub" & vbCrLf & vbCrLf) &
-                                                                                                           "    Async Function MainAsync(args As String()) As " & If(returnsExitCode, "System.Threading.Tasks.Task(Of Integer)", "System.Threading.Tasks.Task") & vbCrLf &
-                                                                                                           "    End Function" & vbCrLf &
-                                                                                                           "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
-                        Dim asyncBlock As VBS.MethodBlockSyntax = DirectCast(asyncModule.Members(1), VBS.MethodBlockSyntax)
-                        asyncBlock = asyncBlock.WithStatements(Factory.List(_globalStatements))
-                        _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods)))
+                    If Not _originalRequest.WrapTopLevelStatements Then
+                        ' A snippet: the statements and local functions stay as they are, without a module around them
+                        _membersList = _membersList.InsertRange(0, _globalStatements.Concat(_globalMethods))
                     Else
-                        Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & If(returnsExitCode, "    Function Main(args As String()) As Integer" & vbCrLf & "    End Function" & vbCrLf, "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf) & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
-                        Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
-                        mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
-                        _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods)))
+                        ' return 0; in top-level statements is the exit code of Main
+                        Dim returnsExitCode As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any(
+                            Function(g As CSS.GlobalStatementSyntax) g.Statement.DescendantNodesAndSelf(Function(n As SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).
+                                OfType(Of CSS.ReturnStatementSyntax).Any(Function(r As CSS.ReturnStatementSyntax) r.Expression IsNot Nothing))
+                        If _globalStatements.Any(Function(s As VBS.StatementSyntax) s.DescendantNodesAndSelf().OfType(Of VBS.AwaitExpressionSyntax).Any) Then
+                            ' VB has no async Main, so Main waits for an async function that holds the statements
+                            Dim asyncModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf &
+                                                                                                               If(returnsExitCode, "    Function Main(args As String()) As Integer" & vbCrLf & "        Return MainAsync(args).GetAwaiter().GetResult()" & vbCrLf & "    End Function" & vbCrLf & vbCrLf,
+                                                                                                                                  "    Sub Main(args As String())" & vbCrLf & "        MainAsync(args).GetAwaiter().GetResult()" & vbCrLf & "    End Sub" & vbCrLf & vbCrLf) &
+                                                                                                               "    Async Function MainAsync(args As String()) As " & If(returnsExitCode, "System.Threading.Tasks.Task(Of Integer)", "System.Threading.Tasks.Task") & vbCrLf &
+                                                                                                               "    End Function" & vbCrLf &
+                                                                                                               "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
+                            Dim asyncBlock As VBS.MethodBlockSyntax = DirectCast(asyncModule.Members(1), VBS.MethodBlockSyntax)
+                            asyncBlock = asyncBlock.WithStatements(Factory.List(_globalStatements))
+                            _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods)))
+                        Else
+                            Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & If(returnsExitCode, "    Function Main(args As String()) As Integer" & vbCrLf & "    End Function" & vbCrLf, "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf) & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
+                            Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
+                            mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
+                            _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods)))
+                        End If
                     End If
                     _globalStatements.Clear()
                     _globalMethods.Clear()
