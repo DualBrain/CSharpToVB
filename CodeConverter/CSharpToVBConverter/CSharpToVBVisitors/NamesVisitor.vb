@@ -235,6 +235,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         isQualifiedNameOrTypeName = False
                     End If
                 End If
+                If Not isQualifiedNameOrTypeName Then
+                    Dim typeParameterClash As String = Me.GetNameClashingWithTypeParameter(csIdentifier)
+                    If typeParameterClash IsNot Nothing Then
+                        Return Factory.Identifier(typeParameterClash).WithConvertedTriviaFrom(csIdentifier)
+                    End If
+                End If
                 ' a type parameter keeps the name it is declared with, a local named like it elsewhere is the one to rename
                 If Not isQualifiedNameOrTypeName AndAlso TypeOf csIdentifier.Parent Is CSS.IdentifierNameSyntax AndAlso _semanticModel.SyntaxTree Is csIdentifier.SyntaxTree AndAlso
                    _semanticModel.GetSymbolInfo(DirectCast(csIdentifier.Parent, CSS.IdentifierNameSyntax)).Symbol?.Kind = SymbolKind.TypeParameter Then
@@ -249,6 +255,40 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
 
                 Return Me.GetSymbolTableEntry(csIdentifier, baseIdent, node, isQualifiedNameOrTypeName, isField).IdentToken
+            End Function
+
+            ''' <summary>
+            ''' VB names are case insensitive, so a local or parameter t is declared twice next to the type parameter T of its method or type.
+            ''' </summary>
+            ''' <returns>The new name, or Nothing if the name is fine</returns>
+            Private Function GetNameClashingWithTypeParameter(id As SyntaxToken) As String
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim symbol As ISymbol = Nothing
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.ParameterSyntax Then
+                    symbol = _semanticModel.GetDeclaredSymbol(idParent)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
+                End If
+                If symbol Is Nothing OrElse (symbol.Kind <> SymbolKind.Local AndAlso symbol.Kind <> SymbolKind.Parameter) Then
+                    Return Nothing
+                End If
+                Dim container As ISymbol = symbol.ContainingSymbol
+                While container IsNot Nothing
+                    Dim typeParameters As System.Collections.Immutable.ImmutableArray(Of ITypeParameterSymbol) = Nothing
+                    If TypeOf container Is IMethodSymbol Then
+                        typeParameters = DirectCast(container, IMethodSymbol).TypeParameters
+                    ElseIf TypeOf container Is INamedTypeSymbol Then
+                        typeParameters = DirectCast(container, INamedTypeSymbol).TypeParameters
+                    End If
+                    If Not typeParameters.IsDefaultOrEmpty AndAlso typeParameters.Any(Function(tp As ITypeParameterSymbol) String.Equals(tp.Name, symbol.Name, StringComparison.OrdinalIgnoreCase)) Then
+                        Return symbol.Name & "1"
+                    End If
+                    container = container.ContainingSymbol
+                End While
+                Return Nothing
             End Function
 
             ''' <summary>

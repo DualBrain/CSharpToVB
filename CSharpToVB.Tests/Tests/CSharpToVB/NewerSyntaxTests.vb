@@ -7736,10 +7736,36 @@ End Class")
         Return TypeOf o Is T
     End Function
     Public Sub Swap(Of T)(ByRef a As T, ByRef b As T)
-        Dim t = a
+        Dim t1 = a
         a = b
-        b = t
+        b = t1
     End Sub
+
+End Module")
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalNamedLikeATypeParameter()
+            TestConversionCSharpToVisualBasic("public static class R
+{
+    public static void Swap<T>(ref T a, ref T b) { T t = a; a = b; b = t; }
+    public static T[] Fill<T>(int n, T v) { var t = new T[n]; for (int i = 0; i < n; i++) t[i] = v; return t; }
+}",
+"Public Module R
+
+    Public Sub Swap(Of T)(ByRef a As T, ByRef b As T)
+        Dim t1 = a
+        a = b
+        b = t1
+    End Sub
+    Public Function Fill(Of T)(n As Integer, v As T) As T()
+        Dim t1 As T() = New T(n - 1) {}
+        For i As Integer = 0 To n - 1
+            t1(i) = v
+        Next
+
+        Return t1
+    End Function
 
 End Module")
         End Sub
