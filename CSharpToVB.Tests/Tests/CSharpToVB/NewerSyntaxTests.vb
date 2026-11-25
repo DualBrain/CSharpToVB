@@ -1,4 +1,4 @@
-﻿' Licensed to the .NET Foundation under one or more agreements.
+' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -3767,10 +3767,6 @@ Public NotInheritable Class Child77
     Public Overrides Function GetHashCode() As Integer
         Return MyBase.GetHashCode()
     End Function
-
-    Public Overrides Function ToString() As String
-        Return $""Child77 = {{ Id = {Me.Id}, Tag = {Me.Tag} }}""
-    End Function
 End Class")
         End Sub
 
@@ -4591,6 +4587,83 @@ Public Class LocalFn29
         End If
 
         Return Impl()
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbRecordSealedToStringNotOverridden()
+            TestConversionCSharpToVisualBasic("public record Base77(int Id)
+{
+    public sealed override string ToString() => $""#{Id}"";
+}
+public sealed record Child77(int Id, string Tag) : Base77(Id);",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Base77
+
+    Public NotOverridable Overrides Function ToString() As String
+        Return $""#{Id}""
+    End Function
+
+    Public Property Id As Integer
+
+    Sub New(Id As Integer)
+        Me.Id = Id
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Base77
+        Return DirectCast(Me.MemberwiseClone, Base77)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Base77 = TryCast(anotherObject, Base77)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Base77) As Boolean
+        If Not Me.Id.Equals(anotherRecord.Id) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public NotInheritable Class Child77
+    Inherits Base77
+
+    Public Property Tag As String
+
+    Sub New(Id As Integer, Tag As String)
+        MyBase.New(Id:=Id)
+        Me.Tag = Tag
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Child77 = TryCast(anotherObject, Child77)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Child77) As Boolean
+        If Not Me.Id.Equals(anotherRecord.Id) Then Return False
+        If Not Me.Tag.Equals(anotherRecord.Tag) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
     End Function
 End Class")
         End Sub

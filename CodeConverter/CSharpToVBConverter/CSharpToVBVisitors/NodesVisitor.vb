@@ -634,6 +634,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' Public Overrides Function ToString() As String
                 ' NamedPoint { X = 5, Y = 3, Name = A }
                 Dim userDefinesToString As Boolean = node.Members.OfType(Of CSS.MethodDeclarationSyntax).Any(Function(m As CSS.MethodDeclarationSyntax) m.Identifier.ValueText = "ToString" AndAlso m.ParameterList.Parameters.Count = 0)
+                ' a base record that sealed its ToString can't be overridden again
+                Dim recordSymbol As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol)
+                If recordSymbol?.BaseType IsNot Nothing AndAlso recordSymbol.BaseType.GetMembers("ToString").OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.IsSealed AndAlso Not m.IsImplicitlyDeclared AndAlso m.Parameters.Length = 0) Then
+                    userDefinesToString = True
+                End If
                 Dim toStringIdent As VBS.SimpleNameSyntax = Factory.IdentifierName("ToString")
                 Dim toStringFuncStmt As VBS.MethodStatementSyntax = Factory.FunctionStatement(attributeLists:=Nothing,
                                                                                            PublicModifier.Add(OverridesKeyword),
