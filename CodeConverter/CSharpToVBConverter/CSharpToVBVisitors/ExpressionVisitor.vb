@@ -2518,7 +2518,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                     TypeOf statement Is CSS.ReturnStatementSyntax OrElse TypeOf statement Is CSS.IfStatementSyntax) Then
                     Return False
                 End If
-                If Not (TypeOf statement.Parent Is CSS.BlockSyntax OrElse TypeOf statement.Parent Is CSS.SwitchSectionSyntax) Then
+                If Not (TypeOf statement.Parent Is CSS.BlockSyntax OrElse TypeOf statement.Parent Is CSS.SwitchSectionSyntax OrElse TypeOf statement.Parent Is CSS.GlobalStatementSyntax) Then
                     Return False
                 End If
                 ' Nothing else in the statement may use the variable, or run code that might

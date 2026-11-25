@@ -284,7 +284,7 @@ Friend Module VariableDeclarationExtensions
                     End If
                 End If
             End If
-            If Not isFieldDeclaration AndAlso visitor.InferIsOn AndAlso TypeOf asClause Is VBS.SimpleAsClauseSyntax AndAlso
+            If visitor.IsLocalLikeVariable(variableDeclaration) AndAlso visitor.InferIsOn AndAlso TypeOf asClause Is VBS.SimpleAsClauseSyntax AndAlso
                InitializerTypeIsInferred(variableDeclaration, variable.Initializer.Value, model) Then
                 asClause = Nothing
             End If

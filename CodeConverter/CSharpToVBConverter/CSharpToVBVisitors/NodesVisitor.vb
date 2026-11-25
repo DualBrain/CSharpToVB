@@ -34,6 +34,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' With Option Infer On a local's type can be left to VB when it is the type of the initializer
             ''' </summary>
+            Private _topLevelFieldsAreLocals As Boolean
+
+            ''' <summary>
+            ''' Variables among top-level statements are fields to Roslyn, but become locals of Main (or of the snippet)
+            ''' </summary>
+            Friend Function IsLocalLikeVariable(variableDeclaration As CSS.VariableDeclarationSyntax) As Boolean
+                Return Not TypeOf variableDeclaration.Parent Is CSS.FieldDeclarationSyntax OrElse
+                    (_topLevelFieldsAreLocals AndAlso TypeOf variableDeclaration.Parent.Parent Is CSS.CompilationUnitSyntax)
+            End Function
+
             Friend ReadOnly Property InferIsOn As Boolean
                 Get
                     Return _defaultVbOptions.OptionInfer = "On"
@@ -247,11 +257,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' unless a local function (which becomes a module method) may use them
                 Dim hasGlobalStatements As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any
                 Dim hasLocalFunctions As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any(Function(g As CSS.GlobalStatementSyntax) TypeOf g.Statement Is CSS.LocalFunctionStatementSyntax)
+                Dim topLevelFieldsAreLocals As Boolean = hasGlobalStatements AndAlso (Not hasLocalFunctions OrElse Not _originalRequest.WrapTopLevelStatements)
+                _topLevelFieldsAreLocals = topLevelFieldsAreLocals
                 For Each m As CSS.MemberDeclarationSyntax In node.Members
                     _originalRequest.CancelToken.ThrowIfCancellationRequested()
                     Dim statement As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax)
                     Dim fieldStatement As VBS.FieldDeclarationSyntax = TryCast(statement, VBS.FieldDeclarationSyntax)
-                    If fieldStatement IsNot Nothing AndAlso hasGlobalStatements AndAlso (Not hasLocalFunctions OrElse Not _originalRequest.WrapTopLevelStatements) Then
+                    If fieldStatement IsNot Nothing AndAlso topLevelFieldsAreLocals Then
                         _globalStatements.Add(Factory.LocalDeclarationStatement(Factory.TokenList(DimKeyword.WithTrailingTrivia(SpaceTrivia)), fieldStatement.Declarators).WithLeadingTrivia(fieldStatement.GetLeadingTrivia))
                     ElseIf statement Is Nothing Then
                         options = New SyntaxList(Of VBS.OptionStatementSyntax)

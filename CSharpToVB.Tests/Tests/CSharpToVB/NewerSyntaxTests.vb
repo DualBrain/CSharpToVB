@@ -5466,6 +5466,22 @@ Class C
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSnippetInfersTypesAndHoistsIncrement()
+            TestConversionCSharpToVisualBasic("int i = 0;
+void DoSomethingWithI(int x) { }
+DoSomethingWithI(i++);
+long l = 5;",
+"Dim i = 0
+Dim tempVar = i
+i += 1
+DoSomethingWithI(tempVar)
+Dim l As Long = 5
+
+Sub DoSomethingWithI(x As Integer)
+End Sub", wrapTopLevelStatements:=False)
+        End Sub
+
     End Class
 
 End Namespace
