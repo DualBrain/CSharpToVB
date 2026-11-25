@@ -3891,6 +3891,35 @@ Public Class NullCondAssign59
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbGenericAttributeArguments()
+            TestConversionCSharpToVisualBasic("using System;
+public class MyAttr90<T> : Attribute
+{
+    public MyAttr90(string s) { }
+}
+[MyAttr90<int>(""a"")]
+public class Tagged90 { }
+[MyAttr90<string>(""b"")]
+public class Tagged90b { }",
+"Public Class MyAttr90(Of T)
+    Inherits Attribute
+
+    Public Sub New(s As String)
+    End Sub
+End Class
+
+' TODO: Visual Basic does not support generic attributes, the type arguments were removed.
+<MyAttr90(""a"")>
+Public Class Tagged90
+End Class
+
+' TODO: Visual Basic does not support generic attributes, the type arguments were removed.
+<MyAttr90(""b"")>
+Public Class Tagged90b
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

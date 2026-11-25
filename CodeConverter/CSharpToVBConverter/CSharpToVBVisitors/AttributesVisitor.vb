@@ -17,6 +17,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Inherits CS.CSharpSyntaxVisitor(Of VB.VisualBasicSyntaxNode)
 
             Public Overrides Function VisitAttribute(node As CSS.AttributeSyntax) As VB.VisualBasicSyntaxNode
+                Dim genericAttributeName As CSS.GenericNameSyntax = TryCast(node.Name, CSS.GenericNameSyntax)
+                If genericAttributeName IsNot Nothing Then
+                    ' VB attributes can't be generic, the type arguments are dropped
+                    Return Factory.Attribute(DirectCast(DirectCast(node.Parent, CSS.AttributeListSyntax).Target?.Accept(Me), VBS.AttributeTargetSyntax),
+                                             Factory.IdentifierName(genericAttributeName.Identifier.ValueText).WithConvertedTriviaFrom(node.Name),
+                                             DirectCast(node.ArgumentList?.Accept(Me), VBS.ArgumentListSyntax))
+                End If
                 Return Factory.Attribute(DirectCast(DirectCast(node.Parent, CSS.AttributeListSyntax).Target?.Accept(Me), VBS.AttributeTargetSyntax),
                                                DirectCast(node.Name.Accept(Me).WithConvertedTriviaFrom(node.Name), VBS.TypeSyntax),
                                                DirectCast(node.ArgumentList?.Accept(Me), VBS.ArgumentListSyntax))
@@ -128,6 +135,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim attributes As SeparatedSyntaxList(Of VBS.AttributeSyntax) = Factory.SeparatedList(attributeList, separators)
                 If attributes.Last.HasTrailingTrivia Then
                     attributes.Replace(attributes.Last, attributes.Last.WithoutTrailingTrivia)
+                End If
+                If node.Attributes.Any(Function(a As CSS.AttributeSyntax) TypeOf a.Name Is CSS.GenericNameSyntax) Then
+                    lessThanTokenWithTrivia = lessThanTokenWithTrivia.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic does not support generic attributes, the type arguments were removed."), VbEolTrivia))
                 End If
                 If node.Target IsNot Nothing AndAlso node.Target.Identifier.IsKind(CS.SyntaxKind.FieldKeyword) Then
                     ' VB attributes on a property can't target the backing field
