@@ -2367,6 +2367,31 @@ End Module")
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbFieldAttributeTarget()
+            TestConversionCSharpToVisualBasic("public class Att : System.Attribute { } public class K { [Att] public int F; [Att] public int P { get; set; } public void M([Att] int p) { } [field: Att] public int Q { get; set; } }",
+"Public Class Att
+    Inherits Attribute
+
+End Class
+
+Public Class K
+
+    <Att>
+    Public F As Integer
+
+    <Att>
+    Public Property P As Integer
+
+    Public Sub M(<Att> p1 As Integer)
+    End Sub
+
+    ' TODO: Visual Basic cannot apply this attribute to the backing field (field:), it applies to the property.
+    <Att>
+    Public Property Q As Integer
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

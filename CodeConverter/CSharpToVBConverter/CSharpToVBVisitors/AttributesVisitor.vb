@@ -129,6 +129,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If attributes.Last.HasTrailingTrivia Then
                     attributes.Replace(attributes.Last, attributes.Last.WithoutTrailingTrivia)
                 End If
+                If node.Target IsNot Nothing AndAlso node.Target.Identifier.IsKind(CS.SyntaxKind.FieldKeyword) Then
+                    ' VB attributes on a property can't target the backing field
+                    lessThanTokenWithTrivia = lessThanTokenWithTrivia.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic cannot apply this attribute to the backing field (field:), it applies to the property."), VbEolTrivia))
+                End If
                 Return Factory.AttributeList(lessThanTokenWithTrivia, attributes, greaterThenTokenWithTrivia)
             End Function
 
