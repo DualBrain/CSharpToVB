@@ -163,6 +163,23 @@ End Function
                 Return replacementTrailingTrivia
             End Function
 
+            ''' <summary>
+            ''' True for an interface member that has an implementation (a default interface member).
+            ''' </summary>
+            Private Shared Function HasInterfaceMemberBody(member As CSS.MemberDeclarationSyntax) As Boolean
+                Select Case True
+                    Case TypeOf member Is CSS.MethodDeclarationSyntax
+                        Dim method As CSS.MethodDeclarationSyntax = DirectCast(member, CSS.MethodDeclarationSyntax)
+                        Return method.Body IsNot Nothing OrElse method.ExpressionBody IsNot Nothing
+                    Case TypeOf member Is CSS.BasePropertyDeclarationSyntax
+                        Dim baseProperty As CSS.BasePropertyDeclarationSyntax = DirectCast(member, CSS.BasePropertyDeclarationSyntax)
+                        If TypeOf baseProperty Is CSS.PropertyDeclarationSyntax AndAlso DirectCast(baseProperty, CSS.PropertyDeclarationSyntax).ExpressionBody IsNot Nothing Then Return True
+                        If TypeOf baseProperty Is CSS.IndexerDeclarationSyntax AndAlso DirectCast(baseProperty, CSS.IndexerDeclarationSyntax).ExpressionBody IsNot Nothing Then Return True
+                        Return baseProperty.AccessorList IsNot Nothing AndAlso baseProperty.AccessorList.Accessors.Any(Function(a As CSS.AccessorDeclarationSyntax) a.Body IsNot Nothing OrElse a.ExpressionBody IsNot Nothing)
+                End Select
+                Return False
+            End Function
+
             Private Shared Function RemovePrivateModifier(stmt As VBS.EventStatementSyntax) As VBS.StatementSyntax
                 Dim returnTokenList As New SyntaxTokenList
                 If stmt.Modifiers.Any Then
@@ -729,10 +746,21 @@ End Function
                 End If
                 Dim members As New List(Of VBS.StatementSyntax)
                 For Each e As IndexClass(Of CSS.MemberDeclarationSyntax) In node.Members.WithIndex
-                    Dim statementNode As VBS.StatementSyntax = DirectCast(e.Value.Accept(Me), VBS.StatementSyntax)
+                    Dim statementNode As VBS.StatementSyntax
+                    If HasInterfaceMemberBody(e.Value) Then
+                        ' VB interfaces can't contain implementations
+                        statementNode = FlagUnsupportedStatements(e.Value, "default interface members", commentOutOriginalStatements:=True)
+                    Else
+                        statementNode = DirectCast(e.Value.Accept(Me), VBS.StatementSyntax)
+                    End If
                     Dim eventStatement As VBS.EventStatementSyntax = TryCast(statementNode, VBS.EventStatementSyntax)
                     If eventStatement IsNot Nothing Then
                         statementNode = RemovePrivateModifier(eventStatement)
+                    End If
+                    Dim propertyStatement As VBS.PropertyStatementSyntax = TryCast(statementNode, VBS.PropertyStatementSyntax)
+                    If propertyStatement IsNot Nothing AndAlso propertyStatement.Modifiers.Any(VB.SyntaxKind.PrivateKeyword) Then
+                        ' Interface members are always public
+                        statementNode = propertyStatement.WithModifiers(Factory.TokenList(propertyStatement.Modifiers.Where(Function(t As SyntaxToken) Not t.IsKind(VB.SyntaxKind.PrivateKeyword))))
                     End If
                     If e.IsFirst AndAlso node.OpenBraceToken.LeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                         members.Add(statementNode.WithPrependedLeadingTrivia(node.OpenBraceToken.LeadingTrivia.ConvertTriviaList()))

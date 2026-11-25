@@ -2111,6 +2111,30 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbInterfaceDefaultMembers()
+            TestConversionCSharpToVisualBasic("public interface ILogger
+{
+    void Log(string message);
+    void LogError(string message) => Log(""ERROR: "" + message);
+    string Name { get; }
+    int this[int i] { get; }
+    event System.EventHandler Changed;
+}",
+"Public Interface ILogger
+
+    Sub Log(message As String)
+    ' TODO: Visual Basic does not support default interface members.
+    ' Original statement:
+    ' void LogError(string message) => Log(""ERROR: "" + message);
+
+    ReadOnly Property Name As String
+    Default ReadOnly Property item(i As Integer) As Integer
+    Event Changed As EventHandler
+
+End Interface")
+        End Sub
+
     End Class
 
 End Namespace

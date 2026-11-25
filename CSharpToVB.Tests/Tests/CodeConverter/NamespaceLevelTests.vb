@@ -99,7 +99,7 @@ End Class
 
 Public Interface iDisplay
 
-    Default Private Property item(i As Integer) As Object
+    Default Property item(i As Integer) As Object
 
 End Interface")
         End Sub
