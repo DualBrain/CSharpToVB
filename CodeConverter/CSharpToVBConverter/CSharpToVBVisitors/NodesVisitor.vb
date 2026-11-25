@@ -32,6 +32,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Property
 
             ''' <summary>
+            ''' The type test of C# "x is T": a nullable value x has a value (TypeOf can't test a Nullable), and T? is tested as T
+            ''' </summary>
+            Friend Function TypeTestExpression(csSubject As CSS.ExpressionSyntax, vbSubject As VBS.ExpressionSyntax, testedType As VBS.TypeSyntax) As VBS.ExpressionSyntax
+                Dim subjectType As ITypeSymbol = _semanticModel.GetTypeInfo(csSubject).Type
+                If subjectType IsNot Nothing AndAlso subjectType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    Return Factory.SimpleMemberAccessExpression(vbSubject.WithoutTrivia, Factory.IdentifierName("HasValue")).WithTriviaFrom(vbSubject)
+                End If
+                Dim nullableType As VBS.NullableTypeSyntax = TryCast(testedType, VBS.NullableTypeSyntax)
+                Return Factory.TypeOfIsExpression(vbSubject, If(nullableType Is Nothing, testedType, nullableType.ElementType.WithTriviaFrom(testedType)))
+            End Function
+
+            ''' <summary>
             ''' With Option Infer On a local's type can be left to VB when it is the type of the initializer
             ''' </summary>
             Private _topLevelFieldsAreLocals As Boolean

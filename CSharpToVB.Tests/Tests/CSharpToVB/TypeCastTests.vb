@@ -279,7 +279,7 @@ End Class")
 
     Private Sub Test()
         Dim o As Object = 5
-        Dim i As Nullable(Of Integer) = TryCast(o, Integer?)
+        Dim i As Nullable(Of Integer) = If(TypeOf o Is Integer, DirectCast(o, Integer?), Nothing)
     End Sub
 End Class")
         End Sub

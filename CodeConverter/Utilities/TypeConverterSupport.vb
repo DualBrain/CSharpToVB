@@ -282,6 +282,13 @@ Public Module TypeConverterSupport
 
     <Extension>
     Friend Function ConvertToType(possibleTupleType As ITypeSymbol) As VBS.TypeSyntax
+        If possibleTupleType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T AndAlso TypeOf possibleTupleType Is INamedTypeSymbol AndAlso DirectCast(possibleTupleType, INamedTypeSymbol).TypeArguments.Length = 1 Then
+            ' T? keeps its question mark whatever T is
+            Dim underlyingType As VBS.TypeSyntax = DirectCast(possibleTupleType, INamedTypeSymbol).TypeArguments(0).ConvertToType
+            If Not TypeOf underlyingType Is VBS.NullableTypeSyntax Then
+                Return Factory.NullableType(underlyingType)
+            End If
+        End If
         If possibleTupleType.IsKind(SymbolKind.ArrayType) Then
             Dim elementType As VBS.TypeSyntax = DirectCast(possibleTupleType, IArrayTypeSymbol).ElementType.ConvertToType
             Dim rank As Integer = DirectCast(possibleTupleType, IArrayTypeSymbol).Rank

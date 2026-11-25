@@ -1159,6 +1159,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             End If
                         Case CS.SyntaxKind.AsExpression
                             leftExp = DirectCast(leftNode, ExpressionSyntax)
+                            If TypeOf rightNode Is NullableTypeSyntax Then
+                                ' TryCast needs a reference type: o as int? is the value when o is an int
+                                Dim nullableTarget As NullableTypeSyntax = DirectCast(rightNode, NullableTypeSyntax)
+                                Return Factory.ParseExpression($"If(TypeOf {leftExp.WithoutTrivia} Is {nullableTarget.ElementType.WithoutTrivia}, DirectCast({leftExp.WithoutTrivia}, {nullableTarget.WithoutTrivia}), Nothing)")
+                            End If
                             Dim commaTokenWithTrivia As SyntaxToken = CommaToken
                             If leftExp.ContainsEolTrivia Then
                                 leftExp = leftExp.WithRestructuredEolTrivia
@@ -1181,7 +1186,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 newLeadingTrivia = newLeadingTrivia.AddRange(rightNode.GetLeadingTrivia)
                                 rightNode = rightNode.WithoutTrivia.WithTrailingTrivia(SpaceTrivia)
                             End If
-                            Return Factory.TypeOfIsExpression(DirectCast(leftNode, ExpressionSyntax), DirectCast(rightNode, TypeSyntax)).WithLeadingTrivia(newLeadingTrivia)
+                            Return Me.TypeTestExpression(node.Left, DirectCast(leftNode, ExpressionSyntax), DirectCast(rightNode, TypeSyntax)).WithLeadingTrivia(newLeadingTrivia)
                         Case CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression
                             Dim otherArgument As ExpressionSyntax = Nothing
                             If node.Left.IsKind(CS.SyntaxKind.NullLiteralExpression) Then

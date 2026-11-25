@@ -5740,6 +5740,57 @@ End Class")
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNullableTypeTests()
+            TestConversionCSharpToVisualBasic("using System;
+class C
+{
+    static void M(object o, int? a)
+    {
+        var p2 = o as int?;
+        var p3 = o as DateTime?;
+        if (a is int v) { Console.WriteLine(v); }
+        if (a is int) { }
+        if (a is null) { }
+        if (a is not null) { }
+        if (!(a is int w)) { return; }
+        if (o is int? ni) { }
+        bool b = a is int;
+    }
+}",
+"Class C
+
+    Private Shared Sub M(o As Object, a As Integer?)
+        Dim p2 As Integer? = If(TypeOf o Is Integer, DirectCast(o, Integer?), Nothing)
+        Dim p3 As System.DateTime? = If(TypeOf o Is DateTime, DirectCast(o, DateTime?), Nothing)
+        Dim v As Integer = If(a.HasValue, a.Value, Nothing)
+        If a.HasValue Then
+            Console.WriteLine(v)
+        End If
+
+        If a.HasValue Then
+        End If
+
+        If a Is Nothing Then
+        End If
+
+        If a IsNot Nothing Then
+        End If
+
+        Dim w As Integer = If(a.HasValue, a.Value, Nothing)
+        If Not (a.HasValue) Then
+            Return
+        End If
+
+        Dim ni As Integer? = If(TypeOf o Is Integer, DirectCast(o, Integer?), Nothing)
+        If TypeOf o Is Integer Then
+        End If
+
+        Dim b = a.HasValue
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
