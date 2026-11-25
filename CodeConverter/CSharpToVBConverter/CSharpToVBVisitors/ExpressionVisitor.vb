@@ -1083,9 +1083,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim rightExp As ExpressionSyntax
                     If Me.IsConcatenateStringsExpression(node) Then
                         Dim csNodesOrTokens As New List(Of SyntaxNodeOrToken)
-                        For Each n As SyntaxNodeOrToken In node.DescendantNodesAndTokens(Function(a As SyntaxNode) a.IsKind(CS.SyntaxKind.AddExpression))
+                        ' 1 + 2 + "a" is 3a: an addition of numbers inside of the concatenation stays an addition
+                        Dim isStringAddition As Func(Of SyntaxNode, Boolean) = Function(a As SyntaxNode) As Boolean
+                                                                                   If a Is node Then
+                                                                                       Return True
+                                                                                   End If
+                                                                                   Dim addType As ITypeSymbol = _semanticModel.GetTypeInfo(DirectCast(a, CSS.ExpressionSyntax)).Type
+                                                                                   Return a.IsKind(CS.SyntaxKind.AddExpression) AndAlso (addType Is Nothing OrElse addType.TypeKind = TypeKind.Error OrElse addType.SpecialType = SpecialType.System_String)
+                                                                               End Function
+                        For Each n As SyntaxNodeOrToken In node.DescendantNodesAndTokens(Function(a As SyntaxNode) isStringAddition(a))
                             If n.IsNode Then
-                                If Not CType(n, SyntaxNode).IsKind(CS.SyntaxKind.AddExpression) Then
+                                If Not isStringAddition(CType(n, SyntaxNode)) Then
                                     csNodesOrTokens.Add(n)
                                 End If
                             Else

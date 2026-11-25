@@ -6066,6 +6066,29 @@ Class Q
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbNumbersAddedBeforeAString()
+            TestConversionCSharpToVisualBasic("class C
+{
+    string M(int a, int b, string s)
+    {
+        var h = 1 + 2 + ""a"" + 1 + 2;
+        var i = a + b + s + a + b;
+        var j = s + (a + b) + s;
+        return ""x"" + a * 2 + b;
+    }
+}",
+"Class C
+
+    Private Function M(a As Integer, b As Integer, s As String) As String
+        Dim h = 1 + 2 & ""a"" & 1 & 2
+        Dim i = a + b & s & a & b
+        Dim j = s & (a + b) & s
+        Return ""x"" & a * 2 & b
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
