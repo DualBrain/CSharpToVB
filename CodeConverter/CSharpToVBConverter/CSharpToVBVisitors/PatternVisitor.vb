@@ -120,6 +120,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         condition = "True"
                         Return True
 
+                    Case TypeOf pattern Is CSS.DeclarationPatternSyntax AndAlso TypeOf pattern.Parent Is CSS.SwitchExpressionArmSyntax AndAlso TypeOf DirectCast(pattern, CSS.DeclarationPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax
+                        ' the variable is declared in the case block of the arm
+                        condition = $"TypeOf {subject} Is {DirectCast(pattern, CSS.DeclarationPatternSyntax).Type.Accept(Me).WithoutTrivia}"
+                        Return True
+
                     Case TypeOf pattern Is CSS.TypePatternSyntax
                         condition = $"TypeOf {subject} Is {DirectCast(pattern, CSS.TypePatternSyntax).Type.Accept(Me).WithoutTrivia}"
                         Return True
@@ -142,6 +147,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                     Return a.Pattern.DescendantNodesAndSelf.Any(Function(n As SyntaxNode) TypeOf n Is CSS.RelationalPatternSyntax OrElse TypeOf n Is CSS.TypePatternSyntax OrElse
                                                                                                                   TypeOf n Is CSS.UnaryPatternSyntax OrElse TypeOf n Is CSS.ParenthesizedPatternSyntax OrElse
                                                                                                                   TypeOf n Is CSS.BinaryPatternSyntax OrElse TypeOf n Is CSS.RecursivePatternSyntax OrElse
+                                                                                                                  (TypeOf n Is CSS.DeclarationPatternSyntax AndAlso TypeOf n.Parent Is CSS.SwitchExpressionArmSyntax AndAlso DirectCast(n.Parent, CSS.SwitchExpressionArmSyntax).WhenClause IsNot Nothing AndAlso TypeOf DirectCast(n, CSS.DeclarationPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax) OrElse
                                                                                                                   (TypeOf n Is CSS.VarPatternSyntax AndAlso TypeOf DirectCast(n, CSS.VarPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax))
                                                                 End Function)
                 If Not needsConditions Then
@@ -156,6 +162,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim conditions As New List(Of String)
                 Dim armVariables As New Dictionary(Of CSS.SwitchExpressionArmSyntax, SyntaxToken)
+                Dim armTypes As New Dictionary(Of CSS.SwitchExpressionArmSyntax, VBS.TypeSyntax)
                 For Each arm As CSS.SwitchExpressionArmSyntax In node.Arms
                     Dim condition As String = Nothing
                     Dim varPattern As CSS.VarPatternSyntax = TryCast(arm.Pattern, CSS.VarPatternSyntax)
@@ -167,8 +174,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ElseIf Not Me.TryGetPatternCondition(subject, arm.Pattern, condition) Then
                         Return Nothing
                     End If
+                    Dim declarationPattern As CSS.DeclarationPatternSyntax = TryCast(arm.Pattern, CSS.DeclarationPatternSyntax)
+                    Dim declaredDesignation As CSS.SingleVariableDesignationSyntax = TryCast(declarationPattern?.Designation, CSS.SingleVariableDesignationSyntax)
+                    If declaredDesignation IsNot Nothing Then
+                        armVariables.Add(arm, Me.GenerateSafeVbToken(declaredDesignation.Identifier, node))
+                        armTypes.Add(arm, DirectCast(declarationPattern.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia)
+                    End If
                     If arm.WhenClause IsNot Nothing Then
                         Dim whenText As String = arm.WhenClause.Accept(Me).WithoutTrivia.ToString
+                        If declaredDesignation IsNot Nothing Then
+                            ' The variable isn't declared yet where the condition is evaluated
+                            whenText = System.Text.RegularExpressions.Regex.Replace(whenText, $"\b{System.Text.RegularExpressions.Regex.Escape(armVariables(arm).ValueText)}\b", $"DirectCast({subject}, {armTypes(arm)})")
+                        End If
                         If varDesignation IsNot Nothing Then
                             ' The variable isn't declared yet where the condition is evaluated
                             whenText = System.Text.RegularExpressions.Regex.Replace(whenText, $"\b{System.Text.RegularExpressions.Regex.Escape(armVariables(arm).ValueText)}\b", subject)
@@ -205,7 +222,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                                     ).WithLeadingTrivia(savedLeadingTrivia))
                     End If
                     If armVariables.ContainsKey(e.Value) Then
-                        statements = statements.Insert(0, FactoryDimStatement(armVariables(e.Value), asClause:=Nothing, Factory.EqualsValue(Factory.ParseExpression(subject).WithLeadingTrivia(SpaceTrivia))).WithTrailingEol)
+                        If armTypes.ContainsKey(e.Value) Then
+                            statements = statements.Insert(0, FactoryDimStatement(armVariables(e.Value), Factory.SimpleAsClause(armTypes(e.Value).WithLeadingTrivia(SpaceTrivia)), Factory.EqualsValue(Factory.ParseExpression($"DirectCast({subject}, {armTypes(e.Value)})").WithLeadingTrivia(SpaceTrivia))).WithTrailingEol)
+                        Else
+                            statements = statements.Insert(0, FactoryDimStatement(armVariables(e.Value), asClause:=Nothing, Factory.EqualsValue(Factory.ParseExpression(subject).WithLeadingTrivia(SpaceTrivia))).WithTrailingEol)
+                        End If
                     End If
                     If e.IsLast AndAlso conditions(e.Index) = "True" Then
                         blocks = blocks.Add(Factory.CaseElseBlock(Factory.CaseElseStatement(Factory.ElseCaseClause).WithConvertedLeadingTriviaFrom(e.Value).WithTrailingEol, statements))
@@ -292,13 +313,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     parts.Add($"{subject} IsNot Nothing")
                 End If
 
+                If pattern.Type IsNot Nothing AndAlso inputType IsNot Nothing AndAlso Not SymbolEqualityComparer.Default.Equals(inputType, patternOperation.MatchedType) Then
+                    ' the members belong to the type that was tested for, not to what was given
+                    subject = $"DirectCast({subject}, {pattern.Type.Accept(Me).WithoutTrivia})"
+                End If
+
                 If pattern.PositionalPatternClause IsNot Nothing Then
                     Dim positional As SeparatedSyntaxList(Of CSS.SubpatternSyntax) = pattern.PositionalPatternClause.Subpatterns
                     Dim tupleType As INamedTypeSymbol = TryCast(inputType, INamedTypeSymbol)
                     For Each e As IndexClass(Of CSS.SubpatternSyntax) In positional.WithIndex
                         Dim memberName As String = Nothing
                         If patternOperation.DeconstructSymbol IsNot Nothing Then
-                            memberName = DirectCast(patternOperation.DeconstructSymbol, IMethodSymbol).Parameters.ElementAtOrDefault(e.Index)?.Name
+                            Dim deconstructMethod As IMethodSymbol = TryCast(patternOperation.DeconstructSymbol, IMethodSymbol)
+                            If deconstructMethod Is Nothing Then
+                                Return False
+                            End If
+                            memberName = deconstructMethod.Parameters.ElementAtOrDefault(e.Index)?.Name
                             ' Records name the Deconstruct parameters after their properties; for anything else we can't be sure
                             If memberName Is Nothing OrElse Not inputType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso String.Equals(m.Name, memberName, StringComparison.Ordinal)) Then
                                 Return False

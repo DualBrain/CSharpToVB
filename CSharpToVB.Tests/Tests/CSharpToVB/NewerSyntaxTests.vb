@@ -6182,6 +6182,79 @@ Module Top
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpressionWhenOnDeclaredType()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+class C
+{
+    string B(object o) => o switch { int i when i > 10 => ""big"", string s => s, _ => ""other"" };
+}",
+"Imports System.Collections.Generic
+
+Class C
+
+    Private Function B(o As Object) As String
+        Dim tempVar As String
+        Select Case True
+            Case TypeOf o Is Integer AndAlso DirectCast(o, Integer) > 10
+                Dim i As Integer = DirectCast(o, Integer)
+                tempVar = ""big""
+            Case TypeOf o Is String
+                Dim s As String = DirectCast(o, String)
+                tempVar = s
+            Case Else
+                tempVar = ""other""
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpressionPropertyPatternOnObject()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+class C
+{
+    string D(object o) => o switch { string { Length: 0 } => ""empty"", _ => ""other"" };
+}",
+"Imports System.Collections.Generic
+
+Class C
+
+    Private Function D(o As Object) As String
+        Dim tempVar As String
+        Select Case True
+            Case TypeOf o Is String AndAlso DirectCast(o, String).Length = 0
+                tempVar = ""empty""
+            Case Else
+                tempVar = ""other""
+        End Select
+
+        Return tempVar
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbSwitchExpressionPositionalPatternOnObject()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+class C
+{
+    string E(object o) => o switch { (int a, int b) => $""{a},{b}"", _ => ""other"" };
+}",
+"Imports System.Collections.Generic
+
+Class C
+
+    Private Function E(o As Object) As String
+        ' TODO: Visual Basic does not support Switch Expression with Recursive Pattern Syntax.
+        ' Original statement:
+        ' o switch { (int a, int b) => $""{a},{b}"", _ => ""other"" }
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
