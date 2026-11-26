@@ -189,6 +189,27 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement)
             End Function
 
+            ''' <summary>
+            ''' Converts a catch filter. Variables its patterns declare can't be declared before it, so they are replaced by their value in the filter and declared at the start of the catch body.
+            ''' </summary>
+            Private Function ConvertCatchFilter(filter As CSS.CatchFilterClauseSyntax, ByRef declarations As List(Of LocalDeclarationStatementSyntax)) As ExpressionSyntax
+                Dim saved As List(Of LocalDeclarationStatementSyntax) = _nodesVisitor._catchFilterDeclarations
+                declarations = New List(Of LocalDeclarationStatementSyntax)
+                _nodesVisitor._catchFilterDeclarations = declarations
+                Dim expression As ExpressionSyntax
+                Try
+                    expression = DirectCast(filter.FilterExpression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
+                Finally
+                    _nodesVisitor._catchFilterDeclarations = saved
+                End Try
+                For Each declaration As LocalDeclarationStatementSyntax In declarations
+                    Dim declarator As VariableDeclaratorSyntax = declaration.Declarators(0)
+                    Dim initializer As ExpressionSyntax = declarator.Initializer.Value
+                    expression = ReplacePatternVariable(expression, declarator.Names(0).Identifier.ValueText, initializer.WithoutTrivia)
+                Next
+                Return expression
+            End Function
+
             Private Function ConvertCatchClause(index As Integer, catchClause As CSS.CatchClauseSyntax) As CatchBlockSyntax
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
@@ -197,7 +218,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If catchClause.Declaration Is Nothing Then
                     If catchClause.Filter IsNot Nothing Then
                         ' catch when (condition) has no type, which is Catch When in VB
-                        Dim filterOnly As CatchFilterClauseSyntax = Factory.CatchFilterClause(filter:=DirectCast(catchClause.Filter.FilterExpression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia)
+                        Dim filterDeclarations As List(Of LocalDeclarationStatementSyntax) = Nothing
+                        Dim filterOnly As CatchFilterClauseSyntax = Factory.CatchFilterClause(filter:=Me.ConvertCatchFilter(catchClause.Filter, filterDeclarations))
+                        vbStatements = vbStatements.InsertRange(0, filterDeclarations)
                         Return Factory.CatchBlock(Factory.CatchStatement(Nothing, Nothing, filterOnly).WithTrailingTrivia(VbEolTrivia).WithAppendedTrailingTrivia(closingBraceTrailingTrivia), vbStatements)
                     End If
                     Return Factory.CatchBlock(Factory.CatchStatement().WithTrailingTrivia(VbEolTrivia).WithAppendedTrailingTrivia(closingBraceTrailingTrivia), vbStatements)
@@ -217,7 +240,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim identifier As SyntaxToken = If(catchClause.Declaration.Identifier.IsKind(CS.SyntaxKind.None),
                                                         Factory.Identifier($"__unused{simpleTypeName}{index + 1}__"),
                                                         _nodesVisitor.GenerateSafeVbToken(catchClause.Declaration.Identifier, catchClause))
-                Dim whenClause As CatchFilterClauseSyntax = If(catchClause.Filter Is Nothing, Nothing, Factory.CatchFilterClause(filter:=DirectCast(catchClause.Filter.FilterExpression.Accept(_nodesVisitor), ExpressionSyntax)))
+                Dim whenClause As CatchFilterClauseSyntax = Nothing
+                If catchClause.Filter IsNot Nothing Then
+                    Dim filterDeclarations As List(Of LocalDeclarationStatementSyntax) = Nothing
+                    whenClause = Factory.CatchFilterClause(filter:=Me.ConvertCatchFilter(catchClause.Filter, filterDeclarations))
+                    vbStatements = vbStatements.InsertRange(0, filterDeclarations)
+                End If
                 Dim catchStatement As CatchStatementSyntax = Factory.CatchStatement(
                                                                     Factory.IdentifierName(identifier),
                                                                     Factory.SimpleAsClause(type),

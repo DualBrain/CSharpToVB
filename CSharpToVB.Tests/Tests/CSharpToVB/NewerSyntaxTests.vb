@@ -8773,6 +8773,56 @@ Public Class L
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CatchFilterPatternVariables()
+            TestConversionCSharpToVisualBasic("using System;
+using System.IO;
+public class C
+{
+    public static int A(Action act)
+    {
+        try { act(); return 0; }
+        catch (Exception ex) when (ex is IOException io && io.HResult == 5)
+        { return io.HResult; }
+    }
+    public static string B(Action act)
+    {
+        try { act(); return """"; }
+        catch (Exception ex) when (ex.InnerException is ArgumentException ae)
+        { return ae.ParamName; }
+        catch (Exception ex) when (ex.Message is string m && m.Length > 3)
+        { return m; }
+    }
+}",
+"Imports System.IO
+
+Public Class C
+
+    Public Shared Function A(act As Action) As Integer
+        Try
+            act()
+            Return 0
+        Catch ex As Exception When (TryCast(ex, IOException)) IsNot Nothing AndAlso (TryCast(ex, IOException)).HResult = 5
+            Dim io As IOException = TryCast(ex, IOException)
+            Return io.HResult
+        End Try
+    End Function
+
+    Public Shared Function B(act As Action) As String
+        Try
+            act()
+            Return """"
+        Catch ex As Exception When (TryCast(ex.InnerException, ArgumentException)) IsNot Nothing
+            Dim ae As ArgumentException = TryCast(ex.InnerException, ArgumentException)
+            Return ae.ParamName
+        Catch ex As Exception When (TryCast(ex.Message, String)) IsNot Nothing AndAlso (TryCast(ex.Message, String)).Length > 3
+            Dim m As String = TryCast(ex.Message, String)
+            Return m
+        End Try
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

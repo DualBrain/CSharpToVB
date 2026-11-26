@@ -119,19 +119,32 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                    Factory.EqualsValue(NothingExpression)
                                   )
 
-                statementWithIssue.AddMarker(declarationToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Me.AddHoistedDeclaration(statementWithIssue, declarationToBeAdded)
                 Return expr
             End Function
 
             ''' <summary>
             ''' Declares the variable introduced by a pattern (Dim name As type = initializer) ahead of the statement that uses it.
             ''' </summary>
-            Private Shared Function AddPatternVariable(statementWithIssue As CS.CSharpSyntaxNode, name As SyntaxToken, variableType As VBS.TypeSyntax, initializer As VBS.ExpressionSyntax, condition As VBS.ExpressionSyntax) As VBS.ExpressionSyntax
+            ''' <summary>
+            ''' While a catch filter is converted, the variables it declares are collected here, since there is no statement to put them before.
+            ''' </summary>
+            Friend _catchFilterDeclarations As List(Of VBS.LocalDeclarationStatementSyntax)
+
+            Private Sub AddHoistedDeclaration(statementWithIssue As CS.CSharpSyntaxNode, declaration As VBS.LocalDeclarationStatementSyntax)
+                If _catchFilterDeclarations IsNot Nothing Then
+                    _catchFilterDeclarations.Add(declaration)
+                Else
+                    statementWithIssue.AddMarker(declaration, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                End If
+            End Sub
+
+            Private Function AddPatternVariable(statementWithIssue As CS.CSharpSyntaxNode, name As SyntaxToken, variableType As VBS.TypeSyntax, initializer As VBS.ExpressionSyntax, condition As VBS.ExpressionSyntax) As VBS.ExpressionSyntax
                 Dim dimToBeAdded As VBS.LocalDeclarationStatementSyntax = FactoryDimStatement(name, Factory.SimpleAsClause(variableType), Factory.EqualsValue(initializer)).WithTrailingTrivia(VbEolTrivia)
                 If statementWithIssue.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                     dimToBeAdded = dimToBeAdded.WithPrependedLeadingTrivia(statementWithIssue.GetLeadingTrivia.ConvertTriviaList())
                 End If
-                statementWithIssue.AddMarker(statement:=dimToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Me.AddHoistedDeclaration(statementWithIssue, dimToBeAdded)
                 Return condition
             End Function
 
@@ -528,7 +541,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             statementWithIssue.AddMarker(FactoryDimStatement(tempName, asClause:=Nothing, Factory.EqualsValue(vbExpr)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                         End If
                         For Each binding As PatternBinding In isBindings
-                            statementWithIssue.AddMarker(binding.Declaration(), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                            Me.AddHoistedDeclaration(statementWithIssue, binding.Declaration())
                         Next
                         Dim conditionExpression As VBS.ExpressionSyntax = Factory.ParseExpression(condition)
                         If TypeOf node.Parent Is CSS.BinaryExpressionSyntax OrElse TypeOf node.Parent Is CSS.PrefixUnaryExpressionSyntax Then
@@ -643,8 +656,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             declarationToBeAdded = declarationToBeAdded.WithPrependedLeadingTrivia(statementWithIssue.CheckCorrectnessLeadingTrivia(attemptToPortMade:=True, "VB has no direct equivalent To C# var pattern expressions")).WithTrailingEol
                         End If
 
-                        statementWithIssue.AddMarker(declarationToBeAdded,
-                                                 StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                        Me.AddHoistedDeclaration(statementWithIssue, declarationToBeAdded)
 
                         ' A var pattern matches everything, the variable is only declared
                         Return Factory.TrueLiteralExpression(TrueKeyword)
