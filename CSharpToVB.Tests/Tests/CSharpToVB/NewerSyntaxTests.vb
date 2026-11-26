@@ -8154,6 +8154,83 @@ _2:
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub AwaitInCatchBlock()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+public class R
+{
+    public async Task RetryAsync(Func<Task> f, int n)
+    {
+        for (int i = 0; ; i++)
+        {
+            try { await f(); return; }
+            catch (Exception) when (i < n) { await Task.Delay(1 << i); }
+        }
+    }
+    public async Task<int> Load(Func<Task<int>> f)
+    {
+        try { return await f(); }
+        catch (InvalidOperationException ex) { await Task.Delay(1); Console.WriteLine(ex.Message); return -1; }
+        catch (ArgumentException) { return -2; }
+        catch (Exception ex) when (ex.Message != null) { await Task.Yield(); throw; }
+        finally { Console.WriteLine(""done""); }
+    }
+}",
+"Imports System.Threading.Tasks
+
+Public Class R
+
+    Public Async Function RetryAsync(f As Func(Of Task), n As Integer) As Task
+        Dim i As Integer = 0
+        While True
+            Dim caught As Exception = Nothing
+            Try
+                Await f()
+                Return
+            Catch __unusedException1__ As Exception When i < n
+                caught = __unusedException1__
+            End Try
+
+            If caught IsNot Nothing Then
+                Await Task.Delay(1 << i)
+            End If
+
+            i += 1
+        End While
+    End Function
+
+    Public Async Function Load(f As Func(Of Task(Of Integer))) As Task(Of Integer)
+        Try
+            Dim caught1 As InvalidOperationException = Nothing
+            Dim caught2 As Exception = Nothing
+            Try
+                Return Await f()
+            Catch ex As InvalidOperationException
+                caught1 = ex
+            Catch __unusedArgumentException2__ As ArgumentException
+                Return -2
+            Catch ex As Exception When ex.Message IsNot Nothing
+                caught2 = ex
+            End Try
+
+            If caught1 IsNot Nothing Then
+                Await Task.Delay(1)
+                Console.WriteLine(caught1.Message)
+                Return -1
+            End If
+
+            If caught2 IsNot Nothing Then
+                Await Task.Yield()
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(caught2).Throw()
+            End If
+        Finally
+            Console.WriteLine(""done"")
+        End Try
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

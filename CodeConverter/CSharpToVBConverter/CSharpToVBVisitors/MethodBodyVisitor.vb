@@ -2086,8 +2086,94 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                 finallyBlock,
                                                                 endTryStmt
                                                                 )
+                If block.CatchBlocks.Any(Function(c As CatchBlockSyntax) ContainsAwait(c)) Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Me.MoveAwaitOutOfCatch(node, block).Select(Function(s As StatementSyntax) s).ToList)
+                End If
                 Return ReplaceOneStatementWithMarkedStatements(node, block.WithConvertedTriviaFrom(node))
             End Function
+
+            Private Shared Function ContainsAwait(catchBlock As CatchBlockSyntax) As Boolean
+                Return catchBlock.Statements.Any(Function(s As StatementSyntax) s.DescendantNodesAndSelf(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of AwaitExpressionSyntax).Any)
+            End Function
+
+            ''' <summary>
+            ''' VB does not allow Await in a Catch block. The exception is remembered there, and the body
+            ''' of the catch runs after the End Try, a Finally block then encloses all of it.
+            ''' </summary>
+            Private Function MoveAwaitOutOfCatch(node As CSS.TryStatementSyntax, block As TryBlockSyntax) As List(Of StatementSyntax)
+                Dim declarations As New List(Of StatementSyntax)
+                Dim afterTry As New List(Of StatementSyntax)
+                Dim newCatchBlocks As New List(Of CatchBlockSyntax)
+                For Each catchBlock As CatchBlockSyntax In block.CatchBlocks
+                    If Not ContainsAwait(catchBlock) Then
+                        newCatchBlocks.Add(catchBlock)
+                        Continue For
+                    End If
+                    Dim captureName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "caught", _nodesVisitor._usedIdentifiers)
+                    Dim capture As IdentifierNameSyntax = Factory.IdentifierName(captureName)
+                    Dim catchStatement As CatchStatementSyntax = catchBlock.CatchStatement
+                    Dim exceptionName As String = catchStatement.IdentifierName?.Identifier.ValueText
+                    Dim condition As ExpressionSyntax
+                    Dim body As SyntaxList(Of StatementSyntax) = catchBlock.Statements
+                    Dim remember As StatementSyntax
+                    If exceptionName IsNot Nothing AndAlso catchStatement.AsClause IsNot Nothing Then
+                        declarations.Add(FactoryDimStatement(captureName, Factory.SimpleAsClause(catchStatement.AsClause.Type.WithoutTrivia), Factory.EqualsValue(NothingExpression)).WithTrailingEol)
+                        remember = Factory.SimpleAssignmentStatement(capture, Factory.IdentifierName(exceptionName)).WithTrailingEol
+                        condition = Factory.IsNotExpression(capture, NothingExpression)
+                        body = Factory.List(body.Select(Function(s As StatementSyntax) DirectCast(New CaughtVariableRewriter(exceptionName, captureName).Visit(s), StatementSyntax)))
+                    Else
+                        declarations.Add(FactoryDimStatement(captureName, Factory.SimpleAsClause(Factory.PredefinedType(BooleanKeyword)), Factory.EqualsValue(Factory.FalseLiteralExpression(Factory.Token(VB.SyntaxKind.FalseKeyword)))).WithTrailingEol)
+                        remember = Factory.SimpleAssignmentStatement(capture, Factory.TrueLiteralExpression(TrueKeyword)).WithTrailingEol
+                        condition = capture
+                    End If
+                    newCatchBlocks.Add(catchBlock.WithStatements(Factory.SingletonList(remember)))
+                    Dim ifBlock As StatementSyntax = Factory.MultiLineIfBlock(
+                        Factory.IfStatement(IfKeyword.WithTrailingTrivia(SpaceTrivia), condition, ThenKeyword).WithTrailingEol,
+                        body,
+                        Nothing,
+                        Nothing,
+                        Factory.EndIfStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), IfKeyword).WithTrailingEol)
+                    afterTry.Add(ifBlock)
+                Next
+                Dim innerTry As TryBlockSyntax = block.WithCatchBlocks(Factory.List(newCatchBlocks)).WithFinallyBlock(Nothing)
+                Dim statements As New List(Of StatementSyntax)(declarations)
+                statements.Add(innerTry)
+                statements.AddRange(afterTry)
+                If block.FinallyBlock IsNot Nothing Then
+                    Dim outerTry As TryBlockSyntax = Factory.TryBlock(Factory.TryStatement.WithTrailingEol, Factory.List(statements), Nothing, block.FinallyBlock, Factory.EndTryStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), TryKeyword).WithTrailingEol)
+                    Return New List(Of StatementSyntax) From {outerTry.WithConvertedTriviaFrom(node)}
+                End If
+                statements(0) = statements(0).WithConvertedLeadingTriviaFrom(node)
+                Return statements
+            End Function
+
+            Private NotInheritable Class CaughtVariableRewriter
+                Inherits VB.VisualBasicSyntaxRewriter
+
+                Private ReadOnly _from As String
+                Private ReadOnly _to As String
+
+                Friend Sub New(from As String, [to] As String)
+                    _from = from
+                    _to = [to]
+                End Sub
+
+                Public Overrides Function VisitIdentifierName(node As IdentifierNameSyntax) As SyntaxNode
+                    If String.Equals(node.Identifier.ValueText, _from, StringComparison.OrdinalIgnoreCase) AndAlso Not TypeOf node.Parent Is QualifiedNameSyntax AndAlso
+                       Not (TypeOf node.Parent Is MemberAccessExpressionSyntax AndAlso DirectCast(node.Parent, MemberAccessExpressionSyntax).Name Is node) Then
+                        Return node.WithIdentifier(Factory.Identifier(_to).WithTriviaFrom(node.Identifier))
+                    End If
+                    Return MyBase.VisitIdentifierName(node)
+                End Function
+
+                Public Overrides Function VisitThrowStatement(node As ThrowStatementSyntax) As SyntaxNode
+                    If node.Expression Is Nothing Then
+                        ' a bare Throw is only allowed inside the Catch
+                        Return Factory.ExpressionStatement(Factory.ParseExpression($"System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture({_to}).Throw()")).WithTriviaFrom(node)
+                    End If
+                    Return MyBase.VisitThrowStatement(node)
+                End Function
+            End Class
 
             Public Overrides Function VisitUnsafeStatement(node As CSS.UnsafeStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Unsafe statement", commentOutOriginalStatements:=True))
