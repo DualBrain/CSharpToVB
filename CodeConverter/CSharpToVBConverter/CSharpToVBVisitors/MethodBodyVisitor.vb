@@ -1944,6 +1944,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 _blockInfo.Push(New BlockInfo())
                 Try
                     Dim blocks As List(Of CaseBlockSyntax) = node.Sections.Select(AddressOf Me.ConvertSwitchSection).ToList
+                    If _blockInfo.Peek()._goToCaseExpressions.Any AndAlso SwitchSelectsTrue(node) Then
+                        ' The case clauses are conditions, so the target of a goto case is found through the labels of the C# sections
+                        For sectionIndex As Integer = 0 To blocks.Count - 1
+                            For Each label As CSS.SwitchLabelSyntax In node.Sections(sectionIndex).Labels
+                                Dim labelValue As CSS.ExpressionSyntax = Nothing
+                                If TypeOf label Is CSS.CaseSwitchLabelSyntax Then
+                                    labelValue = DirectCast(label, CSS.CaseSwitchLabelSyntax).Value
+                                ElseIf TypeOf label Is CSS.CasePatternSwitchLabelSyntax AndAlso TypeOf DirectCast(label, CSS.CasePatternSwitchLabelSyntax).Pattern Is CSS.ConstantPatternSyntax Then
+                                    labelValue = DirectCast(DirectCast(label, CSS.CasePatternSwitchLabelSyntax).Pattern, CSS.ConstantPatternSyntax).Expression
+                                End If
+                                If labelValue Is Nothing Then
+                                    Continue For
+                                End If
+                                Dim converted As VB.VisualBasicSyntaxNode = labelValue.Accept(_nodesVisitor)
+                                If _blockInfo.Peek()._goToCaseExpressions.Any(Function(g As VB.VisualBasicSyntaxNode) g.IsEquivalentTo(converted.WithoutTrivia)) Then
+                                    blocks(sectionIndex) = blocks(sectionIndex).WithStatements(blocks(sectionIndex).Statements.Insert(0, Factory.LabelStatement(Me.MakeGotoSwitchLabel(converted.WithoutTrivia))))
+                                End If
+                            Next
+                        Next
+                    End If
                     Dim orderedBlocks As New List(Of CaseBlockSyntax)
                     Dim caseElseIndex As Integer = -1
                     For blockIndex As Integer = 0 To blocks.Count - 1

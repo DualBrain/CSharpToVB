@@ -8096,6 +8096,64 @@ Public Class AddE
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub GotoCaseAndDefault()
+            TestConversionCSharpToVisualBasic("public enum OrderStatus { New, Paid, Shipped }
+public class R
+{
+    public static void Handle(OrderStatus s, int n)
+    {
+        switch (s)
+        {
+            case OrderStatus.New when n == 0: break;
+            case OrderStatus.New: n++; goto case OrderStatus.Paid;
+            case OrderStatus.Paid: n += 2; break;
+            case OrderStatus.Shipped: goto default;
+            default: n = 0; break;
+        }
+        switch (n)
+        {
+            case 1: n = 5; goto case 2;
+            case 2: n++; break;
+        }
+    }
+}",
+"Public Enum OrderStatus
+    [New]
+    Paid
+    Shipped
+End Enum
+
+Public Class R
+
+    Public Shared Sub Handle(s As OrderStatus, n As Integer)
+        Select Case True
+            Case s = OrderStatus.[New] AndAlso n = 0
+            Case s = OrderStatus.[New]
+                n += 1
+                GoTo OrderStatusDot_Paid
+            Case s = OrderStatus.Paid
+OrderStatusDot_Paid:
+                n += 2
+            Case s = OrderStatus.Shipped
+                GoTo _Select0_CaseDefault
+            Case Else
+_Select0_CaseDefault:
+                n = 0
+        End Select
+
+        Select Case n
+            Case 1
+                n = 5
+                GoTo _2
+            Case 2
+_2:
+                n += 1
+        End Select
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
