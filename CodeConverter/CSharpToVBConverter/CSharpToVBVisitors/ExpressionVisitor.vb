@@ -1145,6 +1145,41 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                         )).WithConvertedTriviaFrom(node)
             End Function
 
+            ''' <summary>
+            ''' == and != with a nullable operand: two nulls are equal and one null is not, where VB's = and <> give Nothing
+            ''' </summary>
+            Private Function TryConvertLiftedEquality(node As CSS.BinaryExpressionSyntax, leftNode As ExpressionSyntax, rightNode As ExpressionSyntax) As ExpressionSyntax
+                If Not node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) Then
+                    Return Nothing
+                End If
+                Dim leftType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Left).Type
+                Dim rightType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Right).Type
+                If leftType Is Nothing OrElse rightType Is Nothing OrElse leftType.IsErrorType OrElse rightType.IsErrorType Then
+                    Return Nothing
+                End If
+                Dim leftNullable As Boolean = leftType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T
+                Dim rightNullable As Boolean = rightType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T
+                If Not (leftNullable OrElse rightNullable) OrElse (Not leftNullable AndAlso Not leftType.IsValueType) OrElse (Not rightNullable AndAlso Not rightType.IsValueType) Then
+                    Return Nothing
+                End If
+                Dim operatorMethod As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If operatorMethod Is Nothing OrElse operatorMethod.Parameters.Length <> 2 OrElse Not operatorMethod.Parameters(0).Type.IsValueType OrElse
+                   Not operatorMethod.MethodKind.Equals(MethodKind.BuiltinOperator) AndAlso Not operatorMethod.ContainingType.IsValueType Then
+                    Return Nothing
+                End If
+                Dim operandType As ITypeSymbol = operatorMethod.Parameters(0).Type
+                If operandType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    operandType = DirectCast(operandType, INamedTypeSymbol).TypeArguments(0)
+                End If
+                Dim callName As ExpressionSyntax = Factory.ParseExpression($"Nullable.Equals(Of {operandType.ConvertToType.ToString})")
+                Dim arguments As ArgumentListSyntax = Factory.ArgumentList(Factory.SeparatedList(New ArgumentSyntax() {Factory.SimpleArgument(leftNode.WithoutTrivia), Factory.SimpleArgument(rightNode.WithoutTrivia.WithLeadingTrivia(SpaceTrivia))}))
+                Dim equalsCall As ExpressionSyntax = Factory.InvocationExpression(callName, arguments)
+                If node.IsKind(CS.SyntaxKind.NotEqualsExpression) Then
+                    Return Factory.NotExpression(equalsCall).WithConvertedTriviaFrom(node)
+                End If
+                Return equalsCall.WithConvertedTriviaFrom(node)
+            End Function
+
             Public Overrides Function VisitAwaitExpression(node As CSS.AwaitExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Return Factory.AwaitExpression(AwaitKeyword.WithTrailingTrivia(SpaceTrivia), expression:=DirectCast(node.Expression.Accept(Me), ExpressionSyntax)).WithConvertedLeadingTriviaFrom(node)
             End Function
@@ -1415,6 +1450,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Return Factory.IsNotExpression(otherArgument, NothingExpression.WithConvertedTriviaFrom(node.Right))
                             End If
                     End Select
+
+                    Dim liftedEquality As ExpressionSyntax = Me.TryConvertLiftedEquality(node, DirectCast(leftNode, ExpressionSyntax), DirectCast(rightNode, ExpressionSyntax))
+                    If liftedEquality IsNot Nothing Then
+                        Return liftedEquality
+                    End If
 
                     ' Handle all other expressions here
                     rightExp = DirectCast(rightNode, ExpressionSyntax).AdjustExpressionTrivia(adjustLeading:=True, directiveNotAllowed:=True).RemoveExtraLeadingEol

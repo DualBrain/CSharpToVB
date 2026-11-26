@@ -9447,6 +9447,104 @@ public class T
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub NullableLiftedEquality()
+            TestConversionCSharpToVisualBasic("using System;
+public class T
+{
+    static int? Get(int? v) => v;
+    public static void Main()
+    {
+        int? a = null, b = null, c = 5, d = 5, e = 6;
+        int f = 5;
+        Console.WriteLine(a == b);
+        Console.WriteLine(a != b);
+        Console.WriteLine(a == c);
+        Console.WriteLine(a != c);
+        Console.WriteLine(c == d);
+        Console.WriteLine(c != e);
+        Console.WriteLine(c == f);
+        Console.WriteLine(f != c);
+        Console.WriteLine(a == f);
+        Console.WriteLine(a != f);
+        Console.WriteLine(a == null);
+        Console.WriteLine(c != null);
+        Console.WriteLine(a < c);
+        Console.WriteLine(a > c);
+        Console.WriteLine(c <= d);
+        Console.WriteLine(a >= a);
+        Console.WriteLine(Get(a) == Get(b));
+        if (a == c) Console.WriteLine(""yes""); else Console.WriteLine(""no"");
+        bool? p = null, q = true;
+        Console.WriteLine(p == q);
+        Console.WriteLine(p != q);
+        Console.WriteLine(p == null);
+        Console.WriteLine(q == true);
+        Console.WriteLine(p == false);
+        DateTime? t1 = null, t2 = null;
+        Console.WriteLine(t1 == t2);
+        double? x = null, y = 1.5;
+        Console.WriteLine(x == y);
+        Console.WriteLine(x != y);
+        Console.WriteLine(x < y);
+        string s = ""a"";
+        Console.WriteLine(c == f + 0);
+        Console.WriteLine(a + 1 == null);
+        Console.WriteLine((c + 1) == 6);
+    }
+}",
+"Public Class T
+
+    Private Shared Function [Get](v As Integer?) As Integer?
+        Return v
+    End Function
+
+    Public Shared Sub Main()
+        Dim a As Integer? = Nothing, b As Integer? = Nothing, c As Integer? = 5, d As Integer? = 5, e As Integer? = 6
+        Dim f = 5
+        Console.WriteLine(Nullable.Equals(Of Integer)(a, b))
+        Console.WriteLine(Not Nullable.Equals(Of Integer)(a, b))
+        Console.WriteLine(Nullable.Equals(Of Integer)(a, c))
+        Console.WriteLine(Not Nullable.Equals(Of Integer)(a, c))
+        Console.WriteLine(Nullable.Equals(Of Integer)(c, d))
+        Console.WriteLine(Not Nullable.Equals(Of Integer)(c, e))
+        Console.WriteLine(Nullable.Equals(Of Integer)(c, f))
+        Console.WriteLine(Not Nullable.Equals(Of Integer)(f, c))
+        Console.WriteLine(Nullable.Equals(Of Integer)(a, f))
+        Console.WriteLine(Not Nullable.Equals(Of Integer)(a, f))
+        Console.WriteLine(a Is Nothing)
+        Console.WriteLine(c IsNot Nothing)
+        Console.WriteLine((a < c).GetValueOrDefault())
+        Console.WriteLine((a > c).GetValueOrDefault())
+        Console.WriteLine((c <= d).GetValueOrDefault())
+        Console.WriteLine((a >= a).GetValueOrDefault())
+        Console.WriteLine(Nullable.Equals(Of Integer)([Get](a), [Get](b)))
+        If Nullable.Equals(Of Integer)(a, c) Then
+            Console.WriteLine(""yes"")
+        Else
+            Console.WriteLine(""no"")
+        End If
+
+        Dim p As Boolean? = Nothing, q As Boolean? = True
+        Console.WriteLine(Nullable.Equals(Of Boolean)(p, q))
+        Console.WriteLine(Not Nullable.Equals(Of Boolean)(p, q))
+        Console.WriteLine(p Is Nothing)
+        Console.WriteLine(Nullable.Equals(Of Boolean)(q, True))
+        Console.WriteLine(Nullable.Equals(Of Boolean)(p, False))
+        Dim t1 As DateTime? = Nothing, t2 As DateTime? = Nothing
+        Console.WriteLine(Nullable.Equals(Of System.DateTime)(t1, t2))
+        Dim x As Double? = Nothing, y As Double? = 1.5
+        Console.WriteLine(Nullable.Equals(Of Double)(x, y))
+        Console.WriteLine(Not Nullable.Equals(Of Double)(x, y))
+        Console.WriteLine((x < y).GetValueOrDefault())
+        Dim s = ""a""
+        Console.WriteLine(Nullable.Equals(Of Integer)(c, f + 0))
+        Console.WriteLine(a + 1 Is Nothing)
+        Console.WriteLine(Nullable.Equals(Of Integer)((c + 1), 6))
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
