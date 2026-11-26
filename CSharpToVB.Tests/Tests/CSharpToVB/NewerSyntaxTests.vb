@@ -8931,6 +8931,92 @@ public class U
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub TrueFalseOperators()
+            TestConversionCSharpToVisualBasic("using System;
+public struct Tri
+{
+    private readonly int v;
+    public Tri(int v) { this.v = v; }
+    public static bool operator true(Tri t) => t.v > 0;
+    public static bool operator false(Tri t) => t.v < 0;
+    public static Tri operator &(Tri a, Tri b) => new Tri(Math.Min(a.v, b.v));
+    public static Tri operator |(Tri a, Tri b) => new Tri(Math.Max(a.v, b.v));
+    public static Tri operator !(Tri a) => new Tri(-a.v);
+    public override string ToString() => v.ToString();
+}
+public class T
+{
+    public static Tri Both(Tri a, Tri b) => a && b;
+    public static Tri Either(Tri a, Tri b) => a || b;
+    public static string Pick(Tri a, Tri b)
+    {
+        if (a && b) return ""both"";
+        if (a || b) return ""some"";
+        while (a) { a = new Tri(0); }
+        return !a ? ""no"" : ""maybe"";
+    }
+    public static Tri Chain(Tri a, Tri b, Tri c) => a && b && c;
+}",
+"Public Structure Tri
+
+    Private ReadOnly v As Integer
+    Public Sub New(v As Integer)
+        Me.v = v
+    End Sub
+    Public Shared Operator IsTrue(t As Tri) As Boolean
+        Return t.v > 0
+    End Operator
+    Public Shared Operator IsFalse(t As Tri) As Boolean
+        Return t.v < 0
+    End Operator
+    Public Shared Operator And(a As Tri, b As Tri) As Tri
+        Return New Tri(Math.Min(a.v, b.v))
+    End Operator
+    Public Shared Operator Or(a As Tri, b As Tri) As Tri
+        Return New Tri(Math.Max(a.v, b.v))
+    End Operator
+    Public Shared Operator Not(a As Tri) As Tri
+        Return New Tri(-a.v)
+    End Operator
+    Public Overrides Function ToString() As String
+        Return v.ToString()
+    End Function
+
+End Structure
+
+Public Class T
+
+    Public Shared Function Both(a As Tri, b As Tri) As Tri
+        Return a AndAlso b
+    End Function
+
+    Public Shared Function Either(a As Tri, b As Tri) As Tri
+        Return a OrElse b
+    End Function
+
+    Public Shared Function Pick(a As Tri, b As Tri) As String
+        If a AndAlso b Then
+            Return ""both""
+        End If
+
+        If a OrElse b Then
+            Return ""some""
+        End If
+
+        While a
+            a = New Tri(0)
+        End While
+
+        Return If(Not a, ""no"", ""maybe"")
+    End Function
+
+    Public Shared Function Chain(a As Tri, b As Tri, c As Tri) As Tri
+        Return a AndAlso b AndAlso c
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
