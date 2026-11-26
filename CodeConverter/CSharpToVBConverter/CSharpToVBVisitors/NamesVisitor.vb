@@ -821,6 +821,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, originalNameParent.IsKind(CS.SyntaxKind.QualifiedName), isTypeName:=isInvokedName)), node)
             End Function
 
+            ''' <summary>
+            ''' True if dropping the leading System. would make the name resolve to a different
+            ''' type or namespace declared in the source, e.g. System.Text beside a class named Text.
+            ''' </summary>
+            Private Function IsHiddenBySourceName(node As CSS.QualifiedNameSyntax) As Boolean
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim symbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                If symbol Is Nothing Then
+                    Return False
+                End If
+                Dim found As IEnumerable(Of ISymbol) = _semanticModel.LookupNamespacesAndTypes(node.SpanStart, Nothing, node.Right.Identifier.ValueText)
+                Return found.Any(Function(s As ISymbol) Not SymbolEqualityComparer.Default.Equals(s, symbol))
+            End Function
+
             Public Overrides Function VisitQualifiedName(node As CSS.QualifiedNameSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
@@ -830,7 +846,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.AncestorsAndSelf().OfType(Of CSS.UsingDirectiveSyntax).Any Then
                     Return Factory.QualifiedName(DirectCast(left, VBS.NameSyntax), CType(right, VBS.SimpleNameSyntax))
                 End If
-                If left.ToString = "System" AndAlso Not _originalRequest.IsProjectConversion Then
+                If left.ToString = "System" AndAlso Not _originalRequest.IsProjectConversion AndAlso Not Me.IsHiddenBySourceName(node) Then
                     If TypeOf right Is VBS.NameSyntax Then
                         Return Me.WrapTypedNameIfNecessary(CType(right, VBS.ExpressionSyntax), node)
                     Else

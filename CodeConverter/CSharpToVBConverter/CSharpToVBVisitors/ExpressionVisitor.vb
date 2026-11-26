@@ -1905,6 +1905,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 End If
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
+                If TypeOf _semanticModel.GetTypeInfo(node.Expression).Type Is IArrayTypeSymbol AndAlso argumentList.Arguments.Count = node.ArgumentList.Arguments.Count Then
+                    ' VB array indexes must be Integer under Option Strict
+                    For i As Integer = 0 To argumentList.Arguments.Count - 1
+                        Dim indexType As SpecialType = If(_semanticModel.GetTypeInfo(node.ArgumentList.Arguments(i).Expression).Type?.SpecialType, SpecialType.None)
+                        Dim simpleArgument As SimpleArgumentSyntax = TryCast(argumentList.Arguments(i), SimpleArgumentSyntax)
+                        If simpleArgument IsNot Nothing AndAlso (indexType = SpecialType.System_Int64 OrElse indexType = SpecialType.System_UInt32 OrElse indexType = SpecialType.System_UInt64) Then
+                            Dim converted As ExpressionSyntax = Factory.PredefinedCastExpression(Factory.Token(VB.SyntaxKind.CIntKeyword), simpleArgument.Expression.WithoutTrivia).WithTriviaFrom(simpleArgument.Expression)
+                            argumentList = argumentList.ReplaceNode(simpleArgument, simpleArgument.WithExpression(converted))
+                        End If
+                    Next
+                End If
                 Dim expression As ExpressionSyntax
                 If node.Expression.IsKind(CS.SyntaxKind.BaseExpression) Then
                     If node.GetAncestor(Of CSS.IndexerDeclarationSyntax).IsKind(CS.SyntaxKind.IndexerDeclaration) Then

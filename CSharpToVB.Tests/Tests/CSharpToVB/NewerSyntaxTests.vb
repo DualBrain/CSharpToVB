@@ -7824,6 +7824,68 @@ Public Structure Vec
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub SystemNamespaceHiddenBySourceType()
+            TestConversionCSharpToVisualBasic("using System;
+namespace Misc
+{
+    public class Text
+    {
+        public static string Make() { var sb = new System.Text.StringBuilder(); sb.Append(""a""); return sb.ToString(); }
+    }
+}",
+"Namespace Misc
+
+    Public Class Text
+
+        Public Shared Function Make() As String
+            Dim sb As New System.Text.StringBuilder
+            sb.Append(""a"")
+            Return sb.ToString()
+        End Function
+    End Class
+End Namespace")
+        End Sub
+
+        <Fact>
+        Public Shared Sub LongArrayIndex()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public static class Sieve
+{
+    public static IEnumerable<int> Primes(int max)
+    {
+        var sieve = new bool[max + 1];
+        for (int i = 2; i <= max; i++)
+        {
+            if (sieve[i]) continue;
+            yield return i;
+            for (long j = (long)i * i; j <= max; j += i) sieve[j] = true;
+        }
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Module Sieve
+
+    Public Iterator Function Primes(max As Integer) As IEnumerable(Of Integer)
+        Dim sieve1 As Boolean() = New Boolean(max + 1 - 1) {}
+        For i As Integer = 2 To max
+            If sieve1(i) Then
+                Continue For
+            End If
+
+            Yield i
+            Dim j As Long = CLng(Fix(i)) * i
+            While j <= max
+                sieve1(CInt(j)) = True
+                j += i
+            End While
+        Next
+    End Function
+
+End Module")
+        End Sub
+
     End Class
 
 End Namespace
