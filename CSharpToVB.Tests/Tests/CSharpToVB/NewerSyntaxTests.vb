@@ -8408,6 +8408,76 @@ Public Class R
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UserDefinedIncrement()
+            TestConversionCSharpToVisualBasic("public struct Counter
+{
+    public int Value;
+    public Counter(int v) { Value = v; }
+    public static Counter operator ++(Counter c) => new Counter(c.Value + 1);
+    public static Counter operator --(Counter c) => new Counter(c.Value - 1);
+}
+public class User
+{
+    public Counter C;
+    public Counter Prop { get; set; }
+    public int Run()
+    {
+        var c = new Counter(1);
+        c++;
+        ++c;
+        c--;
+        var d = c++;
+        var e = ++c;
+        C++;
+        Prop++;
+        for (var i = new Counter(0); i.Value < 3; i++) { }
+        return c.Value + d.Value + e.Value;
+    }
+}",
+"Public Structure Counter
+
+    Public Value As Integer
+    Public Sub New(v As Integer)
+        Value = v
+    End Sub
+    Public Shared Function op_Increment(c As Counter) As Counter
+        Return New Counter(c.Value + 1)
+    End Function
+    Public Shared Function op_Decrement(c As Counter) As Counter
+        Return New Counter(c.Value - 1)
+    End Function
+
+End Structure
+
+Public Class User
+
+    Public C As Counter
+
+    Public Property Prop As Counter
+
+    Public Function Run() As Integer
+        Dim c1 As New Counter(1)
+        c1 = Counter.op_Increment(c1)
+        c1 = Counter.op_Increment(c1)
+        c1 = Counter.op_Decrement(c1)
+        Dim tempVar = c1
+        c1 = Counter.op_Increment(c1)
+        Dim d As Counter = tempVar
+        c1 = Counter.op_Increment(c1)
+        Dim e As Counter = c1
+        C = Counter.op_Increment(C)
+        Prop = Counter.op_Increment(Prop)
+        Dim i = New Counter(0)
+        While i.Value < 3
+            i = Counter.op_Increment(i)
+        End While
+
+        Return c1.Value + d.Value + e.Value
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

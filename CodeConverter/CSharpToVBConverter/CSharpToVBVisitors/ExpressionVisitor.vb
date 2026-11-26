@@ -2907,15 +2907,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private ReadOnly _hoistedIncrements As New Dictionary(Of CSS.ExpressionSyntax, ExpressionSyntax)
 
-            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax) As Boolean
+            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax, Optional userOperator As IMethodSymbol = Nothing) As Boolean
                 result = Nothing
                 ' a node can be converted more than once, its increment must only come once, and the value it had before must not be read again
                 If _hoistedIncrements.TryGetValue(node, result) Then
                     Return True
                 End If
                 Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
-                If operandType Is Nothing OrElse Not (operandType.SpecialType >= SpecialType.System_SByte AndAlso operandType.SpecialType <= SpecialType.System_Double) OrElse
-                   operandType.SpecialType = SpecialType.System_Char OrElse operandType.SpecialType = SpecialType.System_Boolean Then
+                If userOperator Is Nothing AndAlso (operandType Is Nothing OrElse Not (operandType.SpecialType >= SpecialType.System_SByte AndAlso operandType.SpecialType <= SpecialType.System_Double) OrElse
+                   operandType.SpecialType = SpecialType.System_Char OrElse operandType.SpecialType = SpecialType.System_Boolean) Then
                     Return False
                 End If
                 Dim operandSymbol As ISymbol = _semanticModel.GetSymbolInfo(operand).Symbol
@@ -2967,6 +2967,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim incrementStatement As StatementSyntax = Factory.AssignmentStatement(If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement),
                                                                                        operandText, If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement).GetOperatorToken(isReferenceType:=False),
                                                                                        OneExpression).WithTrailingEol
+                If userOperator IsNot Nothing Then
+                    incrementStatement = Factory.SimpleAssignmentStatement(operandText, Me.UserDefinedIncrementCall(userOperator, operandText)).WithTrailingEol
+                End If
                 If isPostfix Then
                     Dim tempName As String = Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers)
                     statementWithIssue.AddMarker(FactoryDimStatement(tempName, asClause:=Nothing, Factory.EqualsValue(operandText)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
@@ -2980,11 +2983,44 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return True
             End Function
 
+            ''' <summary>
+            ''' VB has no ++ or --, a user defined one becomes a Shared function called op_Increment or op_Decrement.
+            ''' </summary>
+            Private Function GetUserDefinedIncrement(node As CSS.ExpressionSyntax) As IMethodSymbol
+                If Not node.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression, CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression) Then
+                    Return Nothing
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                Return If(method IsNot Nothing AndAlso method.MethodKind = MethodKind.UserDefinedOperator, method, Nothing)
+            End Function
+
+            Private Function UserDefinedIncrementCall(userOperator As IMethodSymbol, operand As ExpressionSyntax) As ExpressionSyntax
+                Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(userOperator.ContainingType.ConvertToType.WithoutTrivia, Factory.IdentifierName(userOperator.Name)),
+                                                    Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(operand.WithoutTrivia))))
+            End Function
+
+            Private Function ConvertUserDefinedIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, userOperator As IMethodSymbol) As VB.VisualBasicSyntaxNode
+                Dim isIncrement As Boolean = node.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PreIncrementExpression)
+                If TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax Then
+                    Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, Me.UserDefinedIncrementCall(userOperator, vbOperand)).WithConvertedTriviaFrom(node)
+                End If
+                Dim hoisted As ExpressionSyntax = Nothing
+                If Me.TryHoistIncrement(node, operand, vbOperand, isPostfix, isIncrement, hoisted, userOperator) Then
+                    Return hoisted.WithConvertedTriviaFrom(node)
+                End If
+                ' the value is right, storing it back is not possible in an expression
+                Return Me.UserDefinedIncrementCall(userOperator, vbOperand).WithConvertedTriviaFrom(node).WithPrependedLeadingTrivia(Factory.CommentTrivia("' TODO: the result of the user defined ++ or -- is not stored back in the operand "))
+            End Function
+
             Public Overrides Function VisitPostfixUnaryExpression(node As CSS.PostfixUnaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim csExprKind As CS.SyntaxKind = CS.CSharpExtensions.Kind(node)
                 Dim leftExpr As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
                 If csExprKind = CS.SyntaxKind.SuppressNullableWarningExpression Then
                     Return leftExpr
+                End If
+                Dim postfixOperator As IMethodSymbol = Me.GetUserDefinedIncrement(node)
+                If postfixOperator IsNot Nothing Then
+                    Return Me.ConvertUserDefinedIncrement(node, node.Operand, leftExpr, True, postfixOperator)
                 End If
                 Dim kind As VB.SyntaxKind = csExprKind.GetExpressionKind()
                 If TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax Then
@@ -3062,6 +3098,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.ParseExpression($"-{operand}")
                 End If
                 Dim vbOperandExpression As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
+                Dim prefixOperator As IMethodSymbol = Me.GetUserDefinedIncrement(node)
+                If prefixOperator IsNot Nothing Then
+                    Return Me.ConvertUserDefinedIncrement(node, node.Operand, vbOperandExpression, False, prefixOperator)
+                End If
                 If (kind = VB.SyntaxKind.AddAssignmentStatement OrElse kind = VB.SyntaxKind.SubtractAssignmentStatement) AndAlso
                    (TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax) AndAlso
                    _semanticModel.GetTypeInfo(node.Operand).Type?.SpecialType = SpecialType.System_Char Then

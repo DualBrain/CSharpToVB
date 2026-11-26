@@ -1342,13 +1342,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim firstParam As CSS.ParameterSyntax = node.ParameterList?.Parameters.FirstOrDefault()
                 Dim firstParameterIsString As Boolean = _semanticModel.GetTypeInfo(firstParam.Type).ConvertedType.SpecialType = SpecialType.System_String
                 Select Case lSyntaxKind
-                    Case CS.SyntaxKind.MinusMinusToken
-                        Return Factory.EmptyStatement.WithLeadingTrivia(node.CheckCorrectnessLeadingTrivia(attemptToPortMade:=False, "C# -- operator not available in VB")).WithPrependedLeadingTrivia(node.GetLeadingTrivia.ConvertTriviaList()).WithConvertedTrailingTriviaFrom(node)
+                    Case CS.SyntaxKind.MinusMinusToken, CS.SyntaxKind.PlusPlusToken
+                        ' VB has no ++ or --, the code that used them calls this function instead
+                        Dim incrementName As String = If(lSyntaxKind = CS.SyntaxKind.PlusPlusToken, "op_Increment", "op_Decrement")
+                        Dim incrementStatement As VBS.MethodStatementSyntax = Factory.FunctionStatement(Factory.List(attributeLists), modifiers, FunctionKeyword.WithTrailingTrivia(SpaceTrivia), Factory.Identifier(incrementName), Nothing, parameterList,
+                                                                                                         Factory.SimpleAsClause(returnAttributes, DirectCast(node.ReturnType.Accept(Me), VBS.TypeSyntax)), Nothing, Nothing)
+                        Return Factory.FunctionBlock(incrementStatement.WithTrailingEol(), body, Factory.EndFunctionStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), FunctionKeyword).WithTrailingEol()).WithConvertedTriviaFrom(node).WithTrailingEol()
                     Case CS.SyntaxKind.PercentToken
                         Dim stmt As VBS.OperatorStatementSyntax = Factory.OperatorStatement(Factory.List(attributeLists), modifiers, ModKeyword, parameterList, Factory.SimpleAsClause(returnAttributes, DirectCast(node.ReturnType.Accept(Me), VBS.TypeSyntax)))
                         Return Factory.OperatorBlock(stmt.WithTrailingEol(), body).WithConvertedTriviaFrom(node).WithTrailingEol()
-                    Case CS.SyntaxKind.PlusPlusToken
-                        Return Factory.EmptyStatement.WithLeadingTrivia(node.CheckCorrectnessLeadingTrivia(attemptToPortMade:=False, "C# ++ operator not available in VB")).WithPrependedLeadingTrivia(node.GetLeadingTrivia.ConvertTriviaList()).WithConvertedTrailingTriviaFrom(node)
                     Case Else
                         Dim operatorToken As SyntaxToken = lSyntaxKind.GetComparisonOperatorToken(firstParameterIsString)
                         Dim stmt As VBS.OperatorStatementSyntax = Factory.OperatorStatement(Factory.List(attributeLists), Factory.TokenList(modifiers), operatorToken, parameterList, Factory.SimpleAsClause(returnAttributes, DirectCast(node.ReturnType.Accept(Me), VBS.TypeSyntax)))
