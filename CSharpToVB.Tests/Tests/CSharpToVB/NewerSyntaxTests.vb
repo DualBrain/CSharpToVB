@@ -9827,6 +9827,42 @@ namespace Demo
 End Namespace")
         End Sub
 
+        <Fact>
+        Public Shared Sub ConstructorParameterHidesProperty()
+            TestConversionCSharpToVisualBasic("using System;
+public class Named
+{
+    private readonly string tag;
+    public Named(string name, string Tag2)
+    {
+        Name = name;
+        tag = Tag2;
+    }
+    public string Name { get; }
+    public string Describe() => Name + tag;
+    public static void Main() { Console.WriteLine(new Named(""a"", ""b"").Describe()); }
+}",
+"Public Class Named
+
+    Private ReadOnly tag As String
+
+    Public Sub New(name1 As String, Tag2 As String)
+        Me.Name = name1
+        tag = Tag2
+    End Sub
+
+    Public ReadOnly Property Name As String
+
+    Public Function Describe() As String
+        Return Name & tag
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(New Named(""a"", ""b"").Describe())
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

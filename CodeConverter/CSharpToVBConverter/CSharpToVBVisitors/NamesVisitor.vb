@@ -161,6 +161,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Next
                 End If
 
+                ' the first sight of a variable that hides a member must give it the name that its uses get
+                Dim firstSightClash As String = If(TypeOf csIdentifier.Parent?.Parent?.Parent Is CSS.TypeDeclarationSyntax OrElse TypeOf csIdentifier.Parent?.Parent?.Parent Is CSS.RecordDeclarationSyntax, Nothing, Me.GetNameClashingWithMember(csIdentifier))
+                If firstSightClash IsNot Nothing Then
+                    Return (Factory.Identifier(firstSightClash).WithConvertedTriviaFrom(csIdentifier), False)
+                End If
                 Dim newIdentifier As String = baseVbIdent
                 If _globalSymbols.Contains(baseVbIdent, compareTypeOnly:=True, StringComparison.Ordinal) Then
                     newIdentifier &= "1"
