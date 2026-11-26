@@ -490,7 +490,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Return statementList
                             End If
                         End If
-                        If TypeOf csAssignment.Left Is CSS.IdentifierNameSyntax Then
+                        If TypeOf csAssignment.Left Is CSS.IdentifierNameSyntax AndAlso Not (_nodesVisitor._refLocalAliases.Count > 0 AndAlso _nodesVisitor._refLocalAliases.ContainsKey(If(_nodesVisitor._semanticModel.GetSymbolInfo(csAssignment.Left).Symbol, DirectCast(_nodesVisitor._semanticModel.Compilation.GlobalNamespace, ISymbol)))) Then
                             oneStatement = Factory.AssignmentStatement(kind,
                                                                        CType(csAssignment.Left.Accept(_nodesVisitor), ExpressionSyntax),
                                                                        operatorToken,
@@ -1763,7 +1763,65 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.SingletonList(Of StatementSyntax)(Factory.LabelStatement(_nodesVisitor.GenerateSafeVbToken(node.Identifier, node))).AddRange(statements)
             End Function
 
+            ''' <summary>
+            ''' ref T x = ref y: where x is never pointed anywhere else and y can't change meaning, uses of x are written as y.
+            ''' </summary>
+            Private Function TryAliasRefLocal(node As CSS.LocalDeclarationStatementSyntax) As Boolean
+                If node.Declaration.Variables.Count <> 1 Then
+                    Return False
+                End If
+                Dim variable As CSS.VariableDeclaratorSyntax = node.Declaration.Variables(0)
+                Dim refExpression As CSS.RefExpressionSyntax = TryCast(variable.Initializer?.Value, CSS.RefExpressionSyntax)
+                If refExpression Is Nothing Then
+                    Return False
+                End If
+                Dim target As CSS.ExpressionSyntax = refExpression.Expression
+                If Not (TypeOf target Is CSS.IdentifierNameSyntax OrElse TypeOf target Is CSS.MemberAccessExpressionSyntax OrElse TypeOf target Is CSS.ElementAccessExpressionSyntax OrElse TypeOf target Is CSS.InvocationExpressionSyntax) Then
+                    Return False
+                End If
+                Dim localSymbol As ISymbol = _nodesVisitor._semanticModel.GetDeclaredSymbol(variable)
+                ' only the block the alias lives in matters, a loop variable that moves between iterations is fine
+                Dim scope As SyntaxNode = node.Parent
+                If localSymbol Is Nothing OrElse scope Is Nothing Then
+                    Return False
+                End If
+                Dim model As SemanticModel = _nodesVisitor._semanticModel
+                Dim targetSymbols As New List(Of ISymbol)
+                For Each identifier As CSS.IdentifierNameSyntax In target.DescendantNodesAndSelf.OfType(Of CSS.IdentifierNameSyntax)
+                    Dim symbol As ISymbol = model.GetSymbolInfo(identifier).Symbol
+                    If TypeOf symbol Is ILocalSymbol OrElse TypeOf symbol Is IParameterSymbol Then
+                        targetSymbols.Add(symbol)
+                    End If
+                Next
+                For Each other As SyntaxNode In scope.DescendantNodes
+                    Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(other, CSS.AssignmentExpressionSyntax)
+                    Dim changed As CSS.ExpressionSyntax = Nothing
+                    If assignment IsNot Nothing Then
+                        changed = assignment.Left
+                        If TypeOf assignment.Right Is CSS.RefExpressionSyntax AndAlso SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(assignment.Left).Symbol, localSymbol) Then
+                            ' x is pointed somewhere else later
+                            Return False
+                        End If
+                    ElseIf TypeOf other Is CSS.PrefixUnaryExpressionSyntax AndAlso other.IsKind(CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression) Then
+                        changed = DirectCast(other, CSS.PrefixUnaryExpressionSyntax).Operand
+                    ElseIf TypeOf other Is CSS.PostfixUnaryExpressionSyntax AndAlso other.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression) Then
+                        changed = DirectCast(other, CSS.PostfixUnaryExpressionSyntax).Operand
+                    End If
+                    If changed IsNot Nothing AndAlso TypeOf changed Is CSS.IdentifierNameSyntax Then
+                        Dim changedSymbol As ISymbol = model.GetSymbolInfo(changed).Symbol
+                        If targetSymbols.Any(Function(t As ISymbol) SymbolEqualityComparer.Default.Equals(t, changedSymbol)) Then
+                            Return False
+                        End If
+                    End If
+                Next
+                _nodesVisitor._refLocalAliases(localSymbol) = target
+                Return True
+            End Function
+
             Public Overrides Function VisitLocalDeclarationStatement(node As CSS.LocalDeclarationStatementSyntax) As SyntaxList(Of StatementSyntax)
+                If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax AndAlso Me.TryAliasRefLocal(node) Then
+                    Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement.WithLeadingTrivia(Factory.CommentTrivia($"' {node.Declaration.Variables(0).Identifier.ValueText} stands for {DirectCast(node.Declaration.Variables(0).Initializer.Value, CSS.RefExpressionSyntax).Expression.ToString.Replace(vbCr, "").Replace(vbLf, " ")} below, Visual Basic has no ref locals"), VbEolTrivia).WithTrailingEol)
+                End If
                 If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax Then
                     ' A ref local is an alias, copying the value would silently change what later writes do
                     Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Ref local", commentOutOriginalStatements:=True))

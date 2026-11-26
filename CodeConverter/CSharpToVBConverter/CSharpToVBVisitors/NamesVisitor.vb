@@ -627,7 +627,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return result
             End Function
 
+            ''' <summary>
+            ''' Ref locals that are written as the variable they refer to, VB has no way to alias a variable.
+            ''' </summary>
+            Friend ReadOnly _refLocalAliases As New Dictionary(Of ISymbol, CSS.ExpressionSyntax)(SymbolEqualityComparer.Default)
+
             Public Overrides Function VisitIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
+                If _refLocalAliases.Count > 0 Then
+                    Dim aliased As CSS.ExpressionSyntax = Nothing
+                    Dim aliasSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                    If aliasSymbol IsNot Nothing AndAlso _refLocalAliases.TryGetValue(aliasSymbol, aliased) Then
+                        Return aliased.Accept(Me).WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertIdentifierName(node)
                 If TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse TypeOf node.Parent Is CSS.NameColonSyntax Then
                     Return converted

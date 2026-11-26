@@ -869,6 +869,56 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return methodBlock.WithSubOrFunctionStatement(methodBlock.SubOrFunctionStatement.WithModifiers(modifiers)).WithStatements(wrapped.Statements)
             End Function
 
+            ''' <summary>
+            ''' The variable a ref returning method hands out, when that is all the method does. VB has no ref returns, the method becomes a function and a Sub that assigns the variable.
+            ''' </summary>
+            Friend Shared Function GetRefReturnTarget(node As CSS.MethodDeclarationSyntax) As CSS.ExpressionSyntax
+                If Not TypeOf node.ReturnType Is CSS.RefTypeSyntax OrElse node.TypeParameterList IsNot Nothing Then
+                    Return Nothing
+                End If
+                Dim refExpression As CSS.RefExpressionSyntax = Nothing
+                If node.ExpressionBody IsNot Nothing Then
+                    refExpression = TryCast(node.ExpressionBody.Expression, CSS.RefExpressionSyntax)
+                ElseIf node.Body IsNot Nothing AndAlso node.Body.Statements.Count = 1 Then
+                    refExpression = TryCast(TryCast(node.Body.Statements(0), CSS.ReturnStatementSyntax)?.Expression, CSS.RefExpressionSyntax)
+                End If
+                If refExpression Is Nothing Then
+                    Return Nothing
+                End If
+                Dim target As CSS.ExpressionSyntax = refExpression.Expression
+                If TypeOf target Is CSS.IdentifierNameSyntax OrElse TypeOf target Is CSS.MemberAccessExpressionSyntax OrElse TypeOf target Is CSS.ElementAccessExpressionSyntax Then
+                    Return target
+                End If
+                Return Nothing
+            End Function
+
+            ''' <summary>
+            ''' The name of the Sub that stores a value in what the ref returning method returns.
+            ''' </summary>
+            Friend Shared Function RefReturnSetterName(methodName As String) As String
+                Return methodName & "_Set"
+            End Function
+
+            Private Sub AddRefReturnSetter(node As CSS.MethodDeclarationSyntax, converted As VB.VisualBasicSyntaxNode)
+                Dim methodBlock As VBS.MethodBlockSyntax = TryCast(converted, VBS.MethodBlockSyntax)
+                Dim target As CSS.ExpressionSyntax = GetRefReturnTarget(node)
+                If methodBlock Is Nothing OrElse target Is Nothing OrElse DirectCast(node.ReturnType, CSS.RefTypeSyntax).ReadOnlyKeyword.IsKind(CS.SyntaxKind.ReadOnlyKeyword) Then
+                    Return
+                End If
+                Dim statement As VBS.MethodStatementSyntax = DirectCast(methodBlock.SubOrFunctionStatement, VBS.MethodStatementSyntax)
+                Dim valueName As String = "value"
+                If statement.ParameterList.Parameters.Any(Function(p As VBS.ParameterSyntax) String.Equals(p.Identifier.Identifier.ValueText, valueName, StringComparison.OrdinalIgnoreCase)) Then
+                    valueName = "newValue"
+                End If
+                Dim parameters As String = String.Join(", ", statement.ParameterList.Parameters.Select(Function(p As VBS.ParameterSyntax) p.WithoutTrivia.ToString))
+                Dim valueType As String = DirectCast(statement.AsClause, VBS.SimpleAsClauseSyntax).Type.WithoutTrivia.ToString
+                Dim modifiers As String = String.Join(" ", statement.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.OverridesKeyword, VB.SyntaxKind.OverridableKeyword, VB.SyntaxKind.MustOverrideKeyword, VB.SyntaxKind.NotOverridableKeyword, VB.SyntaxKind.ShadowsKeyword)).Select(Function(m As SyntaxToken) m.ValueText))
+                Dim targetText As String = target.Accept(Me).WithoutTrivia.ToString
+                Dim setter As String = $"{modifiers} Sub {RefReturnSetterName(statement.Identifier.ValueText)}({parameters}{If(parameters = "", "", ", ")}{valueName} As {valueType}){vbCrLf}{targetText} = {valueName}{vbCrLf}End Sub{vbCrLf}"
+                Dim block As VBS.StatementSyntax = DirectCast(Factory.ParseCompilationUnit($"Class X{vbCrLf}{setter}End Class{vbCrLf}").Members(0), VBS.ClassBlockSyntax).Members(0)
+                node.GetAncestor(Of CSS.TypeDeclarationSyntax)().AddMarker(block, StatementHandlingOption.AddMethod, True)
+            End Sub
+
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim savedChannel As String = _asyncIteratorChannel
                 Dim channelName As String = If(Me.IsAsyncStreamIterator(node), Me.GetUniqueVariableNameInScope(node, "channel", _usedIdentifiers), Nothing)
@@ -879,6 +929,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Finally
                     _asyncIteratorChannel = savedChannel
                 End Try
+                Me.AddRefReturnSetter(node, convertedMethod)
                 If channelName IsNot Nothing AndAlso TypeOf convertedMethod Is VBS.MethodBlockSyntax Then
                     convertedMethod = Me.WrapAsyncStreamIterator(node, DirectCast(convertedMethod, VBS.MethodBlockSyntax), channelName)
                 End If
@@ -941,7 +992,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
                 End If
 
-                If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax Then
+                If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax AndAlso GetRefReturnTarget(node) Is Nothing Then
                     Return FlagUnsupportedStatements(node, "ref return Functions", commentOutOriginalStatements:=True)
                 End If
                 If _asyncIteratorChannel Is Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then

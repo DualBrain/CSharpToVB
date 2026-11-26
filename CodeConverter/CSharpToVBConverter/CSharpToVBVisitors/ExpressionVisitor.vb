@@ -748,6 +748,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
 
                     End If
+                    If node.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) OrElse RefCompoundOperator(node.Kind) IsNot Nothing Then
+                        Dim storedIntoRef As StatementSyntax = Me.TryStoreIntoRefCall(node.Left, left, If(node.IsKind(CS.SyntaxKind.SimpleAssignmentExpression), "", RefCompoundOperator(node.Kind)), right.WithoutTrivia.ToString)
+                        If storedIntoRef IsNot Nothing Then
+                            Return storedIntoRef
+                        End If
+                    End If
                     Dim wrappedCompound As StatementSyntax = Me.TryWrapUncheckedCompound(node, left, right)
                     If wrappedCompound IsNot Nothing Then
                         Return wrappedCompound
@@ -3032,7 +3038,75 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.UserDefinedIncrementCall(userOperator, vbOperand).WithConvertedTriviaFrom(node).WithPrependedLeadingTrivia(Factory.CommentTrivia("' TODO: the result of the user defined ++ or -- is not stored back in the operand "))
             End Function
 
+            ''' <summary>
+            ''' Stores into what a ref returning method returns, which VB does by calling the Sub made for it. Nothing when the target isn't such a csCall.
+            ''' </summary>
+            Friend Function TryStoreIntoRefCall(target As CSS.ExpressionSyntax, vbTarget As ExpressionSyntax, vbOperator As String, vbValue As String) As StatementSyntax
+                Dim aliasedTarget As CSS.ExpressionSyntax = Nothing
+                Dim targetSymbol As ISymbol = If(TypeOf target Is CSS.IdentifierNameSyntax, _semanticModel.GetSymbolInfo(target).Symbol, Nothing)
+                If targetSymbol IsNot Nothing AndAlso _refLocalAliases.TryGetValue(targetSymbol, aliasedTarget) Then
+                    ' a ref local that refers to a call
+                    target = aliasedTarget
+                    vbTarget = TryCast(aliasedTarget.Accept(Me), ExpressionSyntax)
+                End If
+                Dim csCall As CSS.InvocationExpressionSyntax = TryCast(target, CSS.InvocationExpressionSyntax)
+                Dim vbCall As InvocationExpressionSyntax = TryCast(vbTarget, InvocationExpressionSyntax)
+                If csCall Is Nothing OrElse vbCall Is Nothing Then
+                    Return Nothing
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(csCall).Symbol, IMethodSymbol)
+                If method Is Nothing OrElse method.RefKind <> RefKind.Ref OrElse Not method.ReturnsByRef Then
+                    Return Nothing
+                End If
+                Dim declaration As CSS.MethodDeclarationSyntax = method.OriginalDefinition.DeclaringSyntaxReferences.Select(Function(r As SyntaxReference) TryCast(r.GetSyntax, CSS.MethodDeclarationSyntax)).FirstOrDefault(Function(m As CSS.MethodDeclarationSyntax) m IsNot Nothing)
+                If declaration Is Nothing OrElse GetRefReturnTarget(declaration) Is Nothing OrElse DirectCast(declaration.ReturnType, CSS.RefTypeSyntax).ReadOnlyKeyword.IsKind(CS.SyntaxKind.ReadOnlyKeyword) Then
+                    Return Nothing
+                End If
+                Dim setterName As IdentifierNameSyntax = Factory.IdentifierName(RefReturnSetterName(method.Name))
+                Dim setter As ExpressionSyntax = setterName
+                Dim access As MemberAccessExpressionSyntax = TryCast(vbCall.Expression, MemberAccessExpressionSyntax)
+                If access IsNot Nothing Then
+                    setter = access.WithName(setterName)
+                End If
+                Dim value As String = vbValue
+                If vbOperator <> "" Then
+                    ' the arguments are evaluated twice, they have to be plain
+                    If Not csCall.ArgumentList.Arguments.All(Function(a As CSS.ArgumentSyntax) TypeOf a.Expression Is CSS.LiteralExpressionSyntax OrElse TypeOf a.Expression Is CSS.IdentifierNameSyntax) Then
+                        Return Nothing
+                    End If
+                    value = $"{vbCall.WithoutTrivia} {vbOperator} {vbValue}"
+                End If
+                Dim arguments As String = String.Join(", ", vbCall.ArgumentList.Arguments.Select(Function(a As ArgumentSyntax) a.WithoutTrivia.ToString))
+                Return Factory.ExpressionStatement(Factory.ParseExpression($"{setter.WithoutTrivia}({arguments}{If(arguments = "", "", ", ")}{value})"))
+            End Function
+
+            Private Shared Function RefCompoundOperator(kind As CS.SyntaxKind) As String
+                Select Case kind
+                    Case CS.SyntaxKind.AddAssignmentExpression
+                        Return "+"
+                    Case CS.SyntaxKind.SubtractAssignmentExpression
+                        Return "-"
+                    Case CS.SyntaxKind.MultiplyAssignmentExpression
+                        Return "*"
+                    Case CS.SyntaxKind.DivideAssignmentExpression
+                        Return "/"
+                    Case CS.SyntaxKind.AndAssignmentExpression
+                        Return "And"
+                    Case CS.SyntaxKind.OrAssignmentExpression
+                        Return "Or"
+                    Case CS.SyntaxKind.ExclusiveOrAssignmentExpression
+                        Return "Xor"
+                End Select
+                Return Nothing
+            End Function
+
             Public Overrides Function VisitPostfixUnaryExpression(node As CSS.PostfixUnaryExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If node.IsReturnValueDiscarded AndAlso node.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression) Then
+                    Dim stored As StatementSyntax = Me.TryStoreIntoRefCall(node.Operand, TryCast(node.Operand.Accept(Me), ExpressionSyntax), If(node.IsKind(CS.SyntaxKind.PostIncrementExpression), "+", "-"), "1")
+                    If stored IsNot Nothing Then
+                        Return stored
+                    End If
+                End If
                 Dim csExprKind As CS.SyntaxKind = CS.CSharpExtensions.Kind(node)
                 Dim leftExpr As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
                 If csExprKind = CS.SyntaxKind.SuppressNullableWarningExpression Then
@@ -3103,6 +3177,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitPrefixUnaryExpression(node As CSS.PrefixUnaryExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If node.IsReturnValueDiscarded AndAlso node.IsKind(CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression) Then
+                    Dim stored As StatementSyntax = Me.TryStoreIntoRefCall(node.Operand, TryCast(node.Operand.Accept(Me), ExpressionSyntax), If(node.IsKind(CS.SyntaxKind.PreIncrementExpression), "+", "-"), "1")
+                    If stored IsNot Nothing Then
+                        Return stored
+                    End If
+                End If
                 Dim kind As VB.SyntaxKind = CS.CSharpExtensions.Kind(node).GetExpressionKind()
                 If kind = CS.SyntaxKind.PointerIndirectionExpression Then
                     Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)

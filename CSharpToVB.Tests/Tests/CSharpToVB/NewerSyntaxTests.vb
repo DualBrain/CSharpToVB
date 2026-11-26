@@ -1161,11 +1161,9 @@ End Class")
 "Public Class C
 
     Public Sub [Set](data As Integer())
-        ' TODO: Visual Basic does not support Ref local.
-        ' Original statement:
-        ' ref int first = ref data[0];
+        ' first stands for data[0] below, Visual Basic has no ref locals
 
-        first = 1
+        data(0) = 1
     End Sub
 End Class")
         End Sub
@@ -9014,6 +9012,128 @@ Public Class T
     Public Shared Function Chain(a As Tri, b As Tri, c As Tri) As Tri
         Return a AndAlso b AndAlso c
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub RefReturns()
+            TestConversionCSharpToVisualBasic("using System;
+public struct P { public int X; public int Y; }
+public class R
+{
+    private int[] data = new int[4];
+    private P[] points = new P[3];
+    private int single;
+    public ref int At(int i) { return ref data[i]; }
+    public ref int Single => ref single;
+    public ref readonly int Peek(int i) => ref data[i];
+    public ref P PointAt(int i) => ref points[i];
+    public void Use()
+    {
+        At(1) = 5;
+        At(2)++;
+        At(3) += 7;
+        ref int slot = ref At(0);
+        slot = 9;
+        slot += 2;
+        Single = 3;
+        ref int s = ref Single;
+        s++;
+        for (int i = 0; i < points.Length; i++)
+        {
+            ref P p = ref points[i];
+            p.X = i;
+            p.Y = i * 2;
+        }
+        ref var q = ref points[1];
+        q.X += 100;
+    }
+    public string Dump() => string.Join("","", data) + ""|"" + single + ""|"" + points[1].X + "","" + points[2].Y;
+    public static void Main()
+    {
+        var r = new R();
+        r.Use();
+        Console.WriteLine(r.Dump() + "" "" + r.Peek(1));
+    }
+}",
+"Public Structure P
+
+    Public X As Integer
+    Public Y As Integer
+
+End Structure
+
+Public Class R
+
+    Public Sub At_Set(i As Integer, value As Integer)
+        data(i) = value
+    End Sub
+
+    Public Sub PointAt_Set(i As Integer, value As P)
+        points(i) = value
+    End Sub
+
+    Private data As Integer() = New Integer(3) {}
+
+    Private points As P() = New P(2) {}
+
+    Private _single As Integer
+
+    Public Function At(i As Integer) As Integer
+        Return data(i)
+    End Function
+
+    Public Property [Single] As Integer
+        Get
+            Return _single
+        End Get
+
+        Set(value As Integer)
+            _single = value
+        End Set
+    End Property
+
+    Public Function Peek(i As Integer) As Integer
+        Return data(i)
+    End Function
+
+    Public Function PointAt(i As Integer) As P
+        Return points(i)
+    End Function
+
+    Public Sub Use()
+        At_Set(1, 5)
+        At_Set(2, At(2) + 1)
+        At_Set(3, At(3) + 7)
+        ' slot stands for At(0) below, Visual Basic has no ref locals
+
+        At_Set(0, 9)
+        At_Set(0, At(0) + 2)
+        [Single] = 3
+        ' s stands for Single below, Visual Basic has no ref locals
+
+        [Single] += 1
+        For i As Integer = 0 To points.Length - 1
+            ' p stands for points[i] below, Visual Basic has no ref locals
+
+            points(i).X = i
+            points(i).Y = i * 2
+        Next
+
+        ' q stands for points[1] below, Visual Basic has no ref locals
+
+        points(1).X += 100
+    End Sub
+
+    Public Function Dump() As String
+        Return String.Join("","", data) & ""|"" & _single & ""|"" & points(1).X & "","" & points(2).Y
+    End Function
+
+    Public Shared Sub Main()
+        Dim r1 As New R
+        r1.Use()
+        Console.WriteLine(r1.Dump() & "" "" & r1.Peek(1))
+    End Sub
 End Class")
         End Sub
 
