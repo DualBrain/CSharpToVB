@@ -2135,10 +2135,7 @@ End Class")
 "Public Interface ILogger
 
     Sub Log(message As String)
-    ' TODO: Visual Basic does not support default interface members.
-    ' Original statement:
-    ' void LogError(string message) => Log(""ERROR: "" + message);
-
+    Sub LogError(message As String)
     ReadOnly Property Name As String
     Default ReadOnly Property item(i As Integer) As Integer
     Event Changed As EventHandler
@@ -3841,10 +3838,7 @@ public class Log33 : ILog33
 "Public Interface ILog33
 
     Sub Log(m As String)
-    ' TODO: Visual Basic does not support default interface members.
-    ' Original statement:
-    ' void Warn(string m) => Log(""WARN "" + m);
-
+    Sub Warn(m As String)
     ' TODO: Visual Basic does not support static interface members.
     ' Original statement:
     ' static string Prefix { get; set; } = "">"";
@@ -3860,6 +3854,10 @@ Public Class Log33
 
     Public Sub Log(m As String) Implements ILog33.Log
         Call Console.WriteLine(m)
+    End Sub
+
+    Public Sub Warn(m As String) Implements ILog33.Warn
+        Call Log(""WARN "" & m)
     End Sub
 End Class")
         End Sub
@@ -8030,9 +8028,8 @@ public class Rect : IShape { public double Area => 1; public string Name => ""Re
 "Public Interface IShape
 
     ReadOnly Property Area As Double
-    ' TODO: Visual Basic does not support default interface members.
-    ' Original statement:
-    ' string Name => GetType().Name;
+    ReadOnly Property Name As String
+
 End Interface
 
 Public Class Rect
@@ -8044,7 +8041,7 @@ Public Class Rect
         End Get
     End Property
 
-    Public ReadOnly Property Name As String
+    Public ReadOnly Property Name As String Implements IShape.Name
         Get
             Return ""Rect!""
         End Get
@@ -9541,6 +9538,192 @@ public class T
         Console.WriteLine(Nullable.Equals(Of Integer)(c, f + 0))
         Console.WriteLine(a + 1 Is Nothing)
         Console.WriteLine(Nullable.Equals(Of Integer)((c + 1), 6))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub DefaultInterfaceMembers()
+            TestConversionCSharpToVisualBasic("using System;
+public interface ILogger
+{
+    string Name { get; }
+    void Log(string m) => Console.WriteLine(Name + "": "" + m);
+    void Warn(string m) { Log(""WARN "" + m); }
+    string Prefix => ""["" + Name + ""]"";
+    int Level { get { return 1; } }
+    void Abstract();
+}
+public class Plain : ILogger
+{
+    public string Name => ""plain"";
+    public void Abstract() { Console.WriteLine(""abstract""); }
+}
+public class Over : ILogger
+{
+    public string Name => ""over"";
+    public void Abstract() { }
+    public void Log(string m) { Console.WriteLine(""custom "" + m); }
+}
+public struct Boxed : ILogger
+{
+    public string Name => ""boxed"";
+    public void Abstract() { }
+}
+public class Derived : Plain { }
+public class T
+{
+    public static void Main()
+    {
+        ILogger p = new Plain();
+        p.Log(""hi"");
+        p.Warn(""careful"");
+        Console.WriteLine(p.Prefix + p.Level);
+        p.Abstract();
+        ILogger o = new Over();
+        o.Log(""x"");
+        o.Warn(""y"");
+        ILogger st = new Boxed();
+        st.Log(""struct"");
+        Console.WriteLine(st.Prefix);
+        ILogger d = new Derived();
+        d.Warn(""derived"");
+        Console.WriteLine(d.Level);
+    }
+}",
+"Public Interface ILogger
+
+    ReadOnly Property Name As String
+    Sub Log(m As String)
+    Sub Warn(m As String)
+    ReadOnly Property Prefix As String
+    ReadOnly Property Level As Integer
+    Sub Abstract()
+
+End Interface
+
+Public Class Plain
+    Implements ILogger
+
+    Public ReadOnly Property Name As String Implements ILogger.Name
+        Get
+            Return ""plain""
+        End Get
+    End Property
+
+    Public Sub Abstract() Implements ILogger.Abstract
+        Console.WriteLine(""abstract"")
+    End Sub
+
+    Public Sub Log(m As String) Implements ILogger.Log
+        Call Console.WriteLine(Name & "": "" & m)
+    End Sub
+
+    Public Sub Warn(m As String) Implements ILogger.Warn
+        Log(""WARN "" & m)
+    End Sub
+
+    Public ReadOnly Property Prefix As String Implements ILogger.Prefix
+        Get
+            Return ""["" & Name & ""]""
+        End Get
+    End Property
+
+    Public ReadOnly Property Level As Integer Implements ILogger.Level
+        Get
+            Return 1
+        End Get
+    End Property
+End Class
+
+Public Class Over
+    Implements ILogger
+
+    Public ReadOnly Property Name As String Implements ILogger.Name
+        Get
+            Return ""over""
+        End Get
+    End Property
+
+    Public Sub Abstract() Implements ILogger.Abstract
+    End Sub
+
+    Public Sub Log(m As String) Implements ILogger.Log
+        Console.WriteLine(""custom "" & m)
+    End Sub
+
+    Public Sub Warn(m As String) Implements ILogger.Warn
+        Log(""WARN "" & m)
+    End Sub
+
+    Public ReadOnly Property Prefix As String Implements ILogger.Prefix
+        Get
+            Return ""["" & Name & ""]""
+        End Get
+    End Property
+
+    Public ReadOnly Property Level As Integer Implements ILogger.Level
+        Get
+            Return 1
+        End Get
+    End Property
+End Class
+
+Public Structure Boxed
+    Implements ILogger
+
+    Public ReadOnly Property Name As String Implements ILogger.Name
+        Get
+            Return ""boxed""
+        End Get
+    End Property
+    Public Sub Abstract() Implements ILogger.Abstract
+    End Sub
+
+    Public Sub Log(m As String) Implements ILogger.Log
+        Call Console.WriteLine(Name & "": "" & m)
+    End Sub
+
+    Public Sub Warn(m As String) Implements ILogger.Warn
+        Log(""WARN "" & m)
+    End Sub
+
+    Public ReadOnly Property Prefix As String Implements ILogger.Prefix
+        Get
+            Return ""["" & Name & ""]""
+        End Get
+    End Property
+
+    Public ReadOnly Property Level As Integer Implements ILogger.Level
+        Get
+            Return 1
+        End Get
+    End Property
+
+End Structure
+
+Public Class Derived
+    Inherits Plain
+
+End Class
+
+Public Class T
+
+    Public Shared Sub Main()
+        Dim p As ILogger = New Plain
+        p.Log(""hi"")
+        p.Warn(""careful"")
+        Console.WriteLine(p.Prefix & p.Level)
+        p.Abstract()
+        Dim o As ILogger = New Over
+        o.Log(""x"")
+        o.Warn(""y"")
+        Dim st As ILogger = New Boxed
+        st.Log(""struct"")
+        Console.WriteLine(st.Prefix)
+        Dim d As ILogger = New Derived
+        d.Warn(""derived"")
+        Console.WriteLine(d.Level)
     End Sub
 End Class")
         End Sub

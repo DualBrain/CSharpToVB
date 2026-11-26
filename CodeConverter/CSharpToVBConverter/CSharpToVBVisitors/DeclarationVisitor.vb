@@ -152,8 +152,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     .ToImmutableArray()
                 End If
                 ' static interface members can't be implemented through Implements in VB
-                ' and a default interface member is not converted, so there is nothing to implement
-                explicitImplementors = explicitImplementors.Where(Function(m As ISymbol) Not m.IsStatic AndAlso (m.ContainingType.TypeKind <> TypeKind.Interface OrElse m.IsAbstract)).ToImmutableArray()
+                ' and a default interface member that is not public is not converted, so there is nothing to implement
+                explicitImplementors = explicitImplementors.Where(Function(m As ISymbol) Not m.IsStatic AndAlso (m.ContainingType.TypeKind <> TypeKind.Interface OrElse m.IsAbstract OrElse (m.DeclaredAccessibility = Accessibility.Public AndAlso m.DeclaringSyntaxReferences.Any))).ToImmutableArray()
                 Return If(Not explicitImplementors.Any(), Nothing, CreateImplementsClauseSyntax(explicitImplementors, originalId))
             End Function
 

@@ -180,6 +180,86 @@ End Function
                 Return False
             End Function
 
+            ''' <summary>
+            ''' A default interface member that can be part of the VB interface: a public instance method or property
+            ''' </summary>
+            Private Shared Function IsDefaultMemberEligible(member As CSS.MemberDeclarationSyntax) As Boolean
+                Dim modifiers As SyntaxTokenList = If(TryCast(member, CSS.BaseMethodDeclarationSyntax)?.Modifiers, TryCast(member, CSS.BasePropertyDeclarationSyntax)?.Modifiers).GetValueOrDefault
+                Return Not modifiers.Any(Function(t As SyntaxToken) t.IsKind(CS.SyntaxKind.StaticKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) AndAlso
+                    (TypeOf member Is CSS.MethodDeclarationSyntax OrElse TypeOf member Is CSS.PropertyDeclarationSyntax)
+            End Function
+
+            ''' <summary>
+            ''' VB interfaces can't contain implementations, so a default interface member is declared without its body
+            ''' (the classes that don't implement it get a copy of the body, see GetDefaultInterfaceMemberImplementations)
+            ''' </summary>
+            Private Function ConvertDefaultInterfaceMember(member As CSS.MemberDeclarationSyntax) As VBS.StatementSyntax
+                If IsDefaultMemberEligible(member) Then
+                    Dim converted As VBS.StatementSyntax = TryCast(member.Accept(Me), VBS.StatementSyntax)
+                    Dim methodBlock As VBS.MethodBlockSyntax = TryCast(converted, VBS.MethodBlockSyntax)
+                    If methodBlock IsNot Nothing Then
+                        Return methodBlock.SubOrFunctionStatement.WithTrailingEol
+                    End If
+                    Dim propertyBlock As VBS.PropertyBlockSyntax = TryCast(converted, VBS.PropertyBlockSyntax)
+                    If propertyBlock IsNot Nothing Then
+                        Return propertyBlock.PropertyStatement.WithTrailingEol
+                    End If
+                End If
+                Return FlagUnsupportedStatements(member, "default interface members", commentOutOriginalStatements:=True)
+            End Function
+
+            Private Shared Function WithImplementation(modifiers As SyntaxTokenList) As SyntaxTokenList
+                Dim kept As IEnumerable(Of SyntaxToken) = modifiers.Where(Function(t As SyntaxToken) Not t.IsKind(VB.SyntaxKind.PublicKeyword, VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.ProtectedKeyword, VB.SyntaxKind.FriendKeyword))
+                Return Factory.TokenList(New SyntaxToken() {Factory.Token(VB.SyntaxKind.PublicKeyword).WithTrailingTrivia(SpaceTrivia)}.Concat(kept))
+            End Function
+
+            ''' <summary>
+            ''' A class gets what the interface does by default for every member it doesn't implement itself:
+            ''' the body of the default interface member is copied into the class as an implementation of the member
+            ''' </summary>
+            Private Function GetDefaultInterfaceMemberImplementations(node As CSS.TypeDeclarationSyntax) As List(Of VBS.StatementSyntax)
+                Dim result As New List(Of VBS.StatementSyntax)
+                Dim typeSymbol As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol)
+                If typeSymbol Is Nothing Then
+                    Return result
+                End If
+                For Each interfaceType As INamedTypeSymbol In typeSymbol.AllInterfaces
+                    If interfaceType.IsGenericType OrElse (typeSymbol.BaseType IsNot Nothing AndAlso typeSymbol.BaseType.AllInterfaces.Contains(interfaceType, SymbolEqualityComparer.Default)) Then
+                        Continue For
+                    End If
+                    For Each interfaceMember As ISymbol In interfaceType.GetMembers()
+                        If interfaceMember.IsStatic OrElse interfaceMember.IsAbstract OrElse interfaceMember.DeclaredAccessibility <> Accessibility.Public Then
+                            Continue For
+                        End If
+                        Dim interfaceMethod As IMethodSymbol = TryCast(interfaceMember, IMethodSymbol)
+                        If Not (TypeOf interfaceMember Is IPropertySymbol OrElse (interfaceMethod IsNot Nothing AndAlso interfaceMethod.MethodKind = MethodKind.Ordinary)) Then
+                            Continue For
+                        End If
+                        Dim implementation As ISymbol = typeSymbol.FindImplementationForInterfaceMember(interfaceMember)
+                        If implementation IsNot Nothing AndAlso implementation.ContainingType.TypeKind <> TypeKind.Interface Then
+                            Continue For
+                        End If
+                        Dim declaration As CSS.MemberDeclarationSyntax = interfaceMember.DeclaringSyntaxReferences.Select(Function(r As SyntaxReference) r.GetSyntax()).OfType(Of CSS.MemberDeclarationSyntax).FirstOrDefault(Function(d As CSS.MemberDeclarationSyntax) d.SyntaxTree Is node.SyntaxTree)
+                        If declaration Is Nothing OrElse Not HasInterfaceMemberBody(declaration) OrElse Not IsDefaultMemberEligible(declaration) Then
+                            Continue For
+                        End If
+                        Dim converted As VBS.StatementSyntax = TryCast(declaration.Accept(Me), VBS.StatementSyntax)
+                        Dim methodBlock As VBS.MethodBlockSyntax = TryCast(converted, VBS.MethodBlockSyntax)
+                        Dim propertyBlock As VBS.PropertyBlockSyntax = TryCast(converted, VBS.PropertyBlockSyntax)
+                        If methodBlock IsNot Nothing Then
+                            Dim statement As VBS.MethodStatementSyntax = methodBlock.SubOrFunctionStatement
+                            statement = statement.WithoutTrailingTrivia.WithModifiers(WithImplementation(statement.Modifiers)).WithImplementsClause(CreateImplementsClauseSyntax({interfaceMember}, statement.Identifier).WithLeadingTrivia(SpaceTrivia))
+                            result.Add(methodBlock.WithSubOrFunctionStatement(statement.WithTrailingEol).WithTrailingEol.WithPrependedLeadingTrivia(VbEolTrivia))
+                        ElseIf propertyBlock IsNot Nothing Then
+                            Dim statement As VBS.PropertyStatementSyntax = propertyBlock.PropertyStatement
+                            statement = statement.WithoutTrailingTrivia.WithModifiers(WithImplementation(statement.Modifiers)).WithImplementsClause(CreateImplementsClauseSyntax({interfaceMember}, statement.Identifier).WithLeadingTrivia(SpaceTrivia))
+                            result.Add(propertyBlock.WithPropertyStatement(statement.WithTrailingEol).WithTrailingEol.WithPrependedLeadingTrivia(VbEolTrivia))
+                        End If
+                    Next
+                Next
+                Return result
+            End Function
+
             Private Shared Function RemovePrivateModifier(stmt As VBS.EventStatementSyntax) As VBS.StatementSyntax
                 Dim returnTokenList As New SyntaxTokenList
                 If stmt.Modifiers.Any Then
@@ -447,6 +527,7 @@ End Function
                     End If
                 Next
 
+                members.AddRange(Me.GetDefaultInterfaceMemberImplementations(node))
                 members.AddRange(Me.PatchInlineHelpers(node, Me.IsModule))
 
                 Dim listOfAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
@@ -734,7 +815,7 @@ End Function
                     Dim statementNode As VBS.StatementSyntax
                     If HasInterfaceMemberBody(e.Value) Then
                         ' VB interfaces can't contain implementations
-                        statementNode = FlagUnsupportedStatements(e.Value, "default interface members", commentOutOriginalStatements:=True)
+                        statementNode = Me.ConvertDefaultInterfaceMember(e.Value)
                     Else
                         statementNode = DirectCast(e.Value.Accept(Me), VBS.StatementSyntax)
                     End If
@@ -890,6 +971,7 @@ End Function
                         members.AddRange(ReplaceOneStatementWithMarkedStatements(m, item))
                     End If
                 Next
+                members.AddRange(Me.GetDefaultInterfaceMemberImplementations(node))
                 SyncLock _originalRequest.UsedStacks
                     If _originalRequest.ImplementedMembersStack.Count > 0 Then
                         _originalRequest.ImplementedMembers = DirectCast(_originalRequest.ImplementedMembersStack.Pop, ImmutableArray(Of (type As INamedTypeSymbol, members As ImmutableArray(Of ISymbol))))
