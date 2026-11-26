@@ -603,7 +603,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 ' a guard is part of the condition of its label, which a Select Case on the value can't express
                 Return switchStatement.Sections.Any(Function(s As CSS.SwitchSectionSyntax) s.Labels.OfType(Of CSS.CasePatternSwitchLabelSyntax).Any(
-                                                        Function(l As CSS.CasePatternSwitchLabelSyntax) l.WhenClause IsNot Nothing OrElse TypeOf l.Pattern Is CSS.DeclarationPatternSyntax OrElse TypeOf l.Pattern Is CSS.TypePatternSyntax))
+                                                        Function(l As CSS.CasePatternSwitchLabelSyntax) l.WhenClause IsNot Nothing OrElse TypeOf l.Pattern Is CSS.DeclarationPatternSyntax OrElse TypeOf l.Pattern Is CSS.TypePatternSyntax OrElse TypeOf l.Pattern Is CSS.ListPatternSyntax))
             End Function
 
             ''' <summary>
@@ -760,6 +760,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     End If
                                 Else
                                     caseLabelExpr = Nothing
+                                End If
+                            ElseIf TypeOf patternLabel.Pattern Is CSS.ListPatternSyntax Then
+                                ' a list pattern is a condition on the switch value, its variables are declared in the case
+                                Dim listSubject As ExpressionSyntax = DirectCast(DirectCast(section.Parent, CSS.SwitchStatementSyntax).Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
+                                Dim listCondition As String = Nothing
+                                Dim listBindings As New List(Of NodesVisitor.PatternBinding)
+                                If NodesVisitor.IsRepeatableSubject(listSubject) AndAlso _nodesVisitor.TryGetCaseCondition(listSubject.ToString, patternLabel.Pattern, listCondition, listBindings) Then
+                                    caseLabelExpr = Factory.ParseExpression(listCondition)
+                                    For Each binding As NodesVisitor.PatternBinding In listBindings
+                                        leadingStatements.Add(binding.MatchedDeclaration())
+                                        If caseLabelWhenExpr IsNot Nothing Then
+                                            caseLabelWhenExpr = ReplacePatternVariable(caseLabelWhenExpr.WithoutTrivia, binding.Name.ValueText, Factory.ParseExpression(binding.Access))
+                                        End If
+                                    Next
+                                    If caseLabelWhenExpr IsNot Nothing Then
+                                        caseLabelExpr = Factory.AndAlsoExpression(caseLabelExpr, AndAlsoKeyword.WithLeadingTrivia(SpaceTrivia).WithTrailingTrivia(SpaceTrivia), caseLabelWhenExpr.WithoutTrivia)
+                                        caseLabelWhenExpr = Nothing
+                                    End If
+                                    csLabelTrailingTrivia = csLabelTrailingTrivia.AddRange(caseLabel.GetTrailingTrivia)
                                 End If
                             ElseIf TypeOf patternLabel.Pattern Is CSS.RecursivePatternSyntax Then
                                 caseLabelExpr = NothingExpression

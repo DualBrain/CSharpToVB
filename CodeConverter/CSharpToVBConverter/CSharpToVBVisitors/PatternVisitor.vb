@@ -18,6 +18,81 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
         Partial Friend Class NodesVisitor
             Inherits CS.CSharpSyntaxVisitor(Of VB.VisualBasicSyntaxNode)
 
+            ''' <summary>
+            ''' A variable a pattern declares, with the expression that gets its value and the condition under which that expression can be evaluated.
+            ''' </summary>
+            Friend NotInheritable Class PatternBinding
+                Friend ReadOnly Name As SyntaxToken
+                Friend ReadOnly VbType As VBS.TypeSyntax
+                Friend ReadOnly Access As String
+                Friend ReadOnly Guard As String
+
+                Friend Sub New(name As SyntaxToken, vbType As VBS.TypeSyntax, access As String, guard As String)
+                    Me.Name = name
+                    Me.VbType = vbType
+                    Me.Access = access
+                    Me.Guard = guard
+                End Sub
+
+                Friend Function Declaration() As VBS.LocalDeclarationStatementSyntax
+                    Dim initializer As String = If(Guard = "", Access, $"If({Guard}, {Access}, Nothing)")
+                    Return FactoryDimStatement(Name, Factory.SimpleAsClause(VbType.WithoutTrivia), Factory.EqualsValue(Factory.ParseExpression(initializer))).WithTrailingEol
+                End Function
+
+                ''' <summary>
+                ''' The declaration for a place where the pattern is known to have matched.
+                ''' </summary>
+                Friend Function MatchedDeclaration() As VBS.LocalDeclarationStatementSyntax
+                    Return FactoryDimStatement(Name, Factory.SimpleAsClause(VbType.WithoutTrivia), Factory.EqualsValue(Factory.ParseExpression(Access))).WithTrailingEol
+                End Function
+            End Class
+
+            ''' <summary>
+            ''' Collects the variables of the pattern being converted, Nothing when the caller can't declare them.
+            ''' </summary>
+            Private _patternBindings As List(Of PatternBinding)
+            Private _patternGuard As String = ""
+
+            Private Shared Function JoinGuard(first As String, second As String) As String
+                Return If(first = "", second, $"{first} AndAlso {second}")
+            End Function
+
+            ''' <summary>
+            ''' The condition of a pattern tested against subject, and the variables it declares.
+            ''' </summary>
+            Friend Function TryGetCaseCondition(subject As String, pattern As CSS.PatternSyntax, ByRef condition As String, bindings As List(Of PatternBinding)) As Boolean
+                Dim savedBindings As List(Of PatternBinding) = _patternBindings
+                Dim savedGuard As String = _patternGuard
+                _patternBindings = bindings
+                _patternGuard = ""
+                Try
+                    Return Me.TryGetPatternCondition(subject, pattern, condition)
+                Finally
+                    _patternBindings = savedBindings
+                    _patternGuard = savedGuard
+                End Try
+            End Function
+
+            Private Function TryAddBinding(designation As CSS.VariableDesignationSyntax, vbType As VBS.TypeSyntax, access As String, extraGuard As String) As Boolean
+                Dim singleVar As CSS.SingleVariableDesignationSyntax = TryCast(designation, CSS.SingleVariableDesignationSyntax)
+                If singleVar Is Nothing Then
+                    Return designation.IsKind(CS.SyntaxKind.DiscardDesignation)
+                End If
+                If _patternBindings Is Nothing Then
+                    Return False
+                End If
+                If vbType Is Nothing Then
+                    Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(singleVar), ILocalSymbol)
+                    If local Is Nothing OrElse local.Type.IsErrorType() Then
+                        Return False
+                    End If
+                    vbType = local.Type.ConvertToType
+                End If
+                Dim guard As String = If(extraGuard = "", _patternGuard, JoinGuard(_patternGuard, extraGuard))
+                _patternBindings.Add(New PatternBinding(Me.GenerateSafeVbToken(singleVar.Identifier, singleVar), vbType, access, guard))
+                Return True
+            End Function
+
             Public Overrides Function VisitBinaryPattern(node As CSS.BinaryPatternSyntax) As VB.VisualBasicSyntaxNode
                 Dim left As VBS.ExpressionSyntax = CType(node.Left.Accept(Me), VBS.ExpressionSyntax)
                 Dim right As VBS.ExpressionSyntax = CType(node.Right.Accept(Me), VBS.ExpressionSyntax)
@@ -120,6 +195,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         condition = "True"
                         Return True
 
+                    Case TypeOf pattern Is CSS.VarPatternSyntax AndAlso Not TypeOf pattern.Parent Is CSS.SwitchExpressionArmSyntax
+                        ' var x inside a list or property pattern matches anything, the variable gets the element
+                        If Not Me.TryAddBinding(DirectCast(pattern, CSS.VarPatternSyntax).Designation, Nothing, subject, "") Then
+                            Return False
+                        End If
+                        condition = "True"
+                        Return True
+
+                    Case TypeOf pattern Is CSS.DeclarationPatternSyntax AndAlso Not TypeOf pattern.Parent Is CSS.SwitchExpressionArmSyntax AndAlso _patternBindings IsNot Nothing
+                        Dim declaration As CSS.DeclarationPatternSyntax = DirectCast(pattern, CSS.DeclarationPatternSyntax)
+                        Dim declaredType As VBS.TypeSyntax = DirectCast(declaration.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia
+                        condition = $"TypeOf {subject} Is {declaredType}"
+                        Return Me.TryAddBinding(declaration.Designation, declaredType, $"DirectCast({subject}, {declaredType})", condition)
+
                     Case TypeOf pattern Is CSS.DeclarationPatternSyntax AndAlso TypeOf pattern.Parent Is CSS.SwitchExpressionArmSyntax AndAlso TypeOf DirectCast(pattern, CSS.DeclarationPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax
                         ' the variable is declared in the case block of the arm
                         condition = $"TypeOf {subject} Is {DirectCast(pattern, CSS.DeclarationPatternSyntax).Type.Accept(Me).WithoutTrivia}"
@@ -146,7 +235,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim needsConditions As Boolean = node.Arms.Any(Function(a As CSS.SwitchExpressionArmSyntax)
                                                                     Return a.Pattern.DescendantNodesAndSelf.Any(Function(n As SyntaxNode) TypeOf n Is CSS.RelationalPatternSyntax OrElse TypeOf n Is CSS.TypePatternSyntax OrElse
                                                                                                                   TypeOf n Is CSS.UnaryPatternSyntax OrElse TypeOf n Is CSS.ParenthesizedPatternSyntax OrElse
-                                                                                                                  TypeOf n Is CSS.BinaryPatternSyntax OrElse TypeOf n Is CSS.RecursivePatternSyntax OrElse
+                                                                                                                  TypeOf n Is CSS.BinaryPatternSyntax OrElse TypeOf n Is CSS.RecursivePatternSyntax OrElse TypeOf n Is CSS.ListPatternSyntax OrElse
                                                                                                                   (TypeOf n Is CSS.DeclarationPatternSyntax AndAlso TypeOf n.Parent Is CSS.SwitchExpressionArmSyntax AndAlso DirectCast(n.Parent, CSS.SwitchExpressionArmSyntax).WhenClause IsNot Nothing AndAlso TypeOf DirectCast(n, CSS.DeclarationPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax) OrElse
                                                                                                                   (TypeOf n Is CSS.VarPatternSyntax AndAlso TypeOf DirectCast(n, CSS.VarPatternSyntax).Designation Is CSS.SingleVariableDesignationSyntax))
                                                                 End Function)
@@ -163,6 +252,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim conditions As New List(Of String)
                 Dim armVariables As New Dictionary(Of CSS.SwitchExpressionArmSyntax, SyntaxToken)
                 Dim armTypes As New Dictionary(Of CSS.SwitchExpressionArmSyntax, VBS.TypeSyntax)
+                Dim armBindings As New Dictionary(Of CSS.SwitchExpressionArmSyntax, List(Of PatternBinding))
                 For Each arm As CSS.SwitchExpressionArmSyntax In node.Arms
                     Dim condition As String = Nothing
                     Dim varPattern As CSS.VarPatternSyntax = TryCast(arm.Pattern, CSS.VarPatternSyntax)
@@ -171,8 +261,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         ' var x matches anything, the variable is declared inside the case block
                         condition = "True"
                         armVariables.Add(arm, Me.GenerateSafeVbToken(varDesignation.Identifier, node))
-                    ElseIf Not Me.TryGetPatternCondition(subject, arm.Pattern, condition) Then
-                        Return Nothing
+                    Else
+                        Dim bindings As New List(Of PatternBinding)
+                        If Not Me.TryGetCaseCondition(subject, arm.Pattern, condition, bindings) Then
+                            Return Nothing
+                        End If
+                        armBindings.Add(arm, bindings)
                     End If
                     Dim declarationPattern As CSS.DeclarationPatternSyntax = TryCast(arm.Pattern, CSS.DeclarationPatternSyntax)
                     Dim declaredDesignation As CSS.SingleVariableDesignationSyntax = TryCast(declarationPattern?.Designation, CSS.SingleVariableDesignationSyntax)
@@ -189,6 +283,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If varDesignation IsNot Nothing Then
                             ' The variable isn't declared yet where the condition is evaluated
                             whenText = System.Text.RegularExpressions.Regex.Replace(whenText, $"\b{System.Text.RegularExpressions.Regex.Escape(armVariables(arm).ValueText)}\b", subject)
+                        End If
+                        If armBindings.ContainsKey(arm) Then
+                            For Each binding As PatternBinding In armBindings(arm)
+                                whenText = System.Text.RegularExpressions.Regex.Replace(whenText, $"\b{System.Text.RegularExpressions.Regex.Escape(binding.Name.ValueText)}\b", $"({binding.Access})")
+                            Next
                         End If
                         condition = If(condition = "True", whenText, $"{condition} AndAlso {whenText}")
                     End If
@@ -220,6 +319,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         statements = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(resultIdentifier,
                                                                                                                      expr.WithLeadingTrivia(SpaceTrivia).WithTrailingEol
                                                                                                                     ).WithLeadingTrivia(savedLeadingTrivia))
+                    End If
+                    If armBindings.ContainsKey(e.Value) Then
+                        For Each binding As PatternBinding In Enumerable.Reverse(armBindings(e.Value))
+                            statements = statements.Insert(0, binding.MatchedDeclaration())
+                        Next
                     End If
                     If armVariables.ContainsKey(e.Value) Then
                         If armTypes.ContainsKey(e.Value) Then
@@ -273,6 +377,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim fixedCount As Integer = If(sliceIndex >= 0, items.Count - 1, items.Count)
                 parts.Add($"{subject}.{lengthName} {If(sliceIndex >= 0, ">=", "=")} {fixedCount}")
 
+                ' what has to hold before an element can be read
+                Dim savedGuard As String = _patternGuard
+                _patternGuard = JoinGuard(_patternGuard, String.Join(" AndAlso ", parts))
+                Try
+                    Return Me.AddListElementConditions(subject, items, sliceIndex, lengthName, parts, condition)
+                Finally
+                    _patternGuard = savedGuard
+                End Try
+            End Function
+
+            Private Function AddListElementConditions(subject As String, items As SeparatedSyntaxList(Of CSS.PatternSyntax), sliceIndex As Integer, lengthName As String, parts As List(Of String), ByRef condition As String) As Boolean
                 For i As Integer = 0 To items.Count - 1
                     If i = sliceIndex Then
                         Continue For
@@ -407,10 +522,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         subject = tempName
                     End If
                     Dim condition As String = Nothing
-                    If Me.TryGetPatternCondition(subject, pattern, condition) Then
+                    Dim isBindings As New List(Of PatternBinding)
+                    If Me.TryGetCaseCondition(subject, pattern, condition, isBindings) Then
                         If tempName IsNot Nothing Then
                             statementWithIssue.AddMarker(FactoryDimStatement(tempName, asClause:=Nothing, Factory.EqualsValue(vbExpr)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                         End If
+                        For Each binding As PatternBinding In isBindings
+                            statementWithIssue.AddMarker(binding.Declaration(), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                        Next
                         Dim conditionExpression As VBS.ExpressionSyntax = Factory.ParseExpression(condition)
                         If TypeOf node.Parent Is CSS.BinaryExpressionSyntax OrElse TypeOf node.Parent Is CSS.PrefixUnaryExpressionSyntax Then
                             conditionExpression = Factory.ParenthesizedExpression(conditionExpression)

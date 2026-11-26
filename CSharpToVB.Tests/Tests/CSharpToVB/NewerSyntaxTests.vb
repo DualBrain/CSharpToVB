@@ -3486,16 +3486,23 @@ public class ListPat21
 Public Class ListPat21
 
     Public Function M(a As Integer()) As String
-        ' TODO: Visual Basic does not support the pattern [] in a switch expression.
-        ' Original statement:
-        ' => a switch
-        '     {
-        '         [] => ""empty"",
-        '         [1] => ""one"",
-        '         [1, 2, ..] => ""starts 1,2"",
-        '         [.., 9] => ""ends 9"",
-        '         [var first, .., var last] => $""{first}..{last}"",
-        '     }
+        Dim tempVar As String
+        Select Case True
+            Case a IsNot Nothing AndAlso a.Length = 0
+                tempVar = ""empty""
+            Case a IsNot Nothing AndAlso a.Length = 1 AndAlso a(0) = 1
+                tempVar = ""one""
+            Case a IsNot Nothing AndAlso a.Length >= 2 AndAlso a(0) = 1 AndAlso a(1) = 2
+                tempVar = ""starts 1,2""
+            Case a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(a.Length - 1) = 9
+                tempVar = ""ends 9""
+            Case a IsNot Nothing AndAlso a.Length >= 2
+                Dim first As Integer = a(0)
+                Dim last As Integer = a(a.Length - 1)
+                tempVar = $""{first}..{last}""
+        End Select
+
+        Return tempVar
     End Function
 
     Public Function N(a As Integer()) As Boolean
@@ -8663,6 +8670,105 @@ Public Class A
         End If
 
         Return -1
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub ListPatternVariables()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class L
+{
+    public static string Describe(int[] a) => a switch
+    {
+        [] => ""empty"",
+        [var x] => $""one {x}"",
+        [var x, var y] => $""two {x},{y}"",
+        _ => $""many {a.Length}""
+    };
+    public static bool StartsWithOne(int[] a) => a is [1, ..];
+    public static bool EndsWithTwo(int[] a) => a is [.., 2];
+    public static bool IsPair(int[] a) => a is [_, _];
+    public static int First(int[] a) { if (a is [var f, ..]) return f; return -1; }
+    public static int Last(List<int> a) { if (a is [.., var l]) return l; return -1; }
+    public static string Mid(int[] a)
+    {
+        switch (a)
+        {
+            case [1, 2, 3]: return ""123"";
+            case [var h, .., var t] when h == t: return ""same ends"";
+            case [> 5, ..]: return ""big start"";
+            case [..]: return ""any"";
+        }
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class L
+
+    Public Shared Function Describe(a As Integer()) As String
+        Dim tempVar As String
+        Select Case True
+            Case a IsNot Nothing AndAlso a.Length = 0
+                tempVar = ""empty""
+            Case a IsNot Nothing AndAlso a.Length = 1
+                Dim x As Integer = a(0)
+                tempVar = $""one {x}""
+            Case a IsNot Nothing AndAlso a.Length = 2
+                Dim x As Integer = a(0)
+                Dim y As Integer = a(1)
+                tempVar = $""two {x},{y}""
+            Case Else
+                tempVar = $""many {a.Length}""
+        End Select
+
+        Return tempVar
+    End Function
+
+    Public Shared Function StartsWithOne(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(0) = 1
+    End Function
+
+    Public Shared Function EndsWithTwo(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(a.Length - 1) = 2
+    End Function
+
+    Public Shared Function IsPair(a As Integer()) As Boolean
+        Return a IsNot Nothing AndAlso a.Length = 2
+    End Function
+
+    Public Shared Function First(a As Integer()) As Integer
+        Dim f As Integer = If(a IsNot Nothing AndAlso a.Length >= 1, a(0), Nothing)
+        If a IsNot Nothing AndAlso a.Length >= 1 Then
+            Return f
+        End If
+
+        Return -1
+    End Function
+
+    Public Shared Function Last(a As List(Of Integer)) As Integer
+        Dim l1 As Integer = If(a IsNot Nothing AndAlso a.Count >= 1, a(a.Count - 1), Nothing)
+        If a IsNot Nothing AndAlso a.Count >= 1 Then
+            Return l1
+        End If
+
+        Return -1
+    End Function
+
+    Public Shared Function Mid(a As Integer()) As String
+        Select Case True
+            Case a IsNot Nothing AndAlso a.Length = 3 AndAlso a(0) = 1 AndAlso a(1) = 2 AndAlso a(2) = 3
+                Return ""123""
+            Case a IsNot Nothing AndAlso a.Length >= 2 AndAlso (a(0)) = (a(a.Length - 1))
+                Dim h As Integer = a(0)
+                Dim t As Integer = a(a.Length - 1)
+                Return ""same ends""
+            Case a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(0) > 5
+                Return ""big start""
+            Case a IsNot Nothing AndAlso a.Length >= 0
+                Return ""any""
+        End Select
     End Function
 End Class")
         End Sub
