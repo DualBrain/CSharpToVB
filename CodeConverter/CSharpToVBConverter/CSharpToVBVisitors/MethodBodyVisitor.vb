@@ -2090,7 +2090,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If block.FinallyBlock IsNot Nothing AndAlso block.FinallyBlock.Statements.Any(Function(s As StatementSyntax) ContainsAwait(s)) Then
                     Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
                     Dim hasJump As Boolean = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).Any(
-                        Function(n As SyntaxNode) TypeOf n Is ReturnStatementSyntax OrElse TypeOf n Is ExitStatementSyntax OrElse TypeOf n Is ContinueStatementSyntax OrElse TypeOf n Is GoToStatementSyntax)
+                        Function(n As SyntaxNode) TypeOf n Is ExitStatementSyntax OrElse TypeOf n Is ContinueStatementSyntax OrElse TypeOf n Is GoToStatementSyntax)
+                    If Not hasJump Then
+                        ' a Return is handled by remembering the value, as long as Exit Try leaves the right Try
+                        Dim returns As List(Of ReturnStatementSyntax) = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of ReturnStatementSyntax).ToList
+                        Dim hasValueUnused As Boolean
+                        Dim typeUnused As TypeSyntax = Nothing
+                        hasJump = returns.Any AndAlso (Not Me.TryGetReturnValueType(node, hasValueUnused, typeUnused) OrElse
+                            returns.Any(Function(r As ReturnStatementSyntax) TypeOf r.Parent Is SingleLineIfStatementSyntax OrElse TypeOf r.Parent Is SingleLineElseClauseSyntax OrElse r.Ancestors.OfType(Of TryBlockSyntax).Any(Function(t As TryBlockSyntax) Not t.Equals(withoutFinally) AndAlso withoutFinally.Contains(t))))
+                    End If
                     If hasJump Then
                         awaitInFinallyComment = True
                     Else
@@ -2121,6 +2129,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private Function MoveAwaitOutOfFinally(node As CSS.TryStatementSyntax, block As TryBlockSyntax) As List(Of StatementSyntax)
                 Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
+                Dim hasValue As Boolean
+                Dim valueType As TypeSyntax = Nothing
+                Dim resultName As String = Nothing
+                Dim returnedName As String = Nothing
+                Dim returns As List(Of ReturnStatementSyntax) = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of ReturnStatementSyntax).ToList
+                If returns.Any Then
+                    Me.TryGetReturnValueType(node, hasValue, valueType)
+                    resultName = If(hasValue, _nodesVisitor.GetUniqueVariableNameInScope(node, "result", _nodesVisitor._usedIdentifiers), Nothing)
+                    returnedName = _nodesVisitor.GetUniqueVariableNameInScope(node, "returned", _nodesVisitor._usedIdentifiers)
+                    Dim marker As New SyntaxAnnotation
+                    withoutFinally = withoutFinally.ReplaceNodes(returns, Function(o As ReturnStatementSyntax, r As ReturnStatementSyntax) r.WithAdditionalAnnotations(marker))
+                    Do
+                        Dim target As ReturnStatementSyntax = withoutFinally.GetAnnotatedNodes(marker).OfType(Of ReturnStatementSyntax).FirstOrDefault
+                        If target Is Nothing Then
+                            Exit Do
+                        End If
+                        Dim replacement As New List(Of SyntaxNode)
+                        If hasValue AndAlso target.Expression IsNot Nothing Then
+                            replacement.Add(Factory.SimpleAssignmentStatement(Factory.IdentifierName(resultName), target.Expression.WithoutTrivia).WithLeadingTrivia(target.GetLeadingTrivia).WithTrailingEol)
+                        End If
+                        replacement.Add(Factory.SimpleAssignmentStatement(Factory.IdentifierName(returnedName), Factory.TrueLiteralExpression(TrueKeyword)).WithTrailingEol)
+                        replacement.Add(Factory.ParseExecutableStatement("Exit Try").WithTrailingEol)
+                        withoutFinally = withoutFinally.ReplaceNode(target, replacement)
+                    Loop
+                End If
                 Dim core As New List(Of StatementSyntax)
                 If withoutFinally.CatchBlocks.Any(Function(c As CatchBlockSyntax) ContainsAwait(c)) Then
                     core.AddRange(Me.MoveAwaitOutOfCatch(node, withoutFinally))
@@ -2136,10 +2169,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Factory.CatchStatement(Factory.IdentifierName(sourceName), Factory.SimpleAsClause(Factory.ParseTypeName("Exception")), Nothing).WithTrailingEol,
                     Factory.SingletonList(Of StatementSyntax)(Factory.SimpleAssignmentStatement(pending, Factory.IdentifierName(sourceName)).WithTrailingEol))
                 Dim outerTry As TryBlockSyntax = Factory.TryBlock(Factory.TryStatement.WithTrailingEol, Factory.List(core.Select(Function(s As StatementSyntax) s.WithTrailingEol)), Factory.SingletonList(catchAll), Nothing, Factory.EndTryStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), TryKeyword).WithTrailingEol)
-                Dim statements As New List(Of StatementSyntax) From {
-                    FactoryDimStatement(pendingName, Factory.SimpleAsClause(Factory.ParseTypeName("Exception")), Factory.EqualsValue(NothingExpression)).WithTrailingEol,
-                    outerTry
-                }
+                Dim statements As New List(Of StatementSyntax)
+                If returnedName IsNot Nothing Then
+                    statements.Add(FactoryDimStatement(returnedName, Factory.SimpleAsClause(Factory.PredefinedType(BooleanKeyword)), Factory.EqualsValue(Factory.FalseLiteralExpression(Factory.Token(VB.SyntaxKind.FalseKeyword)))).WithTrailingEol)
+                    If hasValue Then
+                        statements.Add(FactoryDimStatement(resultName, Factory.SimpleAsClause(valueType), Factory.EqualsValue(NothingExpression)).WithTrailingEol)
+                    End If
+                End If
+                statements.Add(FactoryDimStatement(pendingName, Factory.SimpleAsClause(Factory.ParseTypeName("Exception")), Factory.EqualsValue(NothingExpression)).WithTrailingEol)
+                statements.Add(outerTry)
                 statements.AddRange(block.FinallyBlock.Statements)
                 statements.Add(Factory.MultiLineIfBlock(
                     Factory.IfStatement(IfKeyword.WithTrailingTrivia(SpaceTrivia), Factory.IsNotExpression(pending, NothingExpression), ThenKeyword).WithTrailingEol,
@@ -2147,6 +2185,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Nothing,
                     Nothing,
                     Factory.EndIfStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), IfKeyword).WithTrailingEol))
+                If returnedName IsNot Nothing Then
+                    statements.Add(Factory.MultiLineIfBlock(
+                        Factory.IfStatement(IfKeyword.WithTrailingTrivia(SpaceTrivia), Factory.IdentifierName(returnedName), ThenKeyword).WithTrailingEol,
+                        Factory.SingletonList(Of StatementSyntax)(If(hasValue, Factory.ReturnStatement(Factory.IdentifierName(resultName)), Factory.ReturnStatement).WithTrailingEol),
+                        Nothing,
+                        Nothing,
+                        Factory.EndIfStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), IfKeyword).WithTrailingEol))
+                End If
                 statements(0) = statements(0).WithConvertedLeadingTriviaFrom(node)
                 Return statements
             End Function
@@ -2200,6 +2246,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 statements(0) = statements(0).WithConvertedLeadingTriviaFrom(node)
                 Return statements
+            End Function
+
+            ''' <summary>
+            ''' The type a Return of the method around node has to supply, nothing for a Sub or a Task.
+            ''' </summary>
+            Private Function TryGetReturnValueType(node As CSS.TryStatementSyntax, ByRef hasValue As Boolean, ByRef valueType As TypeSyntax) As Boolean
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetEnclosingSymbol(node.SpanStart), IMethodSymbol)
+                If method Is Nothing Then
+                    Return False
+                End If
+                Dim returnType As ITypeSymbol = method.ReturnType
+                If method.IsAsync Then
+                    Dim named As INamedTypeSymbol = TryCast(returnType, INamedTypeSymbol)
+                    returnType = If(named IsNot Nothing AndAlso named.IsGenericType AndAlso named.TypeArguments.Length = 1, named.TypeArguments(0), Nothing)
+                ElseIf method.ReturnsVoid Then
+                    returnType = Nothing
+                End If
+                hasValue = returnType IsNot Nothing
+                valueType = If(hasValue, returnType.ConvertToType, Nothing)
+                Return True
             End Function
 
             Private NotInheritable Class CaughtVariableRewriter

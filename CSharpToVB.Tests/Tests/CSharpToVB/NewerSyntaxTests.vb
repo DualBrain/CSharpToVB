@@ -8253,6 +8253,25 @@ public class R
         try { return await f(); }
         finally { await Task.Delay(1); }
     }
+    public async Task<string> Pick(Func<Task<string>> f, bool b)
+    {
+        try
+        {
+            if (b) return ""early"";
+            var s = await f();
+            if (s == null) return null;
+            Console.WriteLine(s);
+        }
+        catch (InvalidOperationException) { return ""bad""; }
+        finally { await Task.Delay(1); }
+        return ""end"";
+    }
+    public async Task Quit(Func<Task> f, bool b)
+    {
+        try { if (b) return; await f(); }
+        finally { await Task.Yield(); }
+        Console.WriteLine(""after"");
+    }
 }",
 "Imports System.Threading.Tasks
 
@@ -8299,12 +8318,92 @@ Public Class R
     End Function
 
     Public Async Function Early(f As Func(Of Task(Of Integer))) As Task(Of Integer)
-        ' TODO: Visual Basic does not allow Await in a Finally block, and a Return, Exit, Continue or GoTo in the Try would skip it
+        Dim returned As Boolean = False
+        Dim result As Integer = Nothing
+        Dim pending2 As Exception = Nothing
         Try
-            Return Await f()
-        Finally
-            Await Task.Delay(1)
+            result = Await f()
+            returned = True
+            Exit Try
+        Catch failure2 As Exception
+            pending2 = failure2
         End Try
+
+        Await Task.Delay(1)
+        If pending2 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        End If
+
+        If returned Then
+            Return result
+        End If
+    End Function
+
+    Public Async Function Pick(f As Func(Of Task(Of String)), b As Boolean) As Task(Of String)
+        Dim returned1 As Boolean = False
+        Dim result1 As String = Nothing
+        Dim pending3 As Exception = Nothing
+        Try
+            Try
+                If b Then
+                    result1 = ""early""
+                    returned1 = True
+                    Exit Try
+                End If
+
+                Dim s As String = Await f()
+                If s Is Nothing Then
+                    result1 = Nothing
+                    returned1 = True
+                    Exit Try
+                End If
+
+                Console.WriteLine(s)
+            Catch __unusedInvalidOperationException1__ As InvalidOperationException
+                result1 = ""bad""
+                returned1 = True
+                Exit Try
+            End Try
+        Catch failure3 As Exception
+            pending3 = failure3
+        End Try
+
+        Await Task.Delay(1)
+        If pending3 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
+        End If
+
+        If returned1 Then
+            Return result1
+        End If
+
+        Return ""end""
+    End Function
+
+    Public Async Function Quit(f As Func(Of Task), b As Boolean) As Task
+        Dim returned2 As Boolean = False
+        Dim pending4 As Exception = Nothing
+        Try
+            If b Then
+                returned2 = True
+                Exit Try
+            End If
+
+            Await f()
+        Catch failure4 As Exception
+            pending4 = failure4
+        End Try
+
+        Await Task.Yield()
+        If pending4 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending4).Throw()
+        End If
+
+        If returned2 Then
+            Return
+        End If
+
+        Console.WriteLine(""after"")
     End Function
 End Class")
         End Sub
