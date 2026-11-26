@@ -274,7 +274,8 @@ Public Module ExpressionSyntaxExtensions
     Friend Function IsReferenceComparison(expression1 As CSS.ExpressionSyntax, expression2 As CSS.ExpressionSyntax, model As SemanticModel) As Boolean
         Dim typeSymbol1 As (IsRefType As Boolean, IsString As Boolean) = expression1.IsReferenceTypeOrString(model)
         Dim typeSymbol2 As (IsRefType As Boolean, IsString As Boolean) = expression2.IsReferenceTypeOrString(model)
-        Return typeSymbol1.IsRefType AndAlso typeSymbol2.IsRefType AndAlso Not (typeSymbol1.IsString OrElse typeSymbol2.IsString)
+        ' string == string compares the values, object == string (the caller rules out a user defined operator) compares the references
+        Return typeSymbol1.IsRefType AndAlso typeSymbol2.IsRefType AndAlso Not (typeSymbol1.IsString AndAlso typeSymbol2.IsString)
     End Function
 
     <Extension>

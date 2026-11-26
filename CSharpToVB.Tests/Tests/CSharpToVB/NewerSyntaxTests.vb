@@ -9381,6 +9381,72 @@ Public Class T
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub ObjectStringEquality()
+            TestConversionCSharpToVisualBasic("using System;
+public class T
+{
+    static object Make(string s) => s;
+    public static void Main()
+    {
+        object a = ""hi"";
+        string b = new string(""hi"".ToCharArray());
+        object c = b;
+        Console.WriteLine(a == b);
+        Console.WriteLine(b == a);
+        Console.WriteLine(a != b);
+        Console.WriteLine(a == c);
+        Console.WriteLine(a.Equals(b));
+        Console.WriteLine(a == ""hi"");
+        Console.WriteLine(""hi"" == a);
+        Console.WriteLine(Make(b) == b);
+        Console.WriteLine(a == null);
+        Console.WriteLine(b == null);
+        object n = null;
+        Console.WriteLine(n == b);
+        Console.WriteLine(object.ReferenceEquals(a, b));
+        if (a == b) Console.WriteLine(""eq""); else Console.WriteLine(""ne"");
+        object i1 = 5, i2 = 5;
+        Console.WriteLine(i1 == i2);
+        Console.WriteLine(i1 != i2);
+    }
+}",
+"Public Class T
+
+    Private Shared Function Make(s As String) As Object
+        Return s
+    End Function
+
+    Public Shared Sub Main()
+        Dim a As Object = ""hi""
+        Dim b As New String(""hi"".ToCharArray())
+        Dim c As Object = b
+        Console.WriteLine(a Is b)
+        Console.WriteLine(b Is a)
+        Console.WriteLine(a IsNot b)
+        Console.WriteLine(a Is c)
+        Console.WriteLine(a.Equals(b))
+        Console.WriteLine(a Is ""hi"")
+        Console.WriteLine(""hi"" Is a)
+        Console.WriteLine(Make(b) Is b)
+        Console.WriteLine(a Is Nothing)
+        Console.WriteLine(b Is Nothing)
+        Dim n As Object = Nothing
+        Console.WriteLine(n Is b)
+        Console.WriteLine(Object.ReferenceEquals(a, b))
+        If a Is b Then
+            Console.WriteLine(""eq"")
+        Else
+            Console.WriteLine(""ne"")
+        End If
+
+        Dim i1 As Object = 5, i2 As Object = 5
+        Console.WriteLine(i1 Is i2)
+        Console.WriteLine(i1 IsNot i2)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
