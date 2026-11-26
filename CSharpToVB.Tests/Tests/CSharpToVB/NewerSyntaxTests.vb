@@ -7886,6 +7886,32 @@ Public Module Sieve
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub VarNamedClass()
+            TestConversionCSharpToVisualBasic("public sealed class Var { public Var(string n) { } }
+public class P
+{
+    public object Atom(string s)
+    {
+        var t = s;
+        return new Var(t);
+    }
+}",
+"Public NotInheritable Class Var
+
+    Public Sub New(n As String)
+    End Sub
+End Class
+
+Public Class P
+
+    Public Function Atom(s As String) As Object
+        Dim t = s
+        Return New Var(t)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

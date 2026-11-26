@@ -420,6 +420,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Factory.Identifier(clashFreeName).WithConvertedTriviaFrom(id)
                     End If
                 End If
+                If id.ValueText = "var" AndAlso TypeOf id.Parent Is CSS.IdentifierNameSyntax AndAlso DirectCast(id.Parent, CSS.IdentifierNameSyntax).IsVar Then
+                    ' The var keyword is not a name, so it must not claim Var for itself
+                    Return Factory.Identifier("var").WithConvertedTriviaFrom(id)
+                End If
                 Dim keywordKind As VB.SyntaxKind = VB.SyntaxFacts.GetKeywordKind(id.ValueText)
                 If isTypeName Then
                     isQualifiedName = True
