@@ -748,6 +748,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
 
                     End If
+                    Dim wrappedCompound As StatementSyntax = Me.TryWrapUncheckedCompound(node, left, right)
+                    If wrappedCompound IsNot Nothing Then
+                        Return wrappedCompound
+                    End If
                     Return Me.MakeAssignmentStatement(node, left, right)
                 End If
 
@@ -1216,6 +1220,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim wrapped As ExpressionSyntax = Me.TryWrapUncheckedArithmetic(node)
+                If wrapped IsNot Nothing Then
+                    Return wrapped.WithConvertedTriviaFrom(node)
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = WithVbPrecedence(Me.ConvertBinaryExpression(node))
                 If node.IsKind(CS.SyntaxKind.LessThanExpression, CS.SyntaxKind.LessThanOrEqualExpression, CS.SyntaxKind.GreaterThanExpression, CS.SyntaxKind.GreaterThanOrEqualExpression) AndAlso
                    (IsNullableValueType(node.Left) OrElse IsNullableValueType(node.Right)) AndAlso TypeOf converted Is ExpressionSyntax AndAlso Not IsConditionOfStatement(node) Then
@@ -1477,6 +1485,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitCastExpression(node As CSS.CastExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim wrapped As ExpressionSyntax = Me.TryWrapUncheckedCast(node)
+                If wrapped IsNot Nothing Then
+                    Return wrapped.WithConvertedTriviaFrom(node)
+                End If
+                Return Me.ConvertCastExpression(node)
+            End Function
+
+            Private Function ConvertCastExpression(node As CSS.CastExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim cTypeExpression As VB.VisualBasicSyntaxNode
                 Dim newTrailingTrivia As SyntaxTriviaList
                 Try
@@ -1643,6 +1659,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' Only notify once on one line TODO Merge the comments
 
                 Dim expression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax)
+                If unchecked AndAlso _lastUncheckedWrapped IsNot Nothing AndAlso _lastUncheckedWrapped Is StripParentheses(node.Expression) Then
+                    ' the wrap around is written out, there is nothing to check
+                    Return expression
+                End If
                 If TypeOf expression Is PredefinedCastExpressionSyntax Then
                     Dim castExpression As PredefinedCastExpressionSyntax = DirectCast(expression, PredefinedCastExpressionSyntax)
                     If unchecked Then

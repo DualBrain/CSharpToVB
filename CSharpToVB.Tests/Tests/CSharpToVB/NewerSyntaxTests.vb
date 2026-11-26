@@ -2269,18 +2269,10 @@ End Structure")
 "Public Module Math2
 
     Public Function Mul(a As Integer, b As Integer) As Integer
-        ' TODO TASK: VB has no direct equivalent To C# unchecked:
-        ' Original statement:
-        ' => unchecked(a * b)
-        ' An attempt was made to correctly port the code, check the code below for correctness
-        Return a * b
+        Return CInt((((CLng(a) * b) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
     End Function
     Public Function Add(a As Integer, b As Integer) As Integer
-        ' TODO TASK: VB has no direct equivalent To C# unchecked:
-        ' Original statement:
-        ' return unchecked(a + b); 
-        ' An attempt was made to correctly port the code, check the code below for correctness
-        Return a + b
+        Return CInt((((CLng(a) + b) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
     End Function
 
 End Module")
@@ -8820,6 +8812,122 @@ Public Class C
             Return m
         End Try
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub UncheckedWraparound()
+            TestConversionCSharpToVisualBasic("using System;
+public class U
+{
+    public static int Hash(string s)
+    {
+        int h = 17;
+        foreach (char c in s)
+            h = unchecked(h * 31 + c);
+        return h;
+    }
+    public static uint Wrap(uint a, uint b)
+    {
+        unchecked
+        {
+            uint r = a * b;
+            r += 5;
+            return r;
+        }
+    }
+    public static int Cast(long v) => unchecked((int)v);
+    public static byte Narrow(int v) { unchecked { return (byte)v; } }
+    public static int Const() => unchecked((int)0xFFFFFFFF);
+    public static uint Neg() => unchecked((uint)-1);
+    public static long UL(ulong v) => unchecked((long)v);
+    public static ulong LU(int v) => unchecked((ulong)v);
+    public static int Mul(int a, int b, int c) => unchecked(a * b * c);
+    public static int Compound(int a)
+    {
+        unchecked { a *= 65536; a += int.MaxValue; return a; }
+    }
+    public static long Wide(long a, long b) { unchecked { return a * b; } }
+    public static void Main()
+    {
+        Console.WriteLine(Hash(""hello world, this is long""));
+        Console.WriteLine(Wrap(4000000000, 3));
+        Console.WriteLine(Cast(5000000000L) + "" "" + Cast(-5000000000L) + "" "" + Cast(long.MinValue));
+        Console.WriteLine(Narrow(300) + "" "" + Narrow(-1));
+        Console.WriteLine(Const() + "" "" + Neg() + "" "" + UL(ulong.MaxValue) + "" "" + LU(-2));
+        Console.WriteLine(Mul(100000, 100000, 100000) + "" "" + Mul(int.MinValue, -1, 1));
+        Console.WriteLine(Compound(70000) + "" "" + Compound(3));
+        Console.WriteLine(Wide(3, 4));
+    }
+}",
+"Public Class U
+
+    Public Shared Function Hash(s As String) As Integer
+        Dim h = 17
+        For Each c In s
+            h = CInt((((CLng(CInt((((CLng(h) * 31) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)) + AscW(c)) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Next
+
+        Return h
+    End Function
+
+    Public Shared Function Wrap(a As UInteger, b As UInteger) As UInteger
+        Dim r As UInteger = CUInt((CULng(a) * b) And &HFFFFFFFFUL)
+        r = CUInt((CLng(r) + 5UI) And &HFFFFFFFFL)
+        Return r
+    End Function
+
+    Public Shared Function Cast(v As Long) As Integer
+        Return CInt(((CLng(v) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+    End Function
+
+    Public Shared Function Narrow(v As Integer) As Byte
+        Return CByte((CLng(v) And &HFFL))
+    End Function
+
+    Public Shared Function [Const]() As Integer
+        Return -1
+    End Function
+
+    Public Shared Function Neg() As UInteger
+        Return 4294967295UI
+    End Function
+
+    Public Shared Function UL(v As ULong) As Long
+        Return System.BitConverter.ToInt64(System.BitConverter.GetBytes(v), 0)
+    End Function
+
+    Public Shared Function LU(v As Integer) As ULong
+        Return System.BitConverter.ToUInt64(System.BitConverter.GetBytes(CLng(v)), 0)
+    End Function
+
+    Public Shared Function Mul(a As Integer, b As Integer, c As Integer) As Integer
+        Return CInt((((CLng(CInt((((CLng(a) * b) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)) * c) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+    End Function
+
+    Public Shared Function Compound(a As Integer) As Integer
+        a = CInt((((CLng(a) * 65536) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        a = CInt((((CLng(a) + Integer.MaxValue) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Return a
+    End Function
+
+    Public Shared Function Wide(a As Long, b As Long) As Long
+        ' BEGIN TODO: Visual Basic does Not support unchecked statements!
+        Return a * b
+
+        ' END TODO: Visual Basic does Not support unchecked statements!
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Hash(""hello world, this is long""))
+        Console.WriteLine(Wrap(4000000000UI, 3UI))
+        Console.WriteLine(Cast(5000000000L) & "" "" & Cast(-5000000000L) & "" "" & Cast(Long.MinValue))
+        Console.WriteLine(Narrow(300) & "" "" & Narrow(-1))
+        Console.WriteLine([Const]() & "" "" & Neg() & "" "" & UL(ULong.MaxValue) & "" "" & LU(-2))
+        Console.WriteLine(Mul(100000, 100000, 100000) & "" "" & Mul(Integer.MinValue, -1, 1))
+        Console.WriteLine(Compound(70000) & "" "" & Compound(3))
+        Console.WriteLine(Wide(3, 4))
+    End Sub
 End Class")
         End Sub
 

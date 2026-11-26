@@ -1099,6 +1099,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Keyword.IsKind(CS.SyntaxKind.CheckedKeyword) Then
                     Return WrapInComment(Me.ConvertBlock(node.Block, openBraceLeadingTrivia, closingBraceTrailingTrivia), node, "Visual Basic Default Is checked math, check that this works for you!")
                 End If
+                If Not _nodesVisitor.HasUncheckedLeftovers(node.Block) Then
+                    ' every operation that could overflow is written out to wrap around
+                    Return Me.ConvertBlock(node.Block, openBraceLeadingTrivia, closingBraceTrailingTrivia)
+                End If
                 Return WrapInComment(Me.ConvertBlock(node.Block, openBraceLeadingTrivia, closingBraceTrailingTrivia), node, "Visual Basic does Not support unchecked statements!")
             End Function
 

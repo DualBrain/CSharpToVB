@@ -1,0 +1,272 @@
+' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports System.Numerics
+Imports Microsoft.CodeAnalysis
+Imports CS = Microsoft.CodeAnalysis.CSharp
+Imports CSS = Microsoft.CodeAnalysis.CSharp.Syntax
+Imports Factory = Microsoft.CodeAnalysis.VisualBasic.SyntaxFactory
+Imports VBS = Microsoft.CodeAnalysis.VisualBasic.Syntax
+
+Namespace CSharpToVBConverter.CSharpToVBVisitors
+
+    Partial Public Class CSharpConverter
+
+        Partial Friend Class NodesVisitor
+
+            ''' <summary>
+            ''' VB checks for overflow, so inside unchecked() math that wraps around has to be written out.
+            ''' </summary>
+            Friend Shared Function IsInUncheckedContext(node As SyntaxNode) As Boolean
+                For Each ancestor As SyntaxNode In node.Ancestors
+                    Dim checkedExpression As CSS.CheckedExpressionSyntax = TryCast(ancestor, CSS.CheckedExpressionSyntax)
+                    If checkedExpression IsNot Nothing Then
+                        Return checkedExpression.Keyword.IsKind(CS.SyntaxKind.UncheckedKeyword)
+                    End If
+                    Dim checkedStatement As CSS.CheckedStatementSyntax = TryCast(ancestor, CSS.CheckedStatementSyntax)
+                    If checkedStatement IsNot Nothing Then
+                        Return checkedStatement.Keyword.IsKind(CS.SyntaxKind.UncheckedKeyword)
+                    End If
+                    If TypeOf ancestor Is CSS.MemberDeclarationSyntax Then
+                        Exit For
+                    End If
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' The last node that was rewritten to wrap around, so unchecked() knows it needs no warning.
+            ''' </summary>
+            Friend _lastUncheckedWrapped As SyntaxNode
+
+            Friend Shared Function StripParentheses(expression As CSS.ExpressionSyntax) As SyntaxNode
+                Dim current As CSS.ExpressionSyntax = expression
+                Do While TypeOf current Is CSS.ParenthesizedExpressionSyntax
+                    current = DirectCast(current, CSS.ParenthesizedExpressionSyntax).Expression
+                Loop
+                Return current
+            End Function
+
+            Private Structure IntegerShape
+                Friend Bits As Integer
+                Friend Signed As Boolean
+                Friend Keyword As String
+            End Structure
+
+            Private Shared Function GetIntegerShape(type As ITypeSymbol, ByRef shape As IntegerShape) As Boolean
+                If type Is Nothing Then
+                    Return False
+                End If
+                Select Case type.SpecialType
+                    Case SpecialType.System_SByte
+                        shape = New IntegerShape With {.Bits = 8, .Signed = True, .Keyword = "CSByte"}
+                    Case SpecialType.System_Byte
+                        shape = New IntegerShape With {.Bits = 8, .Signed = False, .Keyword = "CByte"}
+                    Case SpecialType.System_Int16
+                        shape = New IntegerShape With {.Bits = 16, .Signed = True, .Keyword = "CShort"}
+                    Case SpecialType.System_UInt16
+                        shape = New IntegerShape With {.Bits = 16, .Signed = False, .Keyword = "CUShort"}
+                    Case SpecialType.System_Int32
+                        shape = New IntegerShape With {.Bits = 32, .Signed = True, .Keyword = "CInt"}
+                    Case SpecialType.System_UInt32
+                        shape = New IntegerShape With {.Bits = 32, .Signed = False, .Keyword = "CUInt"}
+                    Case SpecialType.System_Int64
+                        shape = New IntegerShape With {.Bits = 64, .Signed = True, .Keyword = "CLng"}
+                    Case SpecialType.System_UInt64
+                        shape = New IntegerShape With {.Bits = 64, .Signed = False, .Keyword = "CULng"}
+                    Case Else
+                        Return False
+                End Select
+                Return True
+            End Function
+
+            Private Shared Function MaskText(bits As Integer, unsigned As Boolean) As String
+                Dim digits As String = New String("F"c, bits \ 4)
+                Return $"&H{digits}{If(unsigned, "UL", "L")}"
+            End Function
+
+            Private Shared Function SignBitText(bits As Integer) As String
+                Return $"&H8{New String("0"c, bits \ 4 - 1)}L"
+            End Function
+
+            ''' <summary>
+            ''' True when the arithmetic of an unchecked node is something TryWrapUncheckedArithmetic or TryWrapUncheckedCast rewrites, or needs no rewriting.
+            ''' </summary>
+            Friend Function IsUncheckedHandled(node As SyntaxNode) As Boolean
+                Dim shape As IntegerShape
+                Select Case CS.CSharpExtensions.Kind(node)
+                    Case CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression
+                        Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                        Return Not GetIntegerShape(type, shape) OrElse shape.Bits = 32 OrElse _semanticModel.GetConstantValue(node).HasValue
+                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression
+                        Dim assignment As CSS.AssignmentExpressionSyntax = DirectCast(node, CSS.AssignmentExpressionSyntax)
+                        Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(assignment.Left).Type
+                        If Not GetIntegerShape(type, shape) Then
+                            Return True
+                        End If
+                        Return shape.Bits = 32 AndAlso assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left)
+                    Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
+                        Return Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape)
+                End Select
+                Return True
+            End Function
+
+            Private Shared Function IsRepeatableCSharp(expression As CSS.ExpressionSyntax) As Boolean
+                Return TypeOf expression Is CSS.IdentifierNameSyntax OrElse
+                    (TypeOf expression Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(expression, CSS.MemberAccessExpressionSyntax).Expression Is CSS.ThisExpressionSyntax)
+            End Function
+
+            ''' <summary>
+            ''' Whether an unchecked block holds anything that is still checked in the VB it becomes.
+            ''' </summary>
+            Friend Function HasUncheckedLeftovers(block As SyntaxNode) As Boolean
+                For Each node As SyntaxNode In block.DescendantNodes
+                    Select Case CS.CSharpExtensions.Kind(node)
+                        Case CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression,
+                             CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression,
+                             CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
+                            If Not Me.IsUncheckedHandled(node) Then
+                                Return True
+                            End If
+                        Case CS.SyntaxKind.CheckedExpression, CS.SyntaxKind.CheckedStatement
+                            ' a nested checked region is checked
+                            Return True
+                    End Select
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' a + b, a - b and a * b of 32 bit integers, computed wide and cut back to 32 bits.
+            ''' </summary>
+            Friend Function TryWrapUncheckedArithmetic(node As CSS.BinaryExpressionSyntax) As VBS.ExpressionSyntax
+                If Not node.IsKind(CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression) OrElse Not IsInUncheckedContext(node) Then
+                    Return Nothing
+                End If
+                Dim shape As IntegerShape
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) OrElse shape.Bits <> 32 OrElse _semanticModel.GetConstantValue(node).HasValue Then
+                    Return Nothing
+                End If
+                Dim left As String = DirectCast(node.Left.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                Dim right As String = DirectCast(node.Right.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                Dim result As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left, right))
+                _lastUncheckedWrapped = node
+                Return result
+            End Function
+
+            Private Shared Function Operand(text As String) As String
+                Return If(System.Text.RegularExpressions.Regex.IsMatch(text, "^[\w.]+(\([\w.]*\))?$"), text, $"({text})")
+            End Function
+
+            Private Shared Function WrapArithmeticText(kind As CS.SyntaxKind, shape As IntegerShape, left As String, rightText As String) As String
+                Dim right As String = Operand(rightText)
+                Dim op As String = If(kind = CS.SyntaxKind.AddExpression OrElse kind = CS.SyntaxKind.AddAssignmentExpression, "+", If(kind = CS.SyntaxKind.SubtractExpression OrElse kind = CS.SyntaxKind.SubtractAssignmentExpression, "-", "*"))
+                If shape.Signed Then
+                    Dim wide As String = $"(CLng({left}) {op} {right})"
+                    Return $"CInt((({wide} And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)"
+                End If
+                If op = "*" Then
+                    Return $"CUInt((CULng({left}) * {right}) And &HFFFFFFFFUL)"
+                End If
+                Return $"CUInt((CLng({left}) {op} {right}) And &HFFFFFFFFL)"
+            End Function
+
+            ''' <summary>
+            ''' a += b, a -= b and a *= b as a statement, written as an assignment that wraps around.
+            ''' </summary>
+            Friend Function TryWrapUncheckedCompound(node As CSS.AssignmentExpressionSyntax, left As VBS.ExpressionSyntax, right As VBS.ExpressionSyntax) As VBS.StatementSyntax
+                If Not node.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression) OrElse
+                   Not IsInUncheckedContext(node) OrElse Not IsRepeatableCSharp(node.Left) Then
+                    Return Nothing
+                End If
+                Dim shape As IntegerShape
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) OrElse shape.Bits <> 32 Then
+                    Return Nothing
+                End If
+                Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString))
+                Return Factory.SimpleAssignmentStatement(left.WithoutTrivia, value)
+            End Function
+
+            ''' <summary>
+            ''' (int)x and similar where the value doesn't fit, which wraps around in C#.
+            ''' </summary>
+            Friend Function TryWrapUncheckedCast(node As CSS.CastExpressionSyntax) As VBS.ExpressionSyntax
+                If Not IsInUncheckedContext(node) Then
+                    Return Nothing
+                End If
+                Dim source As IntegerShape
+                Dim target As IntegerShape
+                Dim sourceType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                If Not GetIntegerShape(sourceType, source) OrElse Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Type).Type, target) Then
+                    Return Nothing
+                End If
+                ' Every value of the source is a value of the target
+                If (source.Signed = target.Signed AndAlso source.Bits <= target.Bits) OrElse (Not source.Signed AndAlso target.Signed AndAlso source.Bits < target.Bits) Then
+                    Return Nothing
+                End If
+
+                Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(node.Expression)
+                If constant.HasValue AndAlso constant.Value IsNot Nothing Then
+                    Return Me.WrapConstant(node, constant.Value, target)
+                End If
+
+                Dim operand As String = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                Dim text As String
+                If target.Bits = 64 Then
+                    ' only a change of sign is left, the bytes stay the same
+                    Dim bytes As String = If(source.Signed AndAlso source.Bits < 64, $"System.BitConverter.GetBytes(CLng({operand}))", $"System.BitConverter.GetBytes({operand})")
+                    text = $"System.BitConverter.{If(target.Signed, "ToInt64", "ToUInt64")}({bytes}, 0)"
+                Else
+                    Dim wide As String
+                    If source.Bits = 64 AndAlso Not source.Signed Then
+                        wide = $"CLng(({operand}) And {MaskText(target.Bits, unsigned:=True)})"
+                    Else
+                        wide = $"CLng({operand})"
+                    End If
+                    Dim masked As String = $"({wide} And {MaskText(target.Bits, unsigned:=False)})"
+                    If target.Signed Then
+                        Dim sign As String = SignBitText(target.Bits)
+                        text = $"{target.Keyword}(({masked} Xor {sign}) - {sign})"
+                    Else
+                        text = $"{target.Keyword}({masked})"
+                    End If
+                End If
+                _lastUncheckedWrapped = node
+                Return Factory.ParseExpression(text)
+            End Function
+
+            Private Function WrapConstant(node As CSS.CastExpressionSyntax, value As Object, target As IntegerShape) As VBS.ExpressionSyntax
+                Dim number As BigInteger
+                Select Case value.GetType
+                    Case GetType(ULong)
+                        number = New BigInteger(CULng(value))
+                    Case GetType(Long), GetType(Integer), GetType(Short), GetType(SByte), GetType(Byte), GetType(UShort), GetType(UInteger)
+                        number = New BigInteger(Convert.ToInt64(value))
+                    Case Else
+                        Return Nothing
+                End Select
+                Dim modulus As BigInteger = BigInteger.Pow(2, target.Bits)
+                Dim wrapped As BigInteger = ((number Mod modulus) + modulus) Mod modulus
+                If target.Signed AndAlso wrapped >= modulus / 2 Then
+                    wrapped -= modulus
+                End If
+                Dim literal As String = wrapped.ToString
+                Dim text As String
+                Select Case target.Bits
+                    Case 32
+                        text = If(target.Signed, literal, $"{literal}UI")
+                    Case 64
+                        text = If(target.Signed, $"{literal}L", $"{literal}UL")
+                    Case Else
+                        text = $"{target.Keyword}({literal})"
+                End Select
+                _lastUncheckedWrapped = node
+                Return Factory.ParseExpression(text)
+            End Function
+
+        End Class
+
+    End Class
+
+End Namespace
