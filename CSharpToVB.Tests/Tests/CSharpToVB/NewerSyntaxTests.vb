@@ -23,10 +23,22 @@ Imports System.Threading.Tasks
 
 Public Class C
 
-    ' TODO: Visual Basic does not support async iterators (async methods that yield).
-    ' Original statement:
-    ' public async IAsyncEnumerable<int> F() { await Task.Delay(1); yield return 1; }
-
+    Public Function F() As IAsyncEnumerable(Of Integer)
+        Dim channel As System.Threading.Channels.Channel(Of Integer) = System.Threading.Channels.Channel.CreateBounded(Of Integer)(1)
+        Dim producer As Func(Of Task) = Async Function()
+                                            Dim failure As Exception = Nothing
+                                            Try
+                                                Await Task.Delay(1)
+                                                Await channel.Writer.WriteAsync(1)
+                                            Catch failureSource As Exception
+                                                failure = failureSource
+                                            Finally
+                                                channel.Writer.Complete(failure)
+                                            End Try
+                                        End Function
+        Call producer()
+        Return channel.Reader.ReadAllAsync()
+    End Function
 End Class")
         End Sub
 
@@ -52,15 +64,22 @@ Public Class C
 
     Public Async Function F(s As IAsyncEnumerable(Of Integer)) As Task
         Dim messageEnumerator = s.GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending As Exception = Nothing
         Try
             While Await messageEnumerator.MoveNextAsync
                 Dim x = messageEnumerator.Current
             End While
-        Finally
-            If messageEnumerator IsNot Nothing Then
-                Await messageEnumerator.DisposeAsync
-            End If
+        Catch failure As Exception
+            pending = failure
         End Try
+
+        If messageEnumerator IsNot Nothing Then
+            Await messageEnumerator.DisposeAsync
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
     End Function
 End Class")
         End Sub
@@ -4222,12 +4241,24 @@ Imports System.Threading.Tasks
 
 Public Class AsyncStream31
 
-    ' TODO: Visual Basic does not support async iterators (async methods that yield).
-    ' Original statement:
-    ' public async IAsyncEnumerable<int> Gen(int n)
-    '     {
-    '         for (int i = 0; i < n; i++) { await Task.Delay(1); yield return i; }
-    '     }
+    Public Function Gen(n As Integer) As IAsyncEnumerable(Of Integer)
+        Dim channel As System.Threading.Channels.Channel(Of Integer) = System.Threading.Channels.Channel.CreateBounded(Of Integer)(1)
+        Dim producer As Func(Of Task) = Async Function()
+                                            Dim failure As Exception = Nothing
+                                            Try
+                                                For i As Integer = 0 To n - 1
+                                                    Await Task.Delay(1)
+                                                    Await channel.Writer.WriteAsync(i)
+                                                Next
+                                            Catch failureSource As Exception
+                                                failure = failureSource
+                                            Finally
+                                                channel.Writer.Complete(failure)
+                                            End Try
+                                        End Function
+        Call producer()
+        Return channel.Reader.ReadAllAsync()
+    End Function
 
     Public Async Function Plain() As Task(Of Integer)
         Await Task.Delay(1)
@@ -8474,6 +8505,164 @@ Public Class User
         End While
 
         Return c1.Value + d.Value + e.Value
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub AsyncStreamIteratorAndForEach()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+public class A
+{
+    public async IAsyncEnumerable<int> Numbers(int n)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            await Task.Delay(1);
+            yield return i;
+        }
+    }
+    public async IAsyncEnumerable<string> Lines(Func<Task<string>> next)
+    {
+        while (true)
+        {
+            string line;
+            try { line = await next(); }
+            catch (InvalidOperationException) { yield break; }
+            if (line == null) yield break;
+            yield return line.Trim();
+        }
+    }
+    public async Task<int> Sum()
+    {
+        int s = 0;
+        await foreach (var x in Numbers(3)) s += x;
+        return s;
+    }
+    public async Task<int> FirstOver(int limit)
+    {
+        await foreach (var x in Numbers(100))
+        {
+            if (x > 50) break;
+            if (x > limit) return x;
+        }
+        return -1;
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class A
+
+    Public Function Numbers(n As Integer) As IAsyncEnumerable(Of Integer)
+        Dim channel As System.Threading.Channels.Channel(Of Integer) = System.Threading.Channels.Channel.CreateBounded(Of Integer)(1)
+        Dim producer As Func(Of Task) = Async Function()
+                                            Dim failure As Exception = Nothing
+                                            Try
+                                                For i As Integer = 0 To n - 1
+                                                    Await Task.Delay(1)
+                                                    Await channel.Writer.WriteAsync(i)
+                                                Next
+                                            Catch failureSource As Exception
+                                                failure = failureSource
+                                            Finally
+                                                channel.Writer.Complete(failure)
+                                            End Try
+                                        End Function
+        Call producer()
+        Return channel.Reader.ReadAllAsync()
+    End Function
+
+    Public Function Lines([next] As Func(Of Task(Of String))) As IAsyncEnumerable(Of String)
+        Dim channel1 As System.Threading.Channels.Channel(Of String) = System.Threading.Channels.Channel.CreateBounded(Of String)(1)
+        Dim producer1 As Func(Of Task) = Async Function()
+                                             Dim failure1 As Exception = Nothing
+                                             Try
+                                                 While True
+                                                     Dim line As String
+                                                     Try
+                                                         line = Await [next]()
+                                                     Catch __unusedInvalidOperationException1__ As InvalidOperationException
+                                                         Return
+                                                     End Try
+
+                                                     If line Is Nothing Then
+                                                         Return
+                                                     End If
+
+                                                     Await channel1.Writer.WriteAsync(line.Trim())
+                                                 End While
+                                             Catch failureSource1 As Exception
+                                                 failure1 = failureSource1
+                                             Finally
+                                                 channel1.Writer.Complete(failure1)
+                                             End Try
+                                         End Function
+        Call producer1()
+        Return channel1.Reader.ReadAllAsync()
+    End Function
+
+    Public Async Function Sum() As Task(Of Integer)
+        Dim s = 0
+        Dim messageEnumerator = Numbers(3).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending As Exception = Nothing
+        Try
+            While Await messageEnumerator.MoveNextAsync
+                Dim x = messageEnumerator.Current
+                s += x
+            End While
+        Catch failure2 As Exception
+            pending = failure2
+        End Try
+
+        If messageEnumerator IsNot Nothing Then
+            Await messageEnumerator.DisposeAsync
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        Return s
+    End Function
+
+    Public Async Function FirstOver(limit As Integer) As Task(Of Integer)
+        Dim messageEnumerator1 = Numbers(100).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim returned As Boolean = False
+        Dim result As Integer = Nothing
+        Dim pending1 As Exception = Nothing
+        Try
+            While Await messageEnumerator1.MoveNextAsync
+                Dim x = messageEnumerator1.Current
+                If x > 50 Then
+                    Exit While
+                End If
+
+                If x > limit Then
+                    result = x
+                    returned = True
+                    Exit Try
+                End If
+            End While
+        Catch failure3 As Exception
+            pending1 = failure3
+        End Try
+
+        If messageEnumerator1 IsNot Nothing Then
+            Await messageEnumerator1.DisposeAsync
+        End If
+
+        If pending1 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+        End If
+
+        If returned Then
+            Return result
+        End If
+
+        Return -1
     End Function
 End Class")
         End Sub

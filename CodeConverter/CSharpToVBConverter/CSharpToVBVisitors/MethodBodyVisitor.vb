@@ -1027,8 +1027,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Exit For
                         End If
                     ElseIf TypeOf stmt Is CSS.ForEachStatementSyntax Then
-                        stmtKind = VB.SyntaxKind.ExitForStatement
-                        blockKeyword = ForKeyword
+                        ' await foreach is a While loop
+                        Dim isAwaitLoop As Boolean = DirectCast(stmt, CSS.ForEachStatementSyntax).AwaitKeyword.IsKind(CS.SyntaxKind.AwaitKeyword)
+                        stmtKind = If(isAwaitLoop, VB.SyntaxKind.ExitWhileStatement, VB.SyntaxKind.ExitForStatement)
+                        blockKeyword = If(isAwaitLoop, WhileKeyword, ForKeyword)
                         Exit For
                     ElseIf TypeOf stmt Is CSS.SwitchStatementSyntax Then
                         stmtKind = VB.SyntaxKind.ExitSelectStatement
@@ -1070,8 +1072,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     If TypeOf stmt Is CSS.ForEachStatementSyntax OrElse TypeOf stmt Is CSS.ForEachVariableStatementSyntax Then
-                        statementKind = VB.SyntaxKind.ContinueForStatement
-                        blockKeyword = ForKeyword
+                        Dim isAwaitLoop As Boolean = TypeOf stmt Is CSS.ForEachStatementSyntax AndAlso DirectCast(stmt, CSS.ForEachStatementSyntax).AwaitKeyword.IsKind(CS.SyntaxKind.AwaitKeyword)
+                        statementKind = If(isAwaitLoop, VB.SyntaxKind.ContinueWhileStatement, VB.SyntaxKind.ContinueForStatement)
+                        blockKeyword = If(isAwaitLoop, WhileKeyword, ForKeyword)
                     End If
 
                     Dim forStatement As CSS.ForStatementSyntax = TryCast(stmt, CSS.ForStatementSyntax)
@@ -1348,7 +1351,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                     catchBlocks:=Nothing,
                                                                     finallyBlock,
                                                                     Factory.EndTryStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), TryKeyword)).WithTrailingEol
-                asyncBlock.Add(tryBlock)
+                If Me.CanMoveFinally(node, tryBlock) Then
+                    ' VB does not allow Await in a Finally
+                    asyncBlock.AddRange(Me.MoveAwaitOutOfFinally(node, tryBlock))
+                Else
+                    asyncBlock.Add(tryBlock)
+                End If
                 Return ReplaceStatementsWithMarkedStatements(node,
                                                              Factory.List(asyncBlock))
             End Function
@@ -2088,17 +2096,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                 )
                 Dim awaitInFinallyComment As Boolean = False
                 If block.FinallyBlock IsNot Nothing AndAlso block.FinallyBlock.Statements.Any(Function(s As StatementSyntax) ContainsAwait(s)) Then
-                    Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
-                    Dim hasJump As Boolean = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).Any(
-                        Function(n As SyntaxNode) TypeOf n Is ExitStatementSyntax OrElse TypeOf n Is ContinueStatementSyntax OrElse TypeOf n Is GoToStatementSyntax)
-                    If Not hasJump Then
-                        ' a Return is handled by remembering the value, as long as Exit Try leaves the right Try
-                        Dim returns As List(Of ReturnStatementSyntax) = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of ReturnStatementSyntax).ToList
-                        Dim hasValueUnused As Boolean
-                        Dim typeUnused As TypeSyntax = Nothing
-                        hasJump = returns.Any AndAlso (Not Me.TryGetReturnValueType(node, hasValueUnused, typeUnused) OrElse
-                            returns.Any(Function(r As ReturnStatementSyntax) TypeOf r.Parent Is SingleLineIfStatementSyntax OrElse TypeOf r.Parent Is SingleLineElseClauseSyntax OrElse r.Ancestors.OfType(Of TryBlockSyntax).Any(Function(t As TryBlockSyntax) Not t.Equals(withoutFinally) AndAlso withoutFinally.Contains(t))))
-                    End If
+                    Dim hasJump As Boolean = Not Me.CanMoveFinally(node, block)
                     If hasJump Then
                         awaitInFinallyComment = True
                     Else
@@ -2115,6 +2113,53 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return ReplaceOneStatementWithMarkedStatements(node, converted)
             End Function
 
+            ''' <summary>
+            ''' The code of a finally can follow the Try if nothing but a Return, which is remembered, leaves it.
+            ''' </summary>
+            Private Function CanMoveFinally(node As CS.CSharpSyntaxNode, block As TryBlockSyntax) As Boolean
+                Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
+                Dim inside As List(Of SyntaxNode) = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).ToList
+                For Each jump As SyntaxNode In inside
+                    If TypeOf jump Is GoToStatementSyntax Then
+                        Return False
+                    End If
+                    Dim isExit As Boolean = TypeOf jump Is ExitStatementSyntax
+                    If isExit OrElse TypeOf jump Is ContinueStatementSyntax Then
+                        ' fine as long as the loop or Select it leaves is inside the Try too
+                        Dim exitKind As VB.SyntaxKind = VB.VisualBasicExtensions.Kind(jump)
+                        Dim target As Func(Of SyntaxNode, Boolean) = Function(a As SyntaxNode) As Boolean
+                                                                         Select Case exitKind
+                                                                             Case VB.SyntaxKind.ExitWhileStatement, VB.SyntaxKind.ContinueWhileStatement
+                                                                                 Return TypeOf a Is WhileBlockSyntax
+                                                                             Case VB.SyntaxKind.ExitForStatement, VB.SyntaxKind.ContinueForStatement
+                                                                                 Return TypeOf a Is ForBlockSyntax OrElse TypeOf a Is ForEachBlockSyntax
+                                                                             Case VB.SyntaxKind.ExitDoStatement, VB.SyntaxKind.ContinueDoStatement
+                                                                                 Return TypeOf a Is DoLoopBlockSyntax
+                                                                             Case VB.SyntaxKind.ExitSelectStatement
+                                                                                 Return TypeOf a Is SelectBlockSyntax
+                                                                             Case Else
+                                                                                 Return False
+                                                                         End Select
+                                                                     End Function
+                        If Not jump.Ancestors().TakeWhile(Function(a As SyntaxNode) Not a.Equals(withoutFinally)).Any(target) Then
+                            Return False
+                        End If
+                    End If
+                Next
+                Dim returns As List(Of ReturnStatementSyntax) = inside.OfType(Of ReturnStatementSyntax).ToList
+                If Not returns.Any Then
+                    Return True
+                End If
+                Dim hasValueUnused As Boolean
+                Dim typeUnused As TypeSyntax = Nothing
+                If Not Me.TryGetReturnValueType(node, hasValueUnused, typeUnused) Then
+                    Return False
+                End If
+                ' Exit Try has to leave the Try that was converted, and a one line If can't take the extra statements
+                Return Not returns.Any(Function(r As ReturnStatementSyntax) TypeOf r.Parent Is SingleLineIfStatementSyntax OrElse TypeOf r.Parent Is SingleLineElseClauseSyntax OrElse
+                                           r.Ancestors().OfType(Of TryBlockSyntax).Any(Function(t As TryBlockSyntax) Not t.Equals(withoutFinally) AndAlso withoutFinally.Contains(t)))
+            End Function
+
             Private Shared Function ContainsAwait(catchBlock As CatchBlockSyntax) As Boolean
                 Return catchBlock.Statements.Any(Function(s As StatementSyntax) ContainsAwait(s))
             End Function
@@ -2127,7 +2172,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' VB does not allow Await in a Finally block. The exception of the Try is remembered, the code of
             ''' the Finally follows the End Try and then rethrows it.
             ''' </summary>
-            Private Function MoveAwaitOutOfFinally(node As CSS.TryStatementSyntax, block As TryBlockSyntax) As List(Of StatementSyntax)
+            Private Function MoveAwaitOutOfFinally(node As CS.CSharpSyntaxNode, block As TryBlockSyntax) As List(Of StatementSyntax)
                 Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
                 Dim hasValue As Boolean
                 Dim valueType As TypeSyntax = Nothing
@@ -2201,7 +2246,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' VB does not allow Await in a Catch block. The exception is remembered there, and the body
             ''' of the catch runs after the End Try, a Finally block then encloses all of it.
             ''' </summary>
-            Private Function MoveAwaitOutOfCatch(node As CSS.TryStatementSyntax, block As TryBlockSyntax) As List(Of StatementSyntax)
+            Private Function MoveAwaitOutOfCatch(node As CS.CSharpSyntaxNode, block As TryBlockSyntax) As List(Of StatementSyntax)
                 Dim declarations As New List(Of StatementSyntax)
                 Dim afterTry As New List(Of StatementSyntax)
                 Dim newCatchBlocks As New List(Of CatchBlockSyntax)
@@ -2251,7 +2296,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' The type a Return of the method around node has to supply, nothing for a Sub or a Task.
             ''' </summary>
-            Private Function TryGetReturnValueType(node As CSS.TryStatementSyntax, ByRef hasValue As Boolean, ByRef valueType As TypeSyntax) As Boolean
+            Private Function TryGetReturnValueType(node As CS.CSharpSyntaxNode, ByRef hasValue As Boolean, ByRef valueType As TypeSyntax) As Boolean
                 Dim method As IMethodSymbol = TryCast(_semanticModel.GetEnclosingSymbol(node.SpanStart), IMethodSymbol)
                 If method Is Nothing Then
                     Return False
@@ -2428,12 +2473,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitYieldStatement(node As CSS.YieldStatementSyntax) As SyntaxList(Of StatementSyntax)
                 ' A yield inside a local function makes that function an iterator, not the method around it
-                If Not node.Ancestors().Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax) Then
+                Dim ownYield As Boolean = Not node.Ancestors().Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
+                Dim channelName As String = If(ownYield, _nodesVisitor._asyncIteratorChannel, Nothing)
+                If ownYield AndAlso channelName Is Nothing Then
                     Me.IsIterator = True
                 End If
                 Dim stmt As StatementSyntax
                 If node.Expression Is Nothing Then
                     stmt = Factory.ReturnStatement.WithTrailingEol
+                ElseIf channelName IsNot Nothing Then
+                    ' an async iterator writes to the channel it returns
+                    Dim yielded As ExpressionSyntax = DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)
+                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(Factory.ParseExpression($"{channelName}.Writer.WriteAsync({yielded.WithoutTrivia})"))).WithTrailingEol
                 Else
                     stmt = Factory.YieldStatement(DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)).WithTrailingEol
                 End If

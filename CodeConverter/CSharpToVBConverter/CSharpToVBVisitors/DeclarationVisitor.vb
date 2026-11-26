@@ -828,8 +828,60 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Not block.Statements.TakeWhile(Function(s As CSS.StatementSyntax) s IsNot localFunction).Any(Function(s As CSS.StatementSyntax) MethodBodyVisitor.ContainsLocalFunctionReference(s, symbol, _semanticModel))
             End Function
 
+            ''' <summary>
+            ''' Name of the channel an async iterator writes its yielded values to, while its body is converted.
+            ''' </summary>
+            Friend _asyncIteratorChannel As String
+
+            Private Function IsAsyncStreamIterator(node As CSS.MethodDeclarationSyntax) As Boolean
+                If Not node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) OrElse node.Body Is Nothing Then
+                    Return False
+                End If
+                If Not node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
+                    Return False
+                End If
+                Dim returnType As INamedTypeSymbol = TryCast(TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)?.ReturnType, INamedTypeSymbol)
+                Return returnType IsNot Nothing AndAlso returnType.Name = "IAsyncEnumerable" AndAlso returnType.TypeArguments.Length = 1
+            End Function
+
+            ''' <summary>
+            ''' VB can't combine Async and Iterator. The body runs as an async function that writes every yielded value to a channel,
+            ''' the method returns what the channel reads. Unlike C# the body starts when the method is called and waits when the channel is full.
+            ''' </summary>
+            Private Function WrapAsyncStreamIterator(node As CSS.MethodDeclarationSyntax, methodBlock As VBS.MethodBlockSyntax, channelName As String) As VBS.MethodBlockSyntax
+                Dim elementType As String = DirectCast(DirectCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol).ReturnType, INamedTypeSymbol).TypeArguments(0).ConvertToType.ToString
+                Dim producerName As String = Me.GetUniqueVariableNameInScope(node, "producer", _usedIdentifiers)
+                Dim failureName As String = Me.GetUniqueVariableNameInScope(node, "failure", _usedIdentifiers)
+                Dim sourceName As String = Me.GetUniqueVariableNameInScope(node, "failureSource", _usedIdentifiers)
+                Dim template As String = $"Sub T(){vbCrLf}" &
+                    $"Dim {channelName} As System.Threading.Channels.Channel(Of {elementType}) = System.Threading.Channels.Channel.CreateBounded(Of {elementType})(1){vbCrLf}" &
+                    $"Dim {producerName} As Func(Of Task) = Async Function(){vbCrLf}" &
+                    $"Dim {failureName} As Exception = Nothing{vbCrLf}" &
+                    $"Try{vbCrLf}Placeholder(){vbCrLf}" &
+                    $"Catch {sourceName} As Exception{vbCrLf}{failureName} = {sourceName}{vbCrLf}" &
+                    $"Finally{vbCrLf}{channelName}.Writer.Complete({failureName}){vbCrLf}End Try{vbCrLf}End Function{vbCrLf}" &
+                    $"Call {producerName}(){vbCrLf}" &
+                    $"Return {channelName}.Reader.ReadAllAsync(){vbCrLf}End Sub{vbCrLf}"
+                Dim templateMethod As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit(template).DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
+                Dim placeholder As VBS.StatementSyntax = templateMethod.DescendantNodes().OfType(Of VBS.TryBlockSyntax).First.Statements(0)
+                Dim wrapped As VBS.MethodBlockSyntax = templateMethod.ReplaceNode(placeholder, methodBlock.Statements.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol))
+                Dim modifiers As SyntaxTokenList = Factory.TokenList(methodBlock.SubOrFunctionStatement.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword)))
+                Return methodBlock.WithSubOrFunctionStatement(methodBlock.SubOrFunctionStatement.WithModifiers(modifiers)).WithStatements(wrapped.Statements)
+            End Function
+
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
-                Dim convertedMethod As VB.VisualBasicSyntaxNode = Me.ConvertMethodDeclaration(node)
+                Dim savedChannel As String = _asyncIteratorChannel
+                Dim channelName As String = If(Me.IsAsyncStreamIterator(node), Me.GetUniqueVariableNameInScope(node, "channel", _usedIdentifiers), Nothing)
+                _asyncIteratorChannel = channelName
+                Dim convertedMethod As VB.VisualBasicSyntaxNode
+                Try
+                    convertedMethod = Me.ConvertMethodDeclaration(node)
+                Finally
+                    _asyncIteratorChannel = savedChannel
+                End Try
+                If channelName IsNot Nothing AndAlso TypeOf convertedMethod Is VBS.MethodBlockSyntax Then
+                    convertedMethod = Me.WrapAsyncStreamIterator(node, DirectCast(convertedMethod, VBS.MethodBlockSyntax), channelName)
+                End If
                 ' VB only allows Async on Subs and on Functions that return Task, so ValueTask becomes Task
                 Dim methodBlock As VBS.MethodBlockSyntax = TryCast(convertedMethod, VBS.MethodBlockSyntax)
                 If methodBlock IsNot Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) Then
@@ -892,7 +944,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax Then
                     Return FlagUnsupportedStatements(node, "ref return Functions", commentOutOriginalStatements:=True)
                 End If
-                If node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
+                If _asyncIteratorChannel Is Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
                     ' VB can't combine Async and Iterator
                     Return FlagUnsupportedStatements(node, "async iterators (async methods that yield)", commentOutOriginalStatements:=True)
                 End If
