@@ -701,11 +701,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     DirectCast(parentAsMemberAccessExpr.Expression, CSS.IdentifierNameSyntax)
                             If identifierExpr.Identifier.ToString = node.Identifier.ToString Then
                                 Dim isQualifiedName As Boolean = Not _usedIdentifiers.ContainsKey(node.Identifier.ToString())
+                                ' a field seen for the first time is still a field, it may need renaming
+                                Dim isField As Boolean = isQualifiedName AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IFieldSymbol
                                 Return Me.WrapTypedNameIfNecessary(
                                         Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier,
                                             node,
                                             isQualifiedName:=isQualifiedName,
-                                            isTypeName:=isQualifiedName)
+                                            isTypeName:=isQualifiedName AndAlso Not isField)
                                                                    ), node)
                             End If
                         End If

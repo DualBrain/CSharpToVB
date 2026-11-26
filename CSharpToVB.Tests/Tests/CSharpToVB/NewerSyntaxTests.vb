@@ -7959,6 +7959,116 @@ Public Class Q
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub FieldAndPropertyDifferByCase()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class Account
+{
+    private decimal balance; private readonly List<(DateTime At, decimal Delta, string Memo)> log = new();
+    public IReadOnlyList<(DateTime At, decimal Delta, string Memo)> Log => log;
+    public void Deposit(decimal amt, string memo = ""deposit"") { balance += amt; log.Add((DateTime.Now, amt, memo)); }
+    public void Other(decimal amt) { log.Add((DateTime.Now, amt, ""x"")); }
+}",
+"Imports System.Collections.Generic
+
+Public Class Account
+
+    Private balance As Decimal
+
+    Private ReadOnly _log As New List(Of (At As DateTime, Delta As Decimal, Memo As String))()
+
+    Public ReadOnly Property Log As IReadOnlyList(Of (At As DateTime, Delta As Decimal, Memo As String))
+        Get
+            Return _log
+        End Get
+    End Property
+
+    Public Sub Deposit(amt As Decimal, Optional memo1 As String = ""deposit"")
+        balance += amt
+        _log.Add((DateTime.Now, amt, memo1))
+    End Sub
+
+    Public Sub Other(amt As Decimal)
+        _log.Add((DateTime.Now, amt, ""x""))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub DefaultInterfaceMemberImplementation()
+            TestConversionCSharpToVisualBasic("public interface IShape { double Area { get; } string Name => GetType().Name; }
+public class Rect : IShape { public double Area => 1; public string Name => ""Rect!""; }",
+"Public Interface IShape
+
+    ReadOnly Property Area As Double
+    ' TODO: Visual Basic does not support default interface members.
+    ' Original statement:
+    ' string Name => GetType().Name;
+End Interface
+
+Public Class Rect
+    Implements IShape
+
+    Public ReadOnly Property Area As Double Implements IShape.Area
+        Get
+            Return 1
+        End Get
+    End Property
+
+    Public ReadOnly Property Name As String
+        Get
+            Return ""Rect!""
+        End Get
+    End Property
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub NullableRelationalComparison()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Linq;
+using System.Collections.Generic;
+public class U { public DateTime? LastLogin; public int? Hp; }
+public class N
+{
+    public U Player;
+    public bool Won() => Player?.Hp > 0;
+    public int Count(List<U> us, DateTime cutoff) => us.Count(u => u.LastLogin > cutoff);
+    public bool Has(int? a, int b) { if (a >= b) return true; return a < b; }
+}",
+"Imports System.Linq
+Imports System.Collections.Generic
+
+Public Class U
+
+    Public LastLogin As DateTime?
+
+    Public Hp As Integer?
+End Class
+
+Public Class N
+
+    Public Player As U
+
+    Public Function Won() As Boolean
+        Return (Player?.Hp > 0).GetValueOrDefault()
+    End Function
+
+    Public Function Count(us As List(Of U), cutoff As DateTime) As Integer
+        Return System.Linq.Enumerable.Count(us, Function(u1) (u1.LastLogin > cutoff).GetValueOrDefault())
+    End Function
+
+    Public Function Has(a As Integer?, b As Integer) As Boolean
+        If a >= b Then
+            Return True
+        End If
+
+        Return (a < b).GetValueOrDefault()
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

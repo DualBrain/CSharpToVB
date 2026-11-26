@@ -1216,7 +1216,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Return WithVbPrecedence(Me.ConvertBinaryExpression(node))
+                Dim converted As VB.VisualBasicSyntaxNode = WithVbPrecedence(Me.ConvertBinaryExpression(node))
+                If node.IsKind(CS.SyntaxKind.LessThanExpression, CS.SyntaxKind.LessThanOrEqualExpression, CS.SyntaxKind.GreaterThanExpression, CS.SyntaxKind.GreaterThanOrEqualExpression) AndAlso
+                   (IsNullableValueType(node.Left) OrElse IsNullableValueType(node.Right)) AndAlso TypeOf converted Is ExpressionSyntax AndAlso Not IsConditionOfStatement(node) Then
+                    ' A comparison with a missing value is False in C#, in VB it is Nothing
+                    Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.ParenthesizedExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia), Factory.IdentifierName("GetValueOrDefault")), Factory.ArgumentList()).WithTriviaFrom(converted)
+                End If
+                Return converted
+            End Function
+
+            Private Function IsNullableValueType(expression As CSS.ExpressionSyntax) As Boolean
+                Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
+                Return type IsNot Nothing AndAlso type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T
+            End Function
+
+            Private Shared Function IsConditionOfStatement(node As CSS.ExpressionSyntax) As Boolean
+                Dim parent As SyntaxNode = node.Parent
+                Return TypeOf parent Is CSS.IfStatementSyntax OrElse TypeOf parent Is CSS.WhileStatementSyntax OrElse TypeOf parent Is CSS.DoStatementSyntax
             End Function
 
             Private Function ConvertBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
