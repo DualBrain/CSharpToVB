@@ -219,6 +219,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Case TypeOf pattern Is CSS.DeclarationPatternSyntax AndAlso Not TypeOf pattern.Parent Is CSS.SwitchExpressionArmSyntax AndAlso _patternBindings IsNot Nothing
                         Dim declaration As CSS.DeclarationPatternSyntax = DirectCast(pattern, CSS.DeclarationPatternSyntax)
                         Dim declaredType As VBS.TypeSyntax = DirectCast(declaration.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia
+                        Dim declarationOperation As IDeclarationPatternOperation = TryCast(_semanticModel.GetOperation(declaration), IDeclarationPatternOperation)
+                        If declarationOperation IsNot Nothing AndAlso declarationOperation.InputType IsNot Nothing AndAlso declarationOperation.InputType.IsValueType AndAlso
+                           SymbolEqualityComparer.Default.Equals(declarationOperation.InputType, declarationOperation.MatchedType) Then
+                            ' a value of exactly this type always matches
+                            condition = "True"
+                            Return Me.TryAddBinding(declaration.Designation, declaredType, subject, "")
+                        End If
                         condition = $"TypeOf {subject} Is {declaredType}"
                         Return Me.TryAddBinding(declaration.Designation, declaredType, $"DirectCast({subject}, {declaredType})", condition)
 
@@ -423,6 +430,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return True
             End Function
 
+            ''' <summary>
+            ''' The condition of a pattern inside another one, variables it declares can only be read once what came before it holds.
+            ''' </summary>
+            Private Function TryGetSubpatternCondition(subject As String, pattern As CSS.PatternSyntax, before As List(Of String), ByRef condition As String) As Boolean
+                Dim savedGuard As String = _patternGuard
+                If before.Count > 0 Then
+                    _patternGuard = JoinGuard(_patternGuard, String.Join(" AndAlso ", before))
+                End If
+                Try
+                    Return Me.TryGetPatternCondition(subject, pattern, condition)
+                Finally
+                    _patternGuard = savedGuard
+                End Try
+            End Function
+
             Private Function TryGetRecursivePatternCondition(subject As String, pattern As CSS.RecursivePatternSyntax, ByRef condition As String) As Boolean
                 ' { X: 1 } p declares a variable, leave that to the caller
                 If pattern.Designation IsNot Nothing Then
@@ -448,7 +470,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 If pattern.PositionalPatternClause IsNot Nothing Then
                     Dim positional As SeparatedSyntaxList(Of CSS.SubpatternSyntax) = pattern.PositionalPatternClause.Subpatterns
-                    Dim tupleType As INamedTypeSymbol = TryCast(inputType, INamedTypeSymbol)
+                    Dim matchedType As ITypeSymbol = If(patternOperation.MatchedType, inputType)
+                    Dim tupleType As INamedTypeSymbol = TryCast(matchedType, INamedTypeSymbol)
                     For Each e As IndexClass(Of CSS.SubpatternSyntax) In positional.WithIndex
                         Dim memberName As String = Nothing
                         If patternOperation.DeconstructSymbol IsNot Nothing Then
@@ -458,7 +481,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             End If
                             memberName = deconstructMethod.Parameters.ElementAtOrDefault(e.Index)?.Name
                             ' Records name the Deconstruct parameters after their properties; for anything else we can't be sure
-                            If memberName Is Nothing OrElse Not inputType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso String.Equals(m.Name, memberName, StringComparison.Ordinal)) Then
+                            If memberName Is Nothing OrElse Not matchedType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso String.Equals(m.Name, memberName, StringComparison.Ordinal)) Then
                                 Return False
                             End If
                         ElseIf tupleType IsNot Nothing AndAlso tupleType.IsTupleType Then
@@ -468,10 +491,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return False
                         End If
                         Dim subCondition As String = Nothing
-                        If Not Me.TryGetPatternCondition($"{subject}.{memberName}", e.Value.Pattern, subCondition) Then
+                        If Not Me.TryGetSubpatternCondition($"{subject}.{memberName}", e.Value.Pattern, parts, subCondition) Then
                             Return False
                         End If
-                        parts.Add(subCondition)
+                        If subCondition <> "True" Then
+                            parts.Add(subCondition)
+                        End If
                     Next
                 End If
 
@@ -481,10 +506,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return False
                         End If
                         Dim subCondition As String = Nothing
-                        If Not Me.TryGetPatternCondition($"{subject}.{subpattern.ExpressionColon.Expression}", subpattern.Pattern, subCondition) Then
+                        If Not Me.TryGetSubpatternCondition($"{subject}.{subpattern.ExpressionColon.Expression}", subpattern.Pattern, parts, subCondition) Then
                             Return False
                         End If
-                        parts.Add(subCondition)
+                        If subCondition <> "True" Then
+                            parts.Add(subCondition)
+                        End If
                     Next
                 End If
 

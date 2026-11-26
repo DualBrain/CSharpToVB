@@ -1852,9 +1852,9 @@ Public Module Sw
         Select Case True
             Case patternSubject.a = 0 AndAlso patternSubject.b = 0
                 tempVar2 = ""origin""
-            Case True AndAlso patternSubject.b = 0
+            Case patternSubject.b = 0
                 tempVar2 = ""x-axis""
-            Case patternSubject.a = 0 AndAlso True
+            Case patternSubject.a = 0
                 tempVar2 = ""y-axis""
             Case Else
                 tempVar2 = ""other""
@@ -9134,6 +9134,155 @@ Public Class R
         r1.Use()
         Console.WriteLine(r1.Dump() & "" "" & r1.Peek(1))
     End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub PositionalPatternVariables()
+            TestConversionCSharpToVisualBasic("using System;
+public readonly record struct Pt(int X, int Y);
+public class Shape { public int W; public int H; public void Deconstruct(out int w, out int h) { w = W; h = H; } }
+public class T
+{
+    public static string A(Pt p) => p switch
+    {
+        (0, 0) => ""origin"",
+        (var x, 0) => $""on x {x}"",
+        (0, var y) => $""on y {y}"",
+        (var x, var y) when x == y => $""diag {x}"",
+        (int x, int y) => $""pt {x},{y}""
+    };
+    public static int B(Pt p) { if (p is (var x, var y)) return x + y; return 0; }
+    public static int C(Pt p) { if (p is { X: var x, Y: > 0 }) return x; return -1; }
+    public static string D(object o)
+    {
+        switch (o)
+        {
+            case Pt(var x, var y) when x > y: return ""wide "" + x;
+            case Pt { X: var a } : return ""pt "" + a;
+            case Shape(var w, var h): return $""shape {w}x{h}"";
+            default: return ""other"";
+        }
+    }
+    public static string E(Shape s) => s is Shape { W: var w, H: var h } ? $""{w}:{h}"" : ""none"";
+    public static string F(Pt p) => p is (var x, var y) && x > y ? ""gt"" : ""le"";
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Imports System.Runtime.InteropServices
+
+Public Structure Pt
+
+    Public Property X As Integer
+    Public Property Y As Integer
+    Sub New(X As Integer, Y As Integer)
+        Me.X = X
+        Me.Y = Y
+    End Sub
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        If Not TypeOf anotherObject Is Pt Then Return False
+        Return Me.Equals(DirectCast(anotherObject, Pt))
+    End Function
+    Public Overloads Function Equals(anotherRecord As Pt) As Boolean
+        If Not Me.X.Equals(anotherRecord.X) Then Return False
+        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        Return True
+    End Function
+    Public Overrides Function GetHashCode() As Integer
+        Return HashCode.Combine(Me.X, Me.Y)
+    End Function
+    Public Overrides Function ToString() As String
+        Return $""Pt = {{ X = {Me.X}, Y = {Me.Y} }}""
+    End Function
+
+End Structure
+
+Public Class Shape
+
+    Public W As Integer
+
+    Public H As Integer
+
+    Public Sub Deconstruct(<Out> ByRef w1 As Integer, <Out> ByRef h1 As Integer)
+        w1 = W
+        h1 = H
+    End Sub
+End Class
+
+Public Class T
+
+    Public Shared Function A(p As Pt) As String
+        Dim tempVar As String
+        Select Case True
+            Case p.X = 0 AndAlso p.Y = 0
+                tempVar = ""origin""
+            Case p.Y = 0
+                Dim x As Integer = p.X
+                tempVar = $""on x {x}""
+            Case p.X = 0
+                Dim y As Integer = p.Y
+                tempVar = $""on y {y}""
+            Case (p.X) = (p.Y)
+                Dim x As Integer = p.X
+                Dim y As Integer = p.Y
+                tempVar = $""diag {x}""
+            Case Else
+                Dim x As Integer = p.X
+                Dim y As Integer = p.Y
+                tempVar = $""pt {x},{y}""
+        End Select
+
+        Return tempVar
+    End Function
+
+    Public Shared Function B(p As Pt) As Integer
+        Dim x As Integer = p.X
+        Dim y As Integer = p.Y
+        If True Then
+            Return x + y
+        End If
+
+        Return 0
+    End Function
+
+    Public Shared Function C(p As Pt) As Integer
+        Dim x As Integer = p.X
+        If p.Y > 0 Then
+            Return x
+        End If
+
+        Return -1
+    End Function
+
+    Public Shared Function D(o As Object) As String
+        Select Case True
+            Case TypeOf o Is Pt AndAlso (DirectCast(o, Pt).X) > (DirectCast(o, Pt).Y)
+                Dim x As Integer = DirectCast(o, Pt).X
+                Dim y As Integer = DirectCast(o, Pt).Y
+                Return ""wide "" & x
+            Case TypeOf o Is Pt
+                Dim a1 As Integer = DirectCast(o, Pt).X
+                Return ""pt "" & a1
+            ' TODO TASK: VB has no equivalent to the C# 'Recursive Pattern(Shape(var w, var h)) in 'case' statements:
+            ' Original statement:
+            ' case Shape(var w, var h): return $""shape {w}x{h}"";
+            Case Nothing
+                Return $""shape {w}x{h}""
+            Case Else
+                Return ""other""
+        End Select
+    End Function
+
+    Public Shared Function E(s As Shape) As String
+        Dim w As Integer = If(TypeOf s Is Shape, s.W, Nothing)
+        Dim h As Integer = If(TypeOf s Is Shape, s.H, Nothing)
+        Return If(TypeOf s Is Shape, $""{w}:{h}"", ""none"")
+    End Function
+
+    Public Shared Function F(p As Pt) As String
+        Dim x As Integer = p.X
+        Dim y As Integer = p.Y
+        Return If((True) AndAlso x > y, ""gt"", ""le"")
+    End Function
 End Class")
         End Sub
 
