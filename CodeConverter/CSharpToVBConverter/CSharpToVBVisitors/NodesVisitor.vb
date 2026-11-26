@@ -306,6 +306,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         options = New SyntaxList(Of VBS.OptionStatementSyntax)
                     Else
                         _membersList = _membersList.AddRange(ReplaceOneStatementWithMarkedStatements(m, statement))
+                        Dim staticsClass As VBS.StatementSyntax = Nothing
+                        If TypeOf m Is CSS.InterfaceDeclarationSyntax AndAlso _interfaceCompanions.TryGetValue(m, staticsClass) Then
+                            _membersList = _membersList.Add(staticsClass)
+                        End If
                     End If
                 Next
 

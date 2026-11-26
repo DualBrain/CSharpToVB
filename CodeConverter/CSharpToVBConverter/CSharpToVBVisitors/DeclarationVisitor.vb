@@ -1491,7 +1491,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    (node.Modifiers.Any(CS.SyntaxKind.AbstractKeyword) OrElse node.Modifiers.Any(CS.SyntaxKind.VirtualKeyword)) Then
                     Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
                 End If
-                If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) Then
+                If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not _convertingInterfaceStatics Then
                     Return FlagUnsupportedStatements(node, "static interface members", commentOutOriginalStatements:=True)
                 End If
                 If node.DescendantNodes().OfType(Of CSS.FieldExpressionSyntax).Any Then
@@ -1713,7 +1713,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     End If
                     ' TODO find better way to find out if we are in interface
-                    If node.IsParentKind(CS.SyntaxKind.InterfaceDeclaration) Then
+                    If node.IsParentKind(CS.SyntaxKind.InterfaceDeclaration) AndAlso Not _convertingInterfaceStatics Then
                         context = TokenContext.InterfaceOrModule
                     End If
                     Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(csModifiers, localIsModule, context).ToList

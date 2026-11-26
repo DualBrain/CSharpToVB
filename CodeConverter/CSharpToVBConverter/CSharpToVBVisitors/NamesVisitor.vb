@@ -640,6 +640,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return aliased.Accept(Me).WithConvertedTriviaFrom(node)
                     End If
                 End If
+                Dim qualifiedStatic As VB.VisualBasicSyntaxNode = Nothing
+                If Not (TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.MemberAccessExpressionSyntax).Name Is node) AndAlso
+                   Not TypeOf node.Parent Is CSS.NameColonSyntax AndAlso Me.TryQualifyInterfaceStatic(node, qualifiedStatic) Then
+                    Return qualifiedStatic
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertIdentifierName(node)
                 If TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse TypeOf node.Parent Is CSS.NameColonSyntax Then
                     Return converted

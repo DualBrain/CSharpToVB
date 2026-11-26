@@ -2728,6 +2728,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitMemberAccessExpression(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim qualifiedStatic As VB.VisualBasicSyntaxNode = Nothing
+                If Me.TryQualifyInterfaceStatic(node, qualifiedStatic) Then
+                    Return qualifiedStatic
+                End If
                 Return Me.WithNativeIntegerConversion(node, Me.ConvertMemberAccessAsValue(node))
             End Function
 

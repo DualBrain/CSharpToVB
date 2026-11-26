@@ -527,6 +527,9 @@ End Function
                     End If
                 Next
 
+                For Each nestedMember As CSS.MemberDeclarationSyntax In node.Members
+                    Me.AddInterfaceStaticsClass(nestedMember, members)
+                Next
                 members.AddRange(Me.GetDefaultInterfaceMemberImplementations(node))
                 members.AddRange(Me.PatchInlineHelpers(node, Me.IsModule))
 
@@ -813,7 +816,10 @@ End Function
                 Dim members As New List(Of VBS.StatementSyntax)
                 For Each e As IndexClass(Of CSS.MemberDeclarationSyntax) In node.Members.WithIndex
                     Dim statementNode As VBS.StatementSyntax
-                    If HasInterfaceMemberBody(e.Value) Then
+                    If IsInterfaceStaticMember(e.Value) Then
+                        ' moved to the class that holds the static members of the interface
+                        Continue For
+                    ElseIf HasInterfaceMemberBody(e.Value) Then
                         ' VB interfaces can't contain implementations
                         statementNode = Me.ConvertDefaultInterfaceMember(e.Value)
                     Else
@@ -834,6 +840,10 @@ End Function
                         members.Add(statementNode)
                     End If
                 Next
+                Dim staticsClass As VBS.StatementSyntax = Me.BuildInterfaceStaticsClass(node, modifiers)
+                If staticsClass IsNot Nothing Then
+                    _interfaceCompanions(node) = staticsClass
+                End If
                 Dim identifier As SyntaxToken = Me.GenerateSafeVbToken(node.Identifier, node)
                 Dim typeParameterList As VBS.TypeParameterListSyntax = DirectCast(node.TypeParameterList?.Accept(Me), VBS.TypeParameterListSyntax)
                 Dim statementLeadingTrivia As SyntaxTriviaList
@@ -895,8 +905,9 @@ End Function
                         item = item.WithPrependedLeadingTrivia(newOpenBraceTrivia)
                     End If
                     members.Add(item)
+                    Me.AddInterfaceStaticsClass(e.Value, members)
                     If e.IsLast Then
-                        members(e.Index) = members.Last.
+                        members(members.Count - 1) = members.Last.
                             WithAppendedTrailingTrivia(node.CloseBraceToken.LeadingTrivia.ConvertTriviaList()).
                             WithAppendedTrailingTrivia(node.CloseBraceToken.TrailingTrivia.ConvertTriviaList())
                     End If
@@ -939,6 +950,7 @@ End Function
                         members.Add(Factory.EmptyStatement.WithConvertedTriviaFrom(m))
                     Else
                         members.AddRange(ReplaceOneStatementWithMarkedStatements(m, item))
+                        Me.AddInterfaceStaticsClass(m, members)
                     End If
                 Next
 

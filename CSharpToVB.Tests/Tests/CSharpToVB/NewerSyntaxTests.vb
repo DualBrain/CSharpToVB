@@ -3839,15 +3839,17 @@ public class Log33 : ILog33
 
     Sub Log(m As String)
     Sub Warn(m As String)
-    ' TODO: Visual Basic does not support static interface members.
-    ' Original statement:
-    ' static string Prefix { get; set; } = "">"";
-
-    ' TODO: Visual Basic does not support default interface members.
-    ' Original statement:
-    ' static void Hello() => Console.WriteLine(""hi"");
 
 End Interface
+
+Public NotInheritable Class ILog33Statics
+
+    Shared Property Prefix As String = "">""
+
+    Shared Sub Hello()
+        Call Console.WriteLine(""hi"")
+    End Sub
+End Class
 
 Public Class Log33
     Implements ILog33
@@ -9726,6 +9728,103 @@ Public Class T
         Console.WriteLine(d.Level)
     End Sub
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub StaticInterfaceMembers()
+            TestConversionCSharpToVisualBasic("using System;
+namespace Demo
+{
+    public interface ILogger
+    {
+        const int MaxLevel = 3;
+        static string Tag = ""tag"";
+        static int Count { get; set; } = 10;
+        string Name { get; }
+        void Log(string m) => Console.WriteLine(Tag + "":"" + Name + "":"" + m + "":"" + Count);
+        static string Describe() => ""ILogger "" + Tag + MaxLevel;
+        static ILogger Create(string label) => new Named(label);
+        static void Bump() { Count++; Tag = Tag + ""!""; }
+    }
+    public class Named : ILogger
+    {
+        public Named(string label) { Name = label; }
+        public string Name { get; }
+    }
+    public class T
+    {
+        public static void Main()
+        {
+            Console.WriteLine(ILogger.Describe());
+            ILogger l = ILogger.Create(""x"");
+            l.Log(""hi"");
+            ILogger.Bump();
+            ILogger.Count += 5;
+            Console.WriteLine(ILogger.Count + "" "" + ILogger.Tag + "" "" + ILogger.MaxLevel);
+            l.Log(""again"");
+            Console.WriteLine(Demo.ILogger.Describe());
+        }
+    }
+}",
+"Namespace Demo
+
+    Public Interface ILogger
+
+        ReadOnly Property Name As String
+        Sub Log(m As String)
+
+    End Interface
+
+    Public NotInheritable Class ILoggerStatics
+
+        Public Const MaxLevel As Integer = 3
+
+        Public Shared Tag As String = ""tag""
+
+        Shared Property Count As Integer = 10
+
+        Shared Function Describe() As String
+            Return ""ILogger "" & ILoggerStatics.Tag & ILoggerStatics.MaxLevel
+        End Function
+
+        Shared Function Create(label As String) As ILogger
+            Return New Named(label)
+        End Function
+
+        Shared Sub Bump()
+            ILoggerStatics.Count += 1
+            ILoggerStatics.Tag = ILoggerStatics.Tag & ""!""
+        End Sub
+    End Class
+
+    Public Class Named
+        Implements ILogger
+
+        Public Sub New(label As String)
+            Name = label
+        End Sub
+
+        Public ReadOnly Property Name As String Implements Demo.ILogger.Name
+
+        Public Sub Log(m As String) Implements Demo.ILogger.Log
+            Call Console.WriteLine(ILoggerStatics.Tag & "":"" & Name & "":"" & m & "":"" & ILoggerStatics.Count)
+        End Sub
+    End Class
+
+    Public Class T
+
+        Public Shared Sub Main()
+            Console.WriteLine(ILoggerStatics.Describe())
+            Dim l = ILoggerStatics.Create(""x"")
+            l.Log(""hi"")
+            ILoggerStatics.Bump()
+            ILoggerStatics.Count += 5
+            Console.WriteLine(ILoggerStatics.Count & "" "" & ILoggerStatics.Tag & "" "" & ILoggerStatics.MaxLevel)
+            l.Log(""again"")
+            Console.WriteLine(Demo.ILoggerStatics.Describe())
+        End Sub
+    End Class
+End Namespace")
         End Sub
 
     End Class
