@@ -306,6 +306,14 @@ Public Module StatementMarker
                 Return stmtWithIssues
             End If
 
+            If TypeOf stmtWithIssues Is CSS.ExpressionSyntax AndAlso TypeOf stmtWithIssues.Parent Is CSS.AnonymousFunctionExpressionSyntax AndAlso
+               DirectCast(stmtWithIssues.Parent, CSS.AnonymousFunctionExpressionSyntax).ExpressionBody Is stmtWithIssues AndAlso
+               stmtWithIssues.DescendantNodesAndSelf(Function(n As SyntaxNode) Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).Any(
+                   Function(n As SyntaxNode) TypeOf n Is CSS.DeclarationPatternSyntax OrElse TypeOf n Is CSS.VarPatternSyntax OrElse TypeOf n Is CSS.DeclarationExpressionSyntax) Then
+                ' A pattern variable of an expression bodied lambda is declared inside that lambda, the lambda parameters are not visible outside it
+                Return stmtWithIssues
+            End If
+
             If TypeOf stmtWithIssues Is CSS.StatementSyntax Then
                 Dim stmtWithIssueParent As SyntaxNode = stmtWithIssues.Parent
                 While stmtWithIssueParent.IsKind(CS.SyntaxKind.ElseClause)

@@ -7912,6 +7912,53 @@ Public Class P
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub LambdaBodiesWithHoistedParts()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+public class P { public string Last; public int Age; }
+public class Q
+{
+    private readonly List<P> people = new List<P>();
+    public Dictionary<string, List<P>> ByInitial() => people.GroupBy(p => (p.Last ?? ""?"").Substring(0, 1).ToUpper()).ToDictionary(g => g.Key, g => g.ToList());
+    public Action<object> Adder() => _ => people.Add(new P { Last = ""New"", Age = 18 });
+    public Predicate<object> Has() => p => p is P x && people.Contains(x);
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Public Class P
+
+    Public Last As String
+
+    Public Age As Integer
+End Class
+
+Public Class Q
+
+    Private ReadOnly people As New List(Of P)
+
+    Public Function ByInitial() As Dictionary(Of String, List(Of P))
+        Return people.GroupBy(Function(p1) (If(p1.Last, ""?"")).Substring(0, 1).ToUpper()).ToDictionary(Function(g) g.Key, Function(g) g.ToList())
+    End Function
+
+    Public Function Adder() As Action(Of Object)
+        Return Sub()
+                   people.Add(New P With
+                       {.Last = ""New"", .Age = 18})
+               End Sub
+    End Function
+
+    Public Function Has() As Predicate(Of Object)
+        Return Function(p1)
+                   Dim x As P = TryCast(p1, P)
+                   Return x IsNot Nothing AndAlso people.Contains(x)
+               End Function
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

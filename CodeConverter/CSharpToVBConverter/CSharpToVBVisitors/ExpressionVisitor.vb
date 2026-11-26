@@ -193,6 +193,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim step1 As VB.SyntaxKind = If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement)
                             body = Factory.AssignmentStatement(step1, DirectCast(If(TypeOf cSharpNode Is CSS.PostfixUnaryExpressionSyntax, DirectCast(cSharpNode, CSS.PostfixUnaryExpressionSyntax).Operand, DirectCast(cSharpNode, CSS.PrefixUnaryExpressionSyntax).Operand).Accept(Me), ExpressionSyntax), step1.GetOperatorToken(isReferenceType:=False), OneExpression)
                         End If
+                        If TypeOf cSharpNode Is CSS.ExpressionSyntax AndAlso TypeOf body Is ExpressionSyntax Then
+                            ' Declarations hoisted out of an expression bodied lambda (pattern variables) go inside it
+                            Dim bodyStatement As StatementSyntax = If(isFunction, DirectCast(Factory.ReturnStatement(DirectCast(body, ExpressionSyntax)), StatementSyntax), Factory.ExpressionStatement(DirectCast(body, ExpressionSyntax)))
+                            Dim marked As SyntaxList(Of StatementSyntax) = ReplaceStatementsWithMarkedStatements(cSharpNode, Factory.SingletonList(bodyStatement))
+                            If marked.Count > 1 Then
+                                statements = Me.AdjustUsingIfNeeded(Factory.List(marked.Select(Function(s As StatementSyntax) s.WithTrailingEol)))
+                                Return Factory.MultiLineLambdaExpression(If(isFunction, VB.SyntaxKind.MultiLineFunctionLambdaExpression, VB.SyntaxKind.MultiLineSubLambdaExpression), lambdaHeader.WithAsClause(Nothing).WithTrailingEol, statements, If(isFunction, Factory.EndFunctionStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), FunctionKeyword), Factory.EndSubStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SubKeyword))).WithConvertedTriviaFrom(node)
+                            End If
+                        End If
                         If TypeOf block Is CSS.ThrowExpressionSyntax Then
                             statements = Factory.SingletonList(DirectCast(body, StatementSyntax).WithTrailingEol)
                             statements = Me.AdjustUsingIfNeeded(statements)
@@ -251,6 +260,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If body.ToFullString.Contains(vbCrLf, StringComparison.OrdinalIgnoreCase) Then
                             If TypeOf body Is StatementSyntax Then
                                 statements = Factory.SingletonList(CType(body, StatementSyntax))
+                            ElseIf Not isFunction Then
+                                ' A Sub has no value to return
+                                statements = Factory.SingletonList(Of StatementSyntax)(Factory.ExpressionStatement(CType(body, ExpressionSyntax)))
                             Else
                                 statements = Factory.SingletonList(Of StatementSyntax)(Factory.ReturnStatement(CType(body, ExpressionSyntax)))
                             End If
@@ -2786,9 +2798,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return expr.WithTrailingTrivia(SpaceTrivia)
                 End If
                 Dim declarationToBeAdded As LocalDeclarationStatementSyntax
-                If TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse
+                ' A temporary hoisted out of an expression bodied lambda would lose the lambda parameters
+                Dim insideExpressionLambda As Boolean = node.Ancestors().TakeWhile(Function(a As SyntaxNode) Not TypeOf a Is CSS.StatementSyntax).OfType(Of CSS.AnonymousFunctionExpressionSyntax).Any
+                If Not insideExpressionLambda AndAlso (TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse
                     TypeOf node.Parent Is CSS.ElementAccessExpressionSyntax OrElse
-                    TypeOf node.Parent Is CSS.ConditionalAccessExpressionSyntax Then
+                    TypeOf node.Parent Is CSS.ConditionalAccessExpressionSyntax) Then
                     ' statement with issues points to "statement" Probably an Expression statement. If this is part of a single Line If we need to go higher
                     Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                     ' statement with issues points to "statement" Probably an Expression statement. If this is part of an ElseIf we need to go higher
