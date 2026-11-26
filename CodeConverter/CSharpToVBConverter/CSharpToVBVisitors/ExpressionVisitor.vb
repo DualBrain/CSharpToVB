@@ -1015,7 +1015,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     ' Handle assignment to a Tuple of Variables that already exist
-                    If node.Left.IsKind(CS.SyntaxKind.TupleExpression) Then
+                    If node.Left.IsKind(CS.SyntaxKind.TupleExpression) AndAlso Me.TryAddNestedTupleAssignment(node, rightTypeInfo.Type, initializer, statementList) Then
+                        ' (int a, (string b, double c)) = ... was written out item by item
+                    ElseIf node.Left.IsKind(CS.SyntaxKind.TupleExpression) Then
                         Dim leftTupleNode As TupleExpressionSyntax = DirectCast(CType(node.Left.Accept(Me), ExpressionSyntax).WithConvertedTriviaFrom(node.Left), TupleExpressionSyntax)
 
                         variableNames = New List(Of String)
@@ -1929,6 +1931,61 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         statementList = statementList.Add(FactoryDimStatement(e.Value.Accept(Me).ToString, asClause:=Nothing, Factory.EqualsValue(itemAccess)))
                     End If
                 Next
+            End Sub
+
+            ''' <summary>
+            ''' (int a, (string b, double c)) = tuple: a temporary holds the tuple and every variable is taken from its items
+            ''' </summary>
+            Private Function TryAddNestedTupleAssignment(node As CSS.AssignmentExpressionSyntax, rightType As ITypeSymbol, initializer As EqualsValueSyntax, ByRef statementList As SyntaxList(Of StatementSyntax)) As Boolean
+                Dim leftTuple As CSS.TupleExpressionSyntax = DirectCast(node.Left, CSS.TupleExpressionSyntax)
+                If Not leftTuple.Arguments.Any(Function(a As CSS.ArgumentSyntax) a.Expression.IsKind(CS.SyntaxKind.TupleExpression) OrElse
+                                                   (TypeOf a.Expression Is CSS.DeclarationExpressionSyntax AndAlso TypeOf DirectCast(a.Expression, CSS.DeclarationExpressionSyntax).Designation Is CSS.ParenthesizedVariableDesignationSyntax)) Then
+                    Return False
+                End If
+                If rightType Is Nothing OrElse Not rightType.IsTupleType OrElse rightType.IsErrorType Then
+                    Return False
+                End If
+                Dim tempName As String = Me.GetUniqueVariableNameInScope(node, "TupleTempVar", _usedIdentifiers)
+                statementList = statementList.Add(FactoryDimStatement(tempName, Factory.SimpleAsClause(rightType.ConvertToType), initializer))
+                Me.AddTupleItems(node, leftTuple, tempName, rightType, statementList)
+                Return True
+            End Function
+
+            Private Sub AddTupleItems(node As CS.CSharpSyntaxNode, leftTuple As CSS.TupleExpressionSyntax, access As String, tupleType As ITypeSymbol, ByRef statementList As SyntaxList(Of StatementSyntax))
+                Dim elements As System.Collections.Immutable.ImmutableArray(Of IFieldSymbol) = DirectCast(tupleType, INamedTypeSymbol).TupleElements
+                For index As Integer = 0 To leftTuple.Arguments.Count - 1
+                    Dim itemAccess As String = $"{access}.Item{index + 1}"
+                    Dim itemType As ITypeSymbol = elements(index).Type
+                    Dim target As CSS.ExpressionSyntax = leftTuple.Arguments(index).Expression
+                    If TypeOf target Is CSS.TupleExpressionSyntax Then
+                        If itemType.IsTupleType Then
+                            Me.AddTupleItems(node, DirectCast(target, CSS.TupleExpressionSyntax), itemAccess, itemType, statementList)
+                        End If
+                    ElseIf TypeOf target Is CSS.DeclarationExpressionSyntax Then
+                        Me.AddDesignationItems(node, DirectCast(target, CSS.DeclarationExpressionSyntax).Designation, itemAccess, itemType, statementList)
+                    ElseIf target.IsKind(CS.SyntaxKind.IdentifierName) AndAlso TypeOf _semanticModel.GetSymbolInfo(target).Symbol Is IDiscardSymbol Then
+                        Continue For
+                    Else
+                        statementList = statementList.Add(Factory.SimpleAssignmentStatement(CType(target.Accept(Me), ExpressionSyntax).WithoutTrivia, Factory.ParseExpression(itemAccess)).WithTrailingEol)
+                    End If
+                Next
+            End Sub
+
+            Private Sub AddDesignationItems(node As CS.CSharpSyntaxNode, designation As CSS.VariableDesignationSyntax, access As String, itemType As ITypeSymbol, ByRef statementList As SyntaxList(Of StatementSyntax))
+                Dim singleVariable As CSS.SingleVariableDesignationSyntax = TryCast(designation, CSS.SingleVariableDesignationSyntax)
+                If singleVariable IsNot Nothing Then
+                    Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(singleVariable), ILocalSymbol)
+                    Dim variableType As ITypeSymbol = If(local Is Nothing, itemType, local.Type)
+                    statementList = statementList.Add(FactoryDimStatement(Me.GenerateSafeVbToken(singleVariable.Identifier, node), Factory.SimpleAsClause(variableType.ConvertToType), Factory.EqualsValue(Factory.ParseExpression(access))))
+                    Return
+                End If
+                Dim parenthesized As CSS.ParenthesizedVariableDesignationSyntax = TryCast(designation, CSS.ParenthesizedVariableDesignationSyntax)
+                If parenthesized IsNot Nothing AndAlso itemType.IsTupleType Then
+                    Dim elements As System.Collections.Immutable.ImmutableArray(Of IFieldSymbol) = DirectCast(itemType, INamedTypeSymbol).TupleElements
+                    For index As Integer = 0 To parenthesized.Variables.Count - 1
+                        Me.AddDesignationItems(node, parenthesized.Variables(index), $"{access}.Item{index + 1}", elements(index).Type, statementList)
+                    Next
+                End If
             End Sub
 
             Public Overrides Function VisitElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode

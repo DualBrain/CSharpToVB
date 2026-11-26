@@ -9286,6 +9286,101 @@ Public Class T
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub TypedTupleDeconstruct()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class T
+{
+    static (int, string) Get() => (1, ""a"");
+    static (int Id, string Name) Named() => (2, ""b"");
+    public static void Main()
+    {
+        (int a, string b) = Get();
+        Console.WriteLine(a + b);
+        (int id, string name) = Named();
+        Console.WriteLine(id + name);
+        int x; string y;
+        (x, y) = Get();
+        Console.WriteLine(x + y);
+        (var p, var q) = Get();
+        Console.WriteLine(p + q);
+        var (r, s) = Get();
+        Console.WriteLine(r + s);
+        (long big, object o) = Get();
+        Console.WriteLine(big + "" "" + o);
+        foreach ((int k, string v) in new List<(int, string)> { (1, ""x""), (2, ""y"") })
+            Console.WriteLine(k + v);
+        (int m, (string n, double d)) = (5, (""z"", 1.5));
+        Console.WriteLine(m + n + d);
+        (x, y) = (y.Length, x.ToString());
+        Console.WriteLine(x + y);
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class T
+
+    Private Shared Function [Get]() As (Integer, String)
+        Return (1, ""a"")
+    End Function
+
+    Private Shared Function Named() As (Id As Integer, Name As String)
+        Return (2, ""b"")
+    End Function
+
+    Public Shared Sub Main()
+
+        Dim TupleTempVar As (Item1 As Integer, Item2 As String) = [Get]() :
+        Dim a As Integer = TupleTempVar.item1 :
+        Dim b As String = TupleTempVar.item2
+        Console.WriteLine(a & b)
+
+        Dim TupleTempVar1 As (Id As Integer, Name As String) = Named() :
+        Dim id1 As Integer = TupleTempVar1.item1 :
+        Dim name1 As String = TupleTempVar1.item2
+        Console.WriteLine(id1 & name1)
+        Dim x As Integer
+        Dim y As String
+
+        Dim TupleTempVar2 As (Item1 As Integer, Item2 As String) = [Get]() :
+        x = TupleTempVar2.item1 :
+        y = TupleTempVar2.item2
+        Console.WriteLine(x & y)
+
+        Dim TupleTempVar3 As (Item1 As Integer, Item2 As String) = [Get]() :
+        Dim p As Integer = TupleTempVar3.item1 :
+        Dim q As String = TupleTempVar3.item2
+        Console.WriteLine(p & q)
+
+        Dim TupleTempVar4 = [Get]()
+        Dim r = TupleTempVar4.item1
+        Dim s = TupleTempVar4.item2
+        Console.WriteLine(r & s)
+
+        Dim TupleTempVar5 As (Item1 As Integer, Item2 As String) = [Get]() :
+        Dim big As Long = TupleTempVar5.item1 :
+        Dim o As Object = TupleTempVar5.item2
+        Console.WriteLine(big & "" "" & Convert.ToString(o))
+        For Each tempTuple As (k As Integer, v As String) In New List(Of (Integer, String)) From {(1, ""x""), (2, ""y"")}
+            Dim k = tempTuple.k, v = tempTuple.v
+            Console.WriteLine(k & v)
+        Next
+
+        Dim TupleTempVar6 As (Item1 As Integer, Item2 As (Item1 As String, Item2 As Double)) = (5, (""z"", 1.5))
+        Dim m As Integer = TupleTempVar6.Item1
+        Dim n As String = TupleTempVar6.Item2.Item1
+        Dim d As Double = TupleTempVar6.Item2.Item2
+        Console.WriteLine(m & n & d)
+
+        Dim TupleTempVar7 As (Item1 As Integer, Item2 As String) = (y.Length, x.ToString()) :
+        x = TupleTempVar7.item1 :
+        y = TupleTempVar7.item2
+        Console.WriteLine(x & y)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
