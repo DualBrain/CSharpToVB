@@ -8069,6 +8069,33 @@ Public Class N
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub OverrideRenamesTypeParameter()
+            TestConversionCSharpToVisualBasic("public interface IV<out R> { R Num(int v); }
+public abstract class Expr { public abstract R Accept<R>(IV<R> v); }
+public class AddE : Expr { public Expr L, R; public override T Accept<T>(IV<T> v) => v.Num(1); }",
+"Public Interface IV(Of Out R)
+
+    Function Num(v As Integer) As R
+
+End Interface
+
+Public MustInherit Class Expr
+
+    Public MustOverride Function Accept(Of R)(v As IV(Of R)) As R
+End Class
+
+Public Class AddE
+    Inherits Expr
+
+    Public L, R As Expr
+
+    Public Overrides Function Accept(Of T)(v As IV(Of T)) As T
+        Return v.Num(1)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
