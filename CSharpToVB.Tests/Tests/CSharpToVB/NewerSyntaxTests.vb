@@ -8231,6 +8231,84 @@ Public Class R
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub AwaitInFinallyBlock()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+public class R
+{
+    public async Task Run(Func<Task> f)
+    {
+        try { await f(); Console.WriteLine(""ok""); }
+        finally { await Task.Delay(1); Console.WriteLine(""cleanup""); }
+    }
+    public async Task Both(Func<Task> f)
+    {
+        try { await f(); }
+        catch (InvalidOperationException ex) { await Task.Delay(1); Console.WriteLine(ex.Message); }
+        finally { await Task.Yield(); }
+    }
+    public async Task<int> Early(Func<Task<int>> f)
+    {
+        try { return await f(); }
+        finally { await Task.Delay(1); }
+    }
+}",
+"Imports System.Threading.Tasks
+
+Public Class R
+
+    Public Async Function Run(f As Func(Of Task)) As Task
+        Dim pending As Exception = Nothing
+        Try
+            Await f()
+            Console.WriteLine(""ok"")
+        Catch failure As Exception
+            pending = failure
+        End Try
+
+        Await Task.Delay(1)
+        Console.WriteLine(""cleanup"")
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+    End Function
+
+    Public Async Function Both(f As Func(Of Task)) As Task
+        Dim pending1 As Exception = Nothing
+        Try
+            Dim caught As InvalidOperationException = Nothing
+            Try
+                Await f()
+            Catch ex As InvalidOperationException
+                caught = ex
+            End Try
+
+            If caught IsNot Nothing Then
+                Await Task.Delay(1)
+                Console.WriteLine(caught.Message)
+            End If
+        Catch failure1 As Exception
+            pending1 = failure1
+        End Try
+
+        Await Task.Yield()
+        If pending1 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+        End If
+    End Function
+
+    Public Async Function Early(f As Func(Of Task(Of Integer))) As Task(Of Integer)
+        ' TODO: Visual Basic does not allow Await in a Finally block, and a Return, Exit, Continue or GoTo in the Try would skip it
+        Try
+            Return Await f()
+        Finally
+            Await Task.Delay(1)
+        End Try
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

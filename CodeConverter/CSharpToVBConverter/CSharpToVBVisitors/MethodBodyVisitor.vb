@@ -2086,14 +2086,69 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                 finallyBlock,
                                                                 endTryStmt
                                                                 )
+                Dim awaitInFinallyComment As Boolean = False
+                If block.FinallyBlock IsNot Nothing AndAlso block.FinallyBlock.Statements.Any(Function(s As StatementSyntax) ContainsAwait(s)) Then
+                    Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
+                    Dim hasJump As Boolean = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).Any(
+                        Function(n As SyntaxNode) TypeOf n Is ReturnStatementSyntax OrElse TypeOf n Is ExitStatementSyntax OrElse TypeOf n Is ContinueStatementSyntax OrElse TypeOf n Is GoToStatementSyntax)
+                    If hasJump Then
+                        awaitInFinallyComment = True
+                    Else
+                        Return ReplaceStatementsWithMarkedStatements(node, Me.MoveAwaitOutOfFinally(node, block).ToList)
+                    End If
+                End If
                 If block.CatchBlocks.Any(Function(c As CatchBlockSyntax) ContainsAwait(c)) Then
                     Return ReplaceStatementsWithMarkedStatements(node, Me.MoveAwaitOutOfCatch(node, block).Select(Function(s As StatementSyntax) s).ToList)
                 End If
-                Return ReplaceOneStatementWithMarkedStatements(node, block.WithConvertedTriviaFrom(node))
+                Dim converted As StatementSyntax = block.WithConvertedTriviaFrom(node)
+                If awaitInFinallyComment Then
+                    converted = converted.WithPrependedLeadingTrivia(Factory.CommentTrivia("' TODO: Visual Basic does not allow Await in a Finally block, and a Return, Exit, Continue or GoTo in the Try would skip it"), VbEolTrivia)
+                End If
+                Return ReplaceOneStatementWithMarkedStatements(node, converted)
             End Function
 
             Private Shared Function ContainsAwait(catchBlock As CatchBlockSyntax) As Boolean
-                Return catchBlock.Statements.Any(Function(s As StatementSyntax) s.DescendantNodesAndSelf(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of AwaitExpressionSyntax).Any)
+                Return catchBlock.Statements.Any(Function(s As StatementSyntax) ContainsAwait(s))
+            End Function
+
+            Private Shared Function ContainsAwait(statement As StatementSyntax) As Boolean
+                Return statement.DescendantNodesAndSelf(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of AwaitExpressionSyntax).Any
+            End Function
+
+            ''' <summary>
+            ''' VB does not allow Await in a Finally block. The exception of the Try is remembered, the code of
+            ''' the Finally follows the End Try and then rethrows it.
+            ''' </summary>
+            Private Function MoveAwaitOutOfFinally(node As CSS.TryStatementSyntax, block As TryBlockSyntax) As List(Of StatementSyntax)
+                Dim withoutFinally As TryBlockSyntax = block.WithFinallyBlock(Nothing)
+                Dim core As New List(Of StatementSyntax)
+                If withoutFinally.CatchBlocks.Any(Function(c As CatchBlockSyntax) ContainsAwait(c)) Then
+                    core.AddRange(Me.MoveAwaitOutOfCatch(node, withoutFinally))
+                ElseIf withoutFinally.CatchBlocks.Any Then
+                    core.Add(withoutFinally)
+                Else
+                    core.AddRange(withoutFinally.Statements)
+                End If
+                Dim pendingName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "pending", _nodesVisitor._usedIdentifiers)
+                Dim sourceName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "failure", _nodesVisitor._usedIdentifiers)
+                Dim pending As IdentifierNameSyntax = Factory.IdentifierName(pendingName)
+                Dim catchAll As CatchBlockSyntax = Factory.CatchBlock(
+                    Factory.CatchStatement(Factory.IdentifierName(sourceName), Factory.SimpleAsClause(Factory.ParseTypeName("Exception")), Nothing).WithTrailingEol,
+                    Factory.SingletonList(Of StatementSyntax)(Factory.SimpleAssignmentStatement(pending, Factory.IdentifierName(sourceName)).WithTrailingEol))
+                Dim outerTry As TryBlockSyntax = Factory.TryBlock(Factory.TryStatement.WithTrailingEol, Factory.List(core.Select(Function(s As StatementSyntax) s.WithTrailingEol)), Factory.SingletonList(catchAll), Nothing, Factory.EndTryStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), TryKeyword).WithTrailingEol)
+                Dim statements As New List(Of StatementSyntax) From {
+                    FactoryDimStatement(pendingName, Factory.SimpleAsClause(Factory.ParseTypeName("Exception")), Factory.EqualsValue(NothingExpression)).WithTrailingEol,
+                    outerTry
+                }
+                statements.AddRange(block.FinallyBlock.Statements)
+                statements.Add(Factory.MultiLineIfBlock(
+                    Factory.IfStatement(IfKeyword.WithTrailingTrivia(SpaceTrivia), Factory.IsNotExpression(pending, NothingExpression), ThenKeyword).WithTrailingEol,
+                    Factory.SingletonList(Of StatementSyntax)(Factory.ExpressionStatement(Factory.ParseExpression($"System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture({pendingName}).Throw()")).WithTrailingEol),
+                    Nothing,
+                    Nothing,
+                    Factory.EndIfStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), IfKeyword).WithTrailingEol))
+                statements(0) = statements(0).WithConvertedLeadingTriviaFrom(node)
+                Return statements
             End Function
 
             ''' <summary>
