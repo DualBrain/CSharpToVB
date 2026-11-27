@@ -162,6 +162,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public ReadOnly _allImports As New List(Of VBS.ImportsStatementSyntax)()
             Public ReadOnly _discardHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
             Public ReadOnly _asyncStreamHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
+            Public _asyncStreamTopLevelHelpers As Boolean
             Public ReadOnly _globalSymbols As New List(Of String)
             Public ReadOnly _inlineAssignHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
             Public ReadOnly _inlineCompoundHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
@@ -322,6 +323,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If Not _originalRequest.WrapTopLevelStatements Then
                         ' A snippet: the statements and local functions stay as they are, without a module around them
                         _membersList = _membersList.InsertRange(0, _globalStatements.Concat(_globalMethods))
+                        If _asyncStreamTopLevelHelpers Then
+                            _membersList = _membersList.AddRange(AsyncStreamHelperClasses("Friend"))
+                        End If
                     Else
                         ' return 0; in top-level statements is the exit code of Main
                         Dim returnsExitCode As Boolean = node.Members.OfType(Of CSS.GlobalStatementSyntax).Any(
@@ -337,16 +341,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                                "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
                             Dim asyncBlock As VBS.MethodBlockSyntax = DirectCast(asyncModule.Members(1), VBS.MethodBlockSyntax)
                             asyncBlock = asyncBlock.WithStatements(Factory.List(_globalStatements))
-                            _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods)))
+                            _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods).AddRange(If(_asyncStreamTopLevelHelpers, AsyncStreamHelperClasses("Private"), New List(Of VBS.StatementSyntax)))))
                         Else
                             Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & If(returnsExitCode, "    Function Main(args As String()) As Integer" & vbCrLf & "    End Function" & vbCrLf, "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf) & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
                             Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
                             mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
-                            _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods)))
+                            _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods).AddRange(If(_asyncStreamTopLevelHelpers, AsyncStreamHelperClasses("Private"), New List(Of VBS.StatementSyntax)))))
                         End If
                     End If
                     _globalStatements.Clear()
                     _globalMethods.Clear()
+                    _asyncStreamTopLevelHelpers = False
                 End If
                 Dim listOfAttributes As List(Of VBS.AttributesStatementSyntax) = node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) Factory.AttributesStatement(Factory.SingletonList(DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))).ToList
                 ' Usings VB can't express are kept as comments in front of the first member

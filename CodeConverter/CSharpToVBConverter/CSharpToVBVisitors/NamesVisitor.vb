@@ -637,7 +637,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Friend ReadOnly _refLocalAliases As New Dictionary(Of ISymbol, CSS.ExpressionSyntax)(SymbolEqualityComparer.Default)
 
+            ''' <summary>
+            ''' Parameters of an async iterator that are copied into locals of each enumeration, so enumerations don't share what the body changes.
+            ''' </summary>
+            Friend ReadOnly _parameterRenames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
+
             Public Overrides Function VisitIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
+                If _parameterRenames.Count > 0 Then
+                    Dim renamed As String = Nothing
+                    Dim renamedSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                    If renamedSymbol IsNot Nothing AndAlso _parameterRenames.TryGetValue(renamedSymbol, renamed) Then
+                        Return Factory.IdentifierName(Factory.Identifier(renamed).WithConvertedTriviaFrom(node.Identifier))
+                    End If
+                End If
                 If _refLocalAliases.Count > 0 Then
                     Dim aliased As CSS.ExpressionSyntax = Nothing
                     Dim aliasSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol

@@ -42,33 +42,93 @@ End Class
 
 Private NotInheritable Class __AsyncStreamEnumerator(Of T)
 Implements System.Collections.Generic.IAsyncEnumerator(Of T)
-Private ReadOnly _inner As System.Collections.Generic.IAsyncEnumerator(Of T)
-Private ReadOnly _producer As Task
-Private ReadOnly _stop As System.Threading.CancellationTokenSource
-Public Sub New(inner As System.Collections.Generic.IAsyncEnumerator(Of T), producer As Task, [stop] As System.Threading.CancellationTokenSource)
-_inner = inner
-_producer = producer
-_stop = [stop]
+Private NotInheritable Class StopException
+Inherits Exception
+End Class
+Private _body As Func(Of Task)
+Private _bodyTask As Task
+Private _current As T
+Private _signal As System.Threading.Tasks.TaskCompletionSource(Of Boolean)
+Private _resume As System.Threading.Tasks.TaskCompletionSource(Of Boolean)
+Private _done As Boolean
+Private Disposing As Boolean
+Public Sub Start(body As Func(Of Task))
+_body = body
 End Sub
 Public ReadOnly Property Current As T Implements System.Collections.Generic.IAsyncEnumerator(Of T).Current
 Get
-Return _inner.Current
+Return _current
 End Get
 End Property
 Public Function MoveNextAsync() As ValueTask(Of Boolean) Implements System.Collections.Generic.IAsyncEnumerator(Of T).MoveNextAsync
-Return _inner.MoveNextAsync()
+Return New ValueTask(Of Boolean)(MoveNextCore())
+End Function
+Private Async Function MoveNextCore() As Task(Of Boolean)
+If _done Then
+Return False
+End If
+Dim signal As New System.Threading.Tasks.TaskCompletionSource(Of Boolean)(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
+_signal = signal
+If _bodyTask Is Nothing Then
+_bodyTask = Run()
+Else
+Dim waiting As System.Threading.Tasks.TaskCompletionSource(Of Boolean) = _resume
+_resume = Nothing
+waiting.SetResult(True)
+End If
+Return Await signal.Task
+End Function
+Private Async Function Run() As Task
+Try
+Await _body()
+Catch ex As StopException
+Catch ex As Exception When Not Disposing
+_done = True
+_signal.SetException(ex)
+Return
+End Try
+_done = True
+_signal.TrySetResult(False)
+End Function
+Public Async Function YieldAsync(value As T) As Task
+_current = value
+Dim waiting As New System.Threading.Tasks.TaskCompletionSource(Of Boolean)(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
+_resume = waiting
+_signal.SetResult(True)
+Await waiting.Task
+If Disposing Then
+Throw New StopException()
+End If
 End Function
 Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
-Return New ValueTask(StopProducer())
+Return New ValueTask(DisposeCore())
 End Function
-Private Async Function StopProducer() As Task
-_stop.Cancel()
-Await _producer
-Await _inner.DisposeAsync()
-_stop.Dispose()
+Private Async Function DisposeCore() As Task
+If _done Then
+Return
+End If
+If _bodyTask Is Nothing Then
+_done = True
+Return
+End If
+Disposing = True
+Dim waiting As System.Threading.Tasks.TaskCompletionSource(Of Boolean) = _resume
+_resume = Nothing
+If waiting IsNot Nothing Then
+waiting.SetResult(True)
+End If
+Await _bodyTask
+_done = True
 End Function
 End Class
 "
+
+            ''' <summary>
+            ''' The classes an async iterator needs, for a place that has no type of its own to hold them.
+            ''' </summary>
+            Friend Shared Function AsyncStreamHelperClasses(accessibility As String) As List(Of VBS.StatementSyntax)
+                Return Factory.ParseSyntaxTree(AsyncStreamHelperCode.Replace("Private NotInheritable Class", accessibility & " NotInheritable Class", StringComparison.Ordinal)).GetRoot().ChildNodes().OfType(Of VBS.StatementSyntax)().ToList()
+            End Function
 
             Private Const InlineAssignHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate inline assignment in VB!"")>
 Private Shared Function __InlineAssignHelper(Of T)(ByRef target As T, value As T) As T

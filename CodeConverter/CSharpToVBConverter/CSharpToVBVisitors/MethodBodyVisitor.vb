@@ -210,6 +210,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return expression
             End Function
 
+            ''' <summary>
+            ''' The enumerator an async iterator yields to, for a node that is directly in the body of one.
+            ''' </summary>
+            Private Function GetAsyncIteratorChannel(node As Microsoft.CodeAnalysis.SyntaxNode) As String
+                Dim owner As Microsoft.CodeAnalysis.SyntaxNode = node.Ancestors().FirstOrDefault(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
+                If owner Is Nothing Then
+                    Return _nodesVisitor._asyncIteratorChannel
+                End If
+                Dim localChannel As String = Nothing
+                If TypeOf owner Is CSS.LocalFunctionStatementSyntax AndAlso _localIteratorChannels.TryGetValue(DirectCast(owner, CSS.LocalFunctionStatementSyntax), localChannel) Then
+                    Return localChannel
+                End If
+                Return Nothing
+            End Function
+
             Private Function ConvertCatchClause(index As Integer, catchClause As CSS.CatchClauseSyntax) As CatchBlockSyntax
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
@@ -1958,6 +1973,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If streamType IsNot Nothing Then
                     channelName = _nodesVisitor.GetUniqueVariableNameInScope(node, "channel", _nodesVisitor._usedIdentifiers)
                     _localIteratorChannels(node) = channelName
+                    _nodesVisitor.PrepareAsyncStreamParameters(node, node.Body, NodesVisitor.AsyncStreamTokenName(channelName))
                     modifiers = Factory.TokenList(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword)))
                 ElseIf node.DescendantNodes().OfType(Of CSS.YieldStatementSyntax).Any Then
                     modifiers = modifiers.Add(IteratorKeyword)
@@ -1979,7 +1995,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Body IsNot Nothing Then
                     body = ReplaceStatementsWithMarkedStatements(node, node.Body.Accept(Me))
                     If channelName IsNot Nothing Then
-                        body = _nodesVisitor.WrapAsyncStreamBody(node, streamType, body, channelName)
+                        body = _nodesVisitor.WrapAsyncStreamBody(node, streamType, body, channelName, NodesVisitor.AsyncStreamTokenName(channelName))
                     End If
                 ElseIf node.ExpressionBody IsNot Nothing Then
                     If node.ExpressionBody.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
@@ -2663,11 +2679,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' A yield inside a local function makes that function an iterator, not the method around it
                 Dim owner As Microsoft.CodeAnalysis.SyntaxNode = node.Ancestors().FirstOrDefault(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
                 Dim ownYield As Boolean = owner Is Nothing
-                Dim channelName As String = If(ownYield, _nodesVisitor._asyncIteratorChannel, Nothing)
-                Dim localChannel As String = Nothing
-                If TypeOf owner Is CSS.LocalFunctionStatementSyntax AndAlso _localIteratorChannels.TryGetValue(DirectCast(owner, CSS.LocalFunctionStatementSyntax), localChannel) Then
-                    channelName = localChannel
-                End If
+                Dim channelName As String = Me.GetAsyncIteratorChannel(node)
                 If ownYield AndAlso channelName Is Nothing Then
                     Me.IsIterator = True
                 End If
@@ -2675,9 +2687,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Expression Is Nothing Then
                     stmt = Factory.ReturnStatement.WithTrailingEol
                 ElseIf channelName IsNot Nothing Then
-                    ' an async iterator writes to the channel it returns
+                    ' an async iterator hands the value to the enumerator it returns, and waits to be asked for the next one
                     Dim yielded As ExpressionSyntax = DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)
-                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(Factory.ParseExpression($"{channelName}.Writer.WriteAsync({yielded.WithoutTrivia}, {NodesVisitor.AsyncStreamStopName(channelName)}.Token)"))).WithTrailingEol
+                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(Factory.ParseExpression($"{channelName}.YieldAsync({yielded.WithoutTrivia})"))).WithTrailingEol
                 Else
                     stmt = Factory.YieldStatement(DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)).WithTrailingEol
                 End If

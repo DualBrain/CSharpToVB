@@ -855,64 +855,86 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
-            ''' VB can't combine Async and Iterator. The body runs as an async function that writes every yielded value to a channel,
-            ''' the method returns what the channel reads. Unlike C# the body starts when the method is called and waits when the channel is full.
+            ''' VB can't combine Async and Iterator. The body runs as an async function that hands every yielded value to an enumerator,
+            ''' the method returns that enumerator. Like in C# the body runs when the enumerator is asked for a value, one value at a time.
             ''' </summary>
             Private Function WrapAsyncStreamIterator(node As CSS.MethodDeclarationSyntax, methodBlock As VBS.MethodBlockSyntax, channelName As String) As VBS.MethodBlockSyntax
-                Dim wrapped As SyntaxList(Of VBS.StatementSyntax) = Me.WrapAsyncStreamBody(node, GetAsyncStreamType(DirectCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol).ReturnType), methodBlock.Statements, channelName)
+                Dim wrapped As SyntaxList(Of VBS.StatementSyntax) = Me.WrapAsyncStreamBody(node, GetAsyncStreamType(DirectCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol).ReturnType), methodBlock.Statements, channelName, AsyncStreamTokenName(channelName))
                 Dim modifiers As SyntaxTokenList = Factory.TokenList(methodBlock.SubOrFunctionStatement.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword)))
                 Return methodBlock.WithSubOrFunctionStatement(methodBlock.SubOrFunctionStatement.WithModifiers(modifiers)).WithStatements(wrapped)
             End Function
 
             ''' <summary>
-            ''' The name of what stops an async iterator that is disposed before it ends, next to the channel it writes to.
+            ''' The name of the token an enumeration of an async iterator is given, next to the enumerator it hands its values to.
             ''' </summary>
-            Friend Shared Function AsyncStreamStopName(channelName As String) As String
-                Return channelName & "Stop"
+            Friend Shared Function AsyncStreamTokenName(channelName As String) As String
+                Return channelName & "Token"
             End Function
 
+            Private ReadOnly _asyncStreamCopies As New Dictionary(Of CS.CSharpSyntaxNode, List(Of String))
+
             ''' <summary>
-            ''' The statements of a method or local function that yields asynchronously, run as a producer that feeds the channel the function returns.
-            ''' Disposing the enumerator before the end cancels the producer and waits for it, so its Finally blocks run.
+            ''' The parameters an async iterator changes (and the one that takes the token of the enumerator) are copied into locals each time it is enumerated, C# gives every enumeration its own.
+            ''' The copies are declared by the wrapper, the body uses them by their new names.
             ''' </summary>
-            Friend Function WrapAsyncStreamBody(node As CS.CSharpSyntaxNode, streamType As INamedTypeSymbol, statements As IEnumerable(Of VBS.StatementSyntax), channelName As String) As SyntaxList(Of VBS.StatementSyntax)
+            Friend Sub PrepareAsyncStreamParameters(node As CS.CSharpSyntaxNode, body As CSS.BlockSyntax, enumeratorToken As String)
+                Dim copies As New List(Of String)
+                Dim owner As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
+                If owner IsNot Nothing AndAlso body IsNot Nothing Then
+                    Dim written As ImmutableArray(Of ISymbol) = Nothing
+                    Dim flow As DataFlowAnalysis = _semanticModel.AnalyzeDataFlow(body)
+                    If flow IsNot Nothing AndAlso flow.Succeeded Then
+                        written = flow.WrittenInside
+                    End If
+                    For Each parameter As IParameterSymbol In owner.Parameters
+                        Dim isToken As Boolean = parameter.Type.Name = "CancellationToken" AndAlso parameter.GetAttributes().Any(Function(at As AttributeData) at.AttributeClass?.Name = "EnumeratorCancellationAttribute")
+                        If parameter.RefKind <> RefKind.None OrElse Not (isToken OrElse (Not written.IsDefault AndAlso written.Contains(parameter, SymbolEqualityComparer.Default))) Then
+                            Continue For
+                        End If
+                        Dim copyName As String = Me.GetUniqueVariableNameInScope(node, parameter.Name & "Copy", _usedIdentifiers)
+                        Dim parameterName As String = If(VB.SyntaxFacts.GetKeywordKind(parameter.Name) <> VB.SyntaxKind.None OrElse VB.SyntaxFacts.GetContextualKeywordKind(parameter.Name) = VB.SyntaxKind.AwaitKeyword, $"[{parameter.Name}]", parameter.Name)
+                        Dim initializer As String = If(isToken, $"System.Threading.CancellationTokenSource.CreateLinkedTokenSource({parameterName}, {enumeratorToken}).Token", parameterName)
+                        copies.Add($"Dim {copyName} As {parameter.Type.ConvertToType.WithoutTrivia} = {initializer}")
+                        _parameterRenames(parameter) = copyName
+                    Next
+                End If
+                _asyncStreamCopies(node) = copies
+            End Sub
+
+            ''' <summary>
+            ''' The statements of a method or local function that yields asynchronously, run as an async function that hands its values to the enumerator the function returns.
+            ''' The body runs as the enumerator is asked for the next value, like a C# async iterator, and Disposing the enumerator before the end unwinds it so its Finally blocks run.
+            ''' </summary>
+            Friend Function WrapAsyncStreamBody(node As CS.CSharpSyntaxNode, streamType As INamedTypeSymbol, statements As IEnumerable(Of VBS.StatementSyntax), channelName As String, enumeratorToken As String) As SyntaxList(Of VBS.StatementSyntax)
                 Dim elementType As String = streamType.TypeArguments(0).ConvertToType.ToString
-                Dim producerName As String = Me.GetUniqueVariableNameInScope(node, "producer", _usedIdentifiers)
-                Dim failureName As String = Me.GetUniqueVariableNameInScope(node, "failure", _usedIdentifiers)
-                Dim sourceName As String = Me.GetUniqueVariableNameInScope(node, "failureSource", _usedIdentifiers)
-                Dim stopName As String = AsyncStreamStopName(channelName)
                 Dim returnsEnumerator As Boolean = streamType.Name = "IAsyncEnumerator"
                 Dim enclosingType As CSS.BaseTypeDeclarationSyntax = node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault()
-                Dim producerText As String =
-                    $"Dim {stopName} As New System.Threading.CancellationTokenSource(){vbCrLf}" &
-                    $"Dim {channelName} As System.Threading.Channels.Channel(Of {elementType}) = System.Threading.Channels.Channel.CreateBounded(Of {elementType})(1){vbCrLf}" &
-                    $"Dim {producerName} As Func(Of Task) = Async Function(){vbCrLf}" &
-                    $"Dim {failureName} As Exception = Nothing{vbCrLf}" &
-                    $"Try{vbCrLf}Placeholder(){vbCrLf}" &
-                    $"Catch {sourceName} As Exception{vbCrLf}{failureName} = {sourceName}{vbCrLf}" &
-                    $"Finally{vbCrLf}{channelName}.Writer.Complete({failureName}){vbCrLf}End Try{vbCrLf}End Function{vbCrLf}"
-                Dim template As String
+                Dim copies As List(Of String) = Nothing
+                If Not _asyncStreamCopies.TryGetValue(node, copies) Then
+                    copies = New List(Of String)
+                End If
+                _asyncStreamCopies.Remove(node)
+                Dim owner As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
+                If owner IsNot Nothing Then
+                    For Each parameter As IParameterSymbol In owner.Parameters
+                        _parameterRenames.Remove(parameter)
+                    Next
+                End If
+                Dim template As String = $"Sub T(){vbCrLf}" &
+                    $"Return New {AsyncStreamHelperName}(Of {elementType})(Function({enumeratorToken} As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of {elementType}){vbCrLf}" &
+                    String.Concat(copies.Select(Function(c As String) c & vbCrLf)) &
+                    $"Dim {channelName} As New {AsyncStreamHelperName}Enumerator(Of {elementType})(){vbCrLf}" &
+                    $"{channelName}.Start(Async Function() As Task{vbCrLf}Placeholder(){vbCrLf}End Function){vbCrLf}" &
+                    $"Return {channelName}{vbCrLf}" &
+                    $"End Function){If(returnsEnumerator, ".GetAsyncEnumerator()", "")}{vbCrLf}End Sub{vbCrLf}"
                 If enclosingType Is Nothing Then
-                    ' nowhere to put the helper classes, the producer is just started and can't be stopped
-                    template = $"Sub T(){vbCrLf}{producerText}Call {producerName}(){vbCrLf}Return {channelName}.Reader.ReadAllAsync(){If(returnsEnumerator, ".GetAsyncEnumerator()", "")}{vbCrLf}End Sub{vbCrLf}"
+                    ' top-level statements have no type to hold the helper classes, the module around them does
+                    _asyncStreamTopLevelHelpers = True
                 Else
-                    ' a parameter marked EnumeratorCancellation also gets the token the enumerator is given
-                    Dim tokenParameter As IParameterSymbol = Nothing
-                    Dim owner As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
-                    If Not returnsEnumerator AndAlso owner IsNot Nothing Then
-                        tokenParameter = owner.Parameters.FirstOrDefault(Function(pr As IParameterSymbol) pr.Type.Name = "CancellationToken" AndAlso pr.GetAttributes().Any(Function(at As AttributeData) at.AttributeClass?.Name = "EnumeratorCancellationAttribute"))
-                    End If
-                    Dim enumeratorToken As String = Me.GetUniqueVariableNameInScope(node, "enumeratorToken", _usedIdentifiers)
-                    Dim linkText As String = If(tokenParameter Is Nothing, "", $"{tokenParameter.Name} = System.Threading.CancellationTokenSource.CreateLinkedTokenSource({tokenParameter.Name}, {enumeratorToken}).Token{vbCrLf}")
-                    template = $"Sub T(){vbCrLf}" &
-                        $"Return New {AsyncStreamHelperName}(Of {elementType})(Function({enumeratorToken} As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of {elementType}){vbCrLf}" &
-                        linkText & producerText &
-                        $"Return New {AsyncStreamHelperName}Enumerator(Of {elementType})({channelName}.Reader.ReadAllAsync().GetAsyncEnumerator(), {producerName}(), {stopName}){vbCrLf}" &
-                        $"End Function){If(returnsEnumerator, ".GetAsyncEnumerator()", "")}{vbCrLf}End Sub{vbCrLf}"
                     _asyncStreamHelperMarkers.Add(enclosingType)
                 End If
                 Dim templateMethod As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit(template).DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
-                Dim placeholder As VBS.StatementSyntax = templateMethod.DescendantNodes().OfType(Of VBS.TryBlockSyntax).First.Statements(0)
+                Dim placeholder As VBS.StatementSyntax = templateMethod.DescendantNodes().OfType(Of VBS.ExpressionStatementSyntax).First(Function(st As VBS.ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
                 Return templateMethod.ReplaceNode(placeholder, statements.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol)).Statements
             End Function
 
@@ -970,6 +992,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim savedChannel As String = _asyncIteratorChannel
                 Dim channelName As String = If(Me.IsAsyncStreamIterator(node), Me.GetUniqueVariableNameInScope(node, "channel", _usedIdentifiers), Nothing)
                 _asyncIteratorChannel = channelName
+                If channelName IsNot Nothing Then
+                    Me.PrepareAsyncStreamParameters(node, node.Body, AsyncStreamTokenName(channelName))
+                End If
                 Dim convertedMethod As VB.VisualBasicSyntaxNode
                 Try
                     convertedMethod = Me.ConvertMethodDeclaration(node)
