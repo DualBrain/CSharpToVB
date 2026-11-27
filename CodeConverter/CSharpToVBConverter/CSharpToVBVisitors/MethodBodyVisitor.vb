@@ -2610,30 +2610,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim result As New List(Of StatementSyntax)
                 Dim resources As New List(Of (name As String, isValueType As Boolean))
                 Dim leadingTrivia As SyntaxTriviaList = node.GetLeadingTrivia.ConvertTriviaList()
-                Dim renamedLocals As New List(Of ISymbol)
+                Dim needsScope As Boolean = False
                 If node.Declaration IsNot Nothing Then
                     ' a variable of a using statement is only known inside of it in C#, in VB it would be known in the whole block around it
-                    Dim renames As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-                    For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
-                        Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)
-                        If local IsNot Nothing AndAlso Me.IsDeclaredElsewhere(node, variable) Then
-                            Dim newName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, local.Name, _nodesVisitor._usedIdentifiers)
-                            renames(_nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText) = newName
-                            _nodesVisitor._parameterRenames(local) = newName
-                            renamedLocals.Add(local)
-                        End If
-                    Next
-                    Dim declared As SyntaxList(Of StatementSyntax) = Me.VisitVariableDeclaration(node.Declaration)
-                    If renames.Count > 0 Then
-                        declared = Factory.List(declared.Select(Function(st As StatementSyntax) DirectCast(st.ReplaceNodes(st.DescendantNodes().OfType(Of ModifiedIdentifierSyntax).Where(Function(m As ModifiedIdentifierSyntax) renames.ContainsKey(m.Identifier.ValueText)),
-                                                                                                                       Function(m As ModifiedIdentifierSyntax, r As ModifiedIdentifierSyntax) m.WithIdentifier(Factory.Identifier(renames(m.Identifier.ValueText)).WithTriviaFrom(m.Identifier))), StatementSyntax)))
-                    End If
-                    result.AddRange(declared)
+                    needsScope = node.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) Me.IsDeclaredElsewhere(node, v))
+                    result.AddRange(Me.VisitVariableDeclaration(node.Declaration))
                     For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
                         Dim variableType As ITypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)?.Type
-                        Dim variableName As String = _nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText
-                        Dim renamedTo As String = Nothing
-                        resources.Add((If(renames.TryGetValue(variableName, renamedTo), renamedTo, variableName), variableType IsNot Nothing AndAlso variableType.IsValueType))
+                        resources.Add((_nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText, variableType IsNot Nothing AndAlso variableType.IsValueType))
                     Next
                 Else
                     Dim resourceName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "resource", _nodesVisitor._usedIdentifiers)
@@ -2644,9 +2628,6 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
                 Dim inner As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
-                For Each local As ISymbol In renamedLocals
-                    _nodesVisitor._parameterRenames.Remove(local)
-                Next
                 ' Await isn't allowed in a Finally block. A body that can't leave by a jump takes the exception out of the Try, disposes, and throws it again,
                 ' one that can leaves the disposing to the Finally block, that has to wait for it
                 Dim jumpsOut As Boolean = Me.JumpsOutOfUsing(node)
@@ -2669,6 +2650,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     inner = template.ReplaceNode(placeholder, inner.Select(Function(st As StatementSyntax) st.WithTrailingEol)).Statements
                 Next
                 result.AddRange(inner)
+                If needsScope Then
+                    Dim scopeTemplate As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit($"Async Sub T(){vbCrLf}If True Then{vbCrLf}Placeholder(){vbCrLf}End If{vbCrLf}End Sub{vbCrLf}").DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
+                    Dim scopePlaceholder As StatementSyntax = scopeTemplate.DescendantNodes().OfType(Of ExpressionStatementSyntax).First(Function(st As ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
+                    result = scopeTemplate.ReplaceNode(scopePlaceholder, result.Select(Function(st As StatementSyntax) st.WithTrailingEol)).Statements.ToList()
+                End If
                 If result.Count > 0 Then
                     result(0) = result(0).WithPrependedLeadingTrivia(leadingTrivia)
                 End If
