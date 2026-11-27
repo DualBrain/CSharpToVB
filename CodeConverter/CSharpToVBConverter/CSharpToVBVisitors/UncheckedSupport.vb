@@ -170,7 +170,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return True
                         End If
                         ' a Nullable operand is looked at twice
-                        Return Me.IsRepeatableIfNullable(binary.Left) AndAlso Me.IsRepeatableIfNullable(binary.Right)
+                        Dim leftTypeText As String = Nothing
+                        Dim rightTypeText As String = Nothing
+                        Return (Me.IsRepeatableIfNullable(binary.Left) AndAlso Me.IsRepeatableIfNullable(binary.Right)) OrElse Me.TryGetNullableOperandTypes(binary, leftTypeText, rightTypeText)
                     Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression,
                          CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
                         ' written out, through a helper when it can't be written twice
@@ -271,7 +273,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim leftNullable As Boolean = Me.IsNullableValue(node.Left)
                     Dim rightNullable As Boolean = Me.IsNullableValue(node.Right)
                     If (leftNullable AndAlso Not IsRepeatableCSharp(node.Left)) OrElse (rightNullable AndAlso Not IsRepeatableCSharp(node.Right)) Then
-                        Return Nothing
+                        ' the operands are worked out once, by a helper
+                        Dim leftTypeText As String = Nothing
+                        Dim rightTypeText As String = Nothing
+                        If Not Me.TryGetNullableOperandTypes(node, leftTypeText, rightTypeText) Then
+                            Return Nothing
+                        End If
+                        _inlineNullableHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())
+                        _lastUncheckedWrapped = node
+                        Return Factory.ParseExpression($"__InlineNullableHelper(Of {leftTypeText}, {rightTypeText}, {VbTypeName(shape)})({left}, {right}, Function(__left, __right) {WrapArithmeticText(node.Kind, shape, "__left", "__right")})")
                     End If
                     text = WrapNullableArithmeticText(node.Kind, shape, left, leftNullable, right, rightNullable)
                 Else
@@ -280,6 +290,29 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim result As VBS.ExpressionSyntax = Factory.ParseExpression(text)
                 _lastUncheckedWrapped = node
                 Return result
+            End Function
+
+            ''' <summary>
+            ''' The VB type names of the integers the operands of a binary expression are, or hold when they are Nullable.
+            ''' </summary>
+            Private Function TryGetNullableOperandTypes(node As CSS.BinaryExpressionSyntax, ByRef leftTypeText As String, ByRef rightTypeText As String) As Boolean
+                Dim leftType As ITypeSymbol = Me.UnderlyingOperandType(node.Left)
+                Dim rightType As ITypeSymbol = Me.UnderlyingOperandType(node.Right)
+                Dim shape As IntegerShape
+                If Not GetIntegerShape(leftType, shape) OrElse Not GetIntegerShape(rightType, shape) Then
+                    Return False
+                End If
+                leftTypeText = leftType.ConvertToType.WithoutTrivia.ToString
+                rightTypeText = rightType.ConvertToType.WithoutTrivia.ToString
+                Return True
+            End Function
+
+            Private Function UnderlyingOperandType(operand As CSS.ExpressionSyntax) As ITypeSymbol
+                Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
+                If type IsNot Nothing AndAlso type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    Return DirectCast(type, INamedTypeSymbol).TypeArguments(0)
+                End If
+                Return type
             End Function
 
             Private Function IsNullableValue(operand As CSS.ExpressionSyntax) As Boolean

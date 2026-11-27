@@ -92,6 +92,15 @@ Return previous
 End Function
 "
 
+            Private Const InlineNullableHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to compute with Nullable operands once in VB!"")>
+Private Shared Function __InlineNullableHelper(Of T As Structure, U As Structure, R As Structure)(left As T?, right As U?, compute As Func(Of T, U, R)) As R?
+If left.HasValue AndAlso right.HasValue Then
+Return compute(left.Value, right.Value)
+End If
+Return Nothing
+End Function
+"
+
             Private Shared Function FilterLeadingTrivia(initialTriviaList As SyntaxTriviaList, ByRef movedLeadingTrivia As SyntaxTriviaList) As SyntaxTriviaList
                 If Not initialTriviaList.ContainsDirectiveTrivia Then
                     Return initialTriviaList
@@ -498,6 +507,10 @@ End Function
                 If _inlineCompoundHelperMarkers.Contains(node) Then
                     _inlineCompoundHelperMarkers.Remove(node)
                     Yield TryCast(Factory.ParseSyntaxTree(InlineCompoundHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
+                End If
+                If _inlineNullableHelperMarkers.Contains(node) Then
+                    _inlineNullableHelperMarkers.Remove(node)
+                    Yield TryCast(Factory.ParseSyntaxTree(InlineNullableHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
                 End If
                 If _inlinePostfixHelperMarkers.Contains(node) Then
                     _inlinePostfixHelperMarkers.Remove(node)

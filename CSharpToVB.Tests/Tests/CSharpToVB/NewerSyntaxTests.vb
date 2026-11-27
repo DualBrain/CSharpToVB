@@ -12934,6 +12934,74 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedNullableOperands()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static int calls;
+    static int? Get(int? v) { calls++; return v; }
+    int?[] values = { int.MaxValue, 5, null };
+    long? big = long.MaxValue;
+    uint? small = 7;
+
+    public static void Main()
+    {
+        var p = new Program();
+        unchecked
+        {
+            Console.WriteLine(Get(int.MaxValue) + Get(2));
+            Console.WriteLine(Get(null) * Get(3));
+            Console.WriteLine(p.values[0] + Get(1) + p.values[1]);
+            Console.WriteLine(Get(int.MaxValue) * 4);
+            Console.WriteLine(3 - Get(int.MinValue));
+            Console.WriteLine(Get(7) - p.small);
+            Console.WriteLine(p.big + Get(1));
+            Console.WriteLine(p.small * 1000000000u + Get(5));
+            Console.WriteLine(calls);
+        }
+    }
+}",
+"Public Class Program
+
+    Shared calls As Integer
+
+    Private Shared Function [Get](v As Integer?) As Integer?
+        calls += 1
+        Return v
+    End Function
+
+    Private values As Integer?() = {Integer.MaxValue, 5, Nothing}
+
+    Private big As Long? = Long.MaxValue
+
+    Private small As UInteger? = 7
+
+    Public Shared Sub Main()
+        Dim p As New Program
+        Console.WriteLine(__InlineNullableHelper(Of Integer, Integer, Integer)([Get](Integer.MaxValue), [Get](2), Function(__left, __right) CInt((((CLng(__left) + __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)))
+        Console.WriteLine(__InlineNullableHelper(Of Integer, Integer, Integer)([Get](Nothing), [Get](3), Function(__left, __right) CInt((((CLng(__left) * __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)))
+        Console.WriteLine(__InlineNullableHelper(Of Integer, Integer, Integer)(__InlineNullableHelper(Of Integer, Integer, Integer)(p.values(0), [Get](1), Function(__left, __right) CInt((((CLng(__left) + __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), p.values(1), Function(__left, __right) CInt((((CLng(__left) + __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)))
+        Console.WriteLine(__InlineNullableHelper(Of Integer, Integer, Integer)([Get](Integer.MaxValue), 4, Function(__left, __right) CInt((((CLng(__left) * __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)))
+        Console.WriteLine(__InlineNullableHelper(Of Integer, Integer, Integer)(3, [Get](Integer.MinValue), Function(__left, __right) CInt((((CLng(__left) - __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)))
+        Console.WriteLine(__InlineNullableHelper(Of Integer, UInteger, Long)([Get](7), p.small, Function(__left, __right) System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(__left) - __right) And &HFFFFFFFFFFFFFFFFUL)), 0)))
+        Console.WriteLine(__InlineNullableHelper(Of Long, Integer, Long)(p.big, [Get](1), Function(__left, __right) System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(__left) + __right) And &HFFFFFFFFFFFFFFFFUL)), 0)))
+        Console.WriteLine(__InlineNullableHelper(Of UInteger, Integer, Long)(If(p.small.HasValue, New UInteger?(CUInt((CULng(p.small.Value) * 1000000000UI) And &HFFFFFFFFUL)), Nothing), [Get](5), Function(__left, __right) System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(__left) + __right) And &HFFFFFFFFFFFFFFFFUL)), 0)))
+        Console.WriteLine(calls)
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to compute with Nullable operands once in VB!"")>
+    Private Shared Function __InlineNullableHelper(Of T As Structure, U As Structure, R As Structure)(left As T?, right As U?, compute As Func(Of T, U, R)) As R?
+        If left.HasValue AndAlso right.HasValue Then
+            Return compute(left.Value, right.Value)
+        End If
+
+        Return Nothing
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
