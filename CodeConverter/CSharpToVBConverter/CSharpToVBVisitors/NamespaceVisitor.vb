@@ -425,6 +425,27 @@ End Function
                 End If
             End Sub
 
+            ''' <summary>
+            ''' Methods that were moved out of a body while the last member was converted have no later member to go before.
+            ''' </summary>
+            Private Sub AddRemainingMarkedMethods(node As CSS.BaseTypeDeclarationSyntax, members As List(Of VBS.StatementSyntax))
+                Dim index As Integer
+                If Not s_statementDictionary.TryGetValue(node, index) Then
+                    Return
+                End If
+                Dim insertionPoint As Integer = 0
+                For Each stmtTuple As StatementHandling In s_statementHandlingList
+                    If stmtTuple.Index = index Then
+                        members.Insert(insertionPoint, stmtTuple.Statement)
+                        insertionPoint += 1
+                    End If
+                Next
+                s_statementDictionary.Remove(node)
+                If s_statementDictionary.Count = 0 Then
+                    s_statementHandlingList.Clear()
+                End If
+            End Sub
+
             Private Iterator Function PatchInlineHelpers(node As CSS.BaseTypeDeclarationSyntax, localIsModule As Boolean) As IEnumerable(Of VBS.StatementSyntax)
                 If _inlineAssignHelperMarkers.Contains(node) Then
                     _inlineAssignHelperMarkers.Remove(node)
@@ -551,6 +572,7 @@ End Function
                 For Each nestedMember As CSS.MemberDeclarationSyntax In node.Members
                     Me.AddInterfaceStaticsClass(nestedMember, members)
                 Next
+                Me.AddRemainingMarkedMethods(node, members)
                 members.AddRange(Me.GetDefaultInterfaceMemberImplementations(node))
                 members.AddRange(Me.PatchInlineHelpers(node, Me.IsModule))
 
@@ -1004,6 +1026,7 @@ End Function
                         members.AddRange(ReplaceOneStatementWithMarkedStatements(m, item))
                     End If
                 Next
+                Me.AddRemainingMarkedMethods(node, members)
                 members.AddRange(Me.GetDefaultInterfaceMemberImplementations(node))
                 SyncLock _originalRequest.UsedStacks
                     If _originalRequest.ImplementedMembersStack.Count > 0 Then

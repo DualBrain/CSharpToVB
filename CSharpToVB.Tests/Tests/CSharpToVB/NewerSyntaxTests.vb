@@ -3182,6 +3182,10 @@ public partial class Sample
 }",
 "Public Partial Class Sample
 
+    Private Function Id(Of T)(_value As T) As T
+        Return _value
+    End Function
+
     Private Partial Sub OnChanged(v As Integer)
     End Sub
 
@@ -3197,12 +3201,9 @@ public partial class Sample
     End Structure
 
     Public Sub M()
-        ' TODO: Visual Basic does not support Generic local function.
-        ' Original statement:
-        ' T Id<T>(T value) => value;
-
+        ' The generic local function Id was moved to a method
         Dim p As New Pt With
-            {.X = 1, .Y = 2}
+           {.X = 1, .Y = 2}
         Dim q As Sample.Pt = Function(_p1 As Pt) As Pt
                                  Dim temp As Pt = _p1
                                  With temp
@@ -10560,6 +10561,177 @@ Public Class Program
             Return _factory(cancellationToken).GetAsyncEnumerator(cancellationToken)
         End Function
     End Class
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub GenericLocalFunctions()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+public class Program
+{
+    public static async Task Run()
+    {
+        async IAsyncEnumerable<T> Repeat<T>(T value, int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                await Task.Yield();
+                yield return value;
+            }
+        }
+
+        T First<T>(IList<T> list) => list[0];
+
+        await foreach (var s in Repeat(""x"", 2))
+            Console.WriteLine(s);
+        await foreach (var i in Repeat(7, 3))
+            Console.WriteLine(i);
+        Console.WriteLine(First(new[] { 4, 5 }));
+        Console.WriteLine(First(new List<string> { ""a"", ""b"" }));
+    }
+
+    public static void Main() => Run().GetAwaiter().GetResult();
+}",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class Program
+
+    Private Shared Function Repeat(Of T)(_value As T, n As Integer) As IAsyncEnumerable(Of T)
+        Dim channel As System.Threading.Channels.Channel(Of T) = System.Threading.Channels.Channel.CreateBounded(Of T)(1)
+        Dim producer As Func(Of Task) = Async Function()
+                                            Dim failure As Exception = Nothing
+                                            Try
+
+                                                For i As Integer = 0 To n - 1
+                                                    Await Task.Yield()
+                                                    Await channel.Writer.WriteAsync(_value)
+                                                Next
+                                            Catch failureSource As Exception
+                                                failure = failureSource
+                                            Finally
+                                                channel.Writer.Complete(failure)
+                                            End Try
+                                        End Function
+        Call producer()
+        Return channel.Reader.ReadAllAsync()
+    End Function
+
+    Private Shared Function First(Of T)(list As IList(Of T)) As T
+        Return list(0)
+    End Function
+
+    Public Shared Async Function Run() As Task
+        ' The generic local function Repeat was moved to a method
+        ' The generic local function First was moved to a method
+        Dim messageEnumerator = Repeat(""x"", 2).GetAsyncEnumerator(Threading.CancellationToken.None)
+
+        Dim pending As Exception = Nothing
+        Try
+            While Await messageEnumerator.MoveNextAsync
+                Dim s = messageEnumerator.Current
+                Console.WriteLine(s)
+            End While
+        Catch failure1 As Exception
+            pending = failure1
+        End Try
+
+        If messageEnumerator IsNot Nothing Then
+            Await messageEnumerator.DisposeAsync
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        Dim messageEnumerator1 = Repeat(7, 3).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending1 As Exception = Nothing
+        Try
+            While Await messageEnumerator1.MoveNextAsync
+                Dim i = messageEnumerator1.Current
+                Console.WriteLine(i)
+            End While
+        Catch failure2 As Exception
+            pending1 = failure2
+        End Try
+
+        If messageEnumerator1 IsNot Nothing Then
+            Await messageEnumerator1.DisposeAsync
+        End If
+
+        If pending1 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+        End If
+
+        Console.WriteLine(First({4, 5}))
+        Console.WriteLine(First(New List(Of String) From {""a"", ""b""}))
+    End Function
+
+    Public Shared Sub Main()
+        Call Run().GetAwaiter().GetResult()
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub GenericLocalFunctionsFlagged()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+
+public class Holder
+{
+    public int Offset = 1;
+
+    public int Captures(int baseValue)
+    {
+        T Pick<T>(IList<T> list) => list[baseValue];
+        return Pick(new List<int> { 1, 2, 3 });
+    }
+
+    public IList<T> Outer<T>(T item)
+    {
+        IList<T> Wrap<U>(U unused) => new List<T> { item };
+        return Wrap(0);
+    }
+
+    public int UsesThis()
+    {
+        int Add<T>(T value) where T : struct => Offset + 1;
+        return Add(5);
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Holder
+
+    Private Function Add(Of T As Structure)(_value As T) As Integer
+        Return Offset + 1
+    End Function
+
+    Public Offset As Integer = 1
+
+    Public Function Captures(baseValue As Integer) As Integer
+        ' TODO: Visual Basic does not support Generic local function.
+        ' Original statement:
+        ' T Pick<T>(IList<T> list) => list[baseValue];
+
+        Return Pick(New List(Of Integer) From {1, 2, 3})
+    End Function
+
+    Public Function Outer(Of T)(item As T) As IList(Of T)
+        ' TODO: Visual Basic does not support Generic local function.
+        ' Original statement:
+        ' IList<T> Wrap<U>(U unused) => new List<T> { item };
+
+        Return Wrap(0)
+    End Function
+
+    Public Function UsesThis() As Integer
+        ' The generic local function Add was moved to a method
+        Return Add(5)
+    End Function
 End Class")
         End Sub
 

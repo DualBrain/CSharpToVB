@@ -1883,13 +1883,40 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private ReadOnly _localIteratorChannels As New Dictionary(Of CSS.LocalFunctionStatementSyntax, String)
 
+            ''' <summary>
+            ''' A generic local function can only become a method of the type when it doesn't use the variables or type parameters of the method around it.
+            ''' </summary>
+            Private Function CanMoveLocalFunctionToMethod(node As CSS.LocalFunctionStatementSyntax) As Boolean
+                If TypeOf node.Parent Is CSS.GlobalStatementSyntax OrElse node.GetAncestor(Of CSS.TypeDeclarationSyntax)() Is Nothing Then
+                    Return False
+                End If
+                Dim ownSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node)
+                Dim flow As DataFlowAnalysis = _semanticModel.AnalyzeDataFlow(node)
+                If flow Is Nothing OrElse Not flow.Succeeded Then
+                    Return False
+                End If
+                If flow.Captured.Any(Function(c As ISymbol) Not (TypeOf c Is IParameterSymbol AndAlso DirectCast(c, IParameterSymbol).IsThis)) Then
+                    Return False
+                End If
+                ' a type parameter of the method around it
+                Return Not node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(
+                    Function(i As CSS.IdentifierNameSyntax)
+                        Dim typeParameter As ITypeParameterSymbol = TryCast(_semanticModel.GetSymbolInfo(i).Symbol, ITypeParameterSymbol)
+                        Return typeParameter IsNot Nothing AndAlso typeParameter.TypeParameterKind = TypeParameterKind.Method AndAlso Not SymbolEqualityComparer.Default.Equals(typeParameter.DeclaringMethod, ownSymbol)
+                    End Function)
+            End Function
+
             Public Overrides Function VisitLocalFunctionStatement(node As CSS.LocalFunctionStatementSyntax) As SyntaxList(Of StatementSyntax)
                 If node.AncestorsAndSelf().OfType(Of CSS.LocalFunctionStatementSyntax).Count > 1 Then
                     Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement)
                 End If
+                Dim hoistGeneric As Boolean = False
                 If node.TypeParameterList IsNot Nothing Then
-                    ' a lambda can't have type parameters
-                    Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Generic local function", commentOutOriginalStatements:=True))
+                    ' a lambda can't have type parameters, a method can
+                    If Not Me.CanMoveLocalFunctionToMethod(node) Then
+                        Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Generic local function", commentOutOriginalStatements:=True))
+                    End If
+                    hoistGeneric = True
                 End If
                 Dim localFunctionSymbol As IMethodSymbol = CType(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
                 Dim indexOfFirstReferencingStatement As Integer
@@ -1996,6 +2023,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Else
                         Throw UnreachableException()
                     End If
+                End If
+                If hoistGeneric Then
+                    ' it uses nothing of the method around it, so it is a method of the type
+                    Dim methodModifiers As New List(Of SyntaxToken) From {Factory.Token(VB.SyntaxKind.PrivateKeyword).WithTrailingTrivia(SpaceTrivia)}
+                    If node.GetAncestor(Of CSS.MemberDeclarationSyntax)()?.ChildTokens().Any(Function(t As Microsoft.CodeAnalysis.SyntaxToken) t.IsKind(CS.SyntaxKind.StaticKeyword)) <> False Then
+                        methodModifiers.Add(Factory.Token(VB.SyntaxKind.SharedKeyword).WithTrailingTrivia(SpaceTrivia))
+                    End If
+                    methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)))
+                    Dim typeParameters As TypeParameterListSyntax = DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax)
+                    Dim hoistedBody As SyntaxList(Of StatementSyntax) = Factory.List(body.Where(Function(st As StatementSyntax) Not (TypeOf st Is EmptyStatementSyntax AndAlso Not st.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia AndAlso Not st.GetTrailingTrivia.ContainsCommentOrDirectiveTrivia)))
+                    Dim hoisted As MethodBlockSyntax
+                    If iSReturnVoid Then
+                        hoisted = Factory.MethodBlock(VB.SyntaxKind.SubBlock, Factory.SubStatement(Nothing, Factory.TokenList(methodModifiers), nameToken, typeParameters, parameterList, Nothing, Nothing, Nothing).WithTrailingEol,
+                                                      hoistedBody, Factory.EndSubStatement.WithTrailingEol)
+                    Else
+                        hoisted = Factory.MethodBlock(VB.SyntaxKind.FunctionBlock, Factory.FunctionStatement(Nothing, Factory.TokenList(methodModifiers), nameToken, typeParameters, parameterList, Factory.SimpleAsClause(returnType), Nothing, Nothing).WithTrailingEol,
+                                                      hoistedBody, Factory.EndFunctionStatement.WithTrailingEol)
+                    End If
+                    node.GetAncestor(Of CSS.TypeDeclarationSyntax)().AddMarker(hoisted, StatementHandlingOption.AddMethod, True)
+                    Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement.WithLeadingTrivia(Factory.CommentTrivia($"' The generic local function {node.Identifier.ValueText} was moved to a method"), VbEolTrivia))
                 End If
                 If TypeOf node.Parent Is CSS.GlobalStatementSyntax AndAlso Not node.Identifier.IsMissing Then
                     ' A top-level local function is a member of the module that holds Main

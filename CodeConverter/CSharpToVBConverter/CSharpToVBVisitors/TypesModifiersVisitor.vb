@@ -25,6 +25,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Else
                     clauses = parentBlock.TypeSwitch(
                     Function(m As CSS.MethodDeclarationSyntax) m.ConstraintClauses,
+                    Function(l As CSS.LocalFunctionStatementSyntax) l.ConstraintClauses,
                     Function(c As CSS.ClassDeclarationSyntax) c.ConstraintClauses,
                     Function(d As CSS.DelegateDeclarationSyntax) d.ConstraintClauses,
                     Function(i As CSS.InterfaceDeclarationSyntax) i.ConstraintClauses,
