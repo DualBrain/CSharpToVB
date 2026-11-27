@@ -12736,6 +12736,100 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedEnumArithmetic()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    enum Small : byte { A = 250, B = 3 }
+    enum Wide : long { Max = long.MaxValue, One = 1 }
+    enum Count : int { Top = int.MaxValue, Zero = 0 }
+    [Flags] enum Bits : ushort { None = 0, All = 0xFFFF }
+
+    static Small Shift(Small s, byte by) => unchecked(s + by);
+
+    public static void Main()
+    {
+        Small s = Small.A;
+        Wide w = Wide.Max;
+        Count c = Count.Top;
+        Bits b = Bits.All;
+        unchecked
+        {
+            Console.WriteLine(s + 10);
+            Console.WriteLine(Shift(Small.A, 20));
+            Console.WriteLine(w + 1);
+            Console.WriteLine(1 + c);
+            Console.WriteLine((int)(b + 1));
+            Console.WriteLine(Small.B - s);
+            s += 12;
+            Console.WriteLine(s);
+            c++;
+            Console.WriteLine(c);
+            w -= 5;
+            w--;
+            Console.WriteLine(w);
+            b += 2;
+            Console.WriteLine(b);
+            Small t = s - 1;
+            Console.WriteLine(t);
+        }
+    }
+}",
+"Public Class Program
+
+    Private Enum Small As Byte
+        A = 250
+        B = 3
+    End Enum
+
+    Private Enum Wide As Long
+        Max = Long.MaxValue
+        One = 1
+    End Enum
+
+    Private Enum Count As Integer
+        Top = Integer.MaxValue
+        Zero = 0
+    End Enum
+
+    <Flags>
+    Private Enum Bits As UShort
+        None = 0
+        All = &HFFFF
+    End Enum
+
+    Private Shared Function Shift(s As Small, by As Byte) As Small
+        Return CType(CByte((CInt(s) + by) And &HFFL), Program.Small)
+    End Function
+
+    Public Shared Sub Main()
+        Dim s = Small.A
+        Dim w = Wide.Max
+        Dim c = Count.Top
+        Dim b1 = Bits.All
+        Console.WriteLine(CType(CByte((CInt(s) + 10) And &HFFL), Program.Small))
+        Console.WriteLine(Shift(Small.A, 20))
+        Console.WriteLine(CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide))
+        Console.WriteLine(CType(CInt((((CLng(1) + c) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L), Program.Count))
+        Console.WriteLine(CInt(CType(CUShort((CInt(b1) + 1) And &HFFFFL), Program.Bits)))
+        Console.WriteLine(CByte((CInt(Small.B) - s) And &HFFL))
+        s = CType(CByte((CInt(s) + 12) And &HFFL), Program.Small)
+        Console.WriteLine(s)
+        c = CType(CInt((((CLng(c) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L), Program.Count)
+        Console.WriteLine(c)
+        w = CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) - 5) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide)
+        w = CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) - 1) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide)
+        Console.WriteLine(w)
+        b1 = CType(CUShort((CInt(b1) + 2) And &HFFFFL), Program.Bits)
+        Console.WriteLine(b1)
+        Dim t As Small = CType(CByte((CInt(s) - 1) And &HFFL), Program.Small)
+        Console.WriteLine(t)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
