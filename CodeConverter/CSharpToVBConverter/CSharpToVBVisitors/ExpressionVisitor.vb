@@ -1135,6 +1135,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                              )
                 End If
 
+                If Not node.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                    Dim hoistedCompound As ExpressionSyntax = Nothing
+                    If Me.TryHoistIncrement(node, node.Left, DirectCast(node.Left.Accept(Me), ExpressionSyntax), False, True, hoistedCompound, compound:=node) Then
+                        Return hoistedCompound.WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 _inlineAssignHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())
                 Return Factory.InvocationExpression(
                     expression:=Factory.IdentifierName("__InlineAssignHelper"),
@@ -3055,14 +3061,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private ReadOnly _hoistedIncrements As New Dictionary(Of CSS.ExpressionSyntax, ExpressionSyntax)
 
-            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax, Optional userOperator As IMethodSymbol = Nothing, Optional checkOnly As Boolean = False) As Boolean
+            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax, Optional userOperator As IMethodSymbol = Nothing, Optional checkOnly As Boolean = False, Optional compound As CSS.AssignmentExpressionSyntax = Nothing) As Boolean
                 result = Nothing
                 ' a node can be converted more than once, its increment must only come once, and the value it had before must not be read again
                 If _hoistedIncrements.TryGetValue(node, result) Then
                     Return True
                 End If
                 Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
-                If userOperator Is Nothing AndAlso (operandType Is Nothing OrElse Not (operandType.SpecialType >= SpecialType.System_SByte AndAlso operandType.SpecialType <= SpecialType.System_Double) OrElse
+                If userOperator Is Nothing AndAlso compound Is Nothing AndAlso (operandType Is Nothing OrElse Not (operandType.SpecialType >= SpecialType.System_SByte AndAlso operandType.SpecialType <= SpecialType.System_Double) OrElse
                    operandType.SpecialType = SpecialType.System_Char OrElse operandType.SpecialType = SpecialType.System_Boolean) Then
                     Return False
                 End If
@@ -3118,6 +3124,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim incrementStatement As StatementSyntax = Factory.AssignmentStatement(If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement),
                                                                                        operandText, If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement).GetOperatorToken(isReferenceType:=False),
                                                                                        OneExpression).WithTrailingEol
+                If compound IsNot Nothing Then
+                    ' x += y used as a value: the assignment comes first, then x is the value
+                    Dim compoundRight As ExpressionSyntax = DirectCast(compound.Right.Accept(Me), ExpressionSyntax)
+                    incrementStatement = If(Me.TryWrapUncheckedCompound(compound, operandText, compoundRight), Me.MakeAssignmentStatement(compound, operandText, compoundRight)).WithTrailingEol
+                    statementWithIssue.AddMarker(incrementStatement, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                    result = operandText
+                    _hoistedIncrements(node) = result
+                    Return True
+                End If
                 If userOperator IsNot Nothing Then
                     incrementStatement = Factory.SimpleAssignmentStatement(operandText, Me.UserDefinedIncrementCall(userOperator, operandText)).WithTrailingEol
                 Else

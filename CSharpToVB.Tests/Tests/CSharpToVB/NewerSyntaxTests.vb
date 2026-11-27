@@ -12061,6 +12061,107 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedCompoundValues()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static int total = int.MaxValue;
+    long[] arr = { long.MaxValue, 1 };
+    public int Bump(int d) { unchecked { return total += d; } }
+    public static void Main()
+    {
+        int i = int.MaxValue; long l = long.MaxValue; byte b = 250;
+        unchecked
+        {
+            int a = (i += 2);
+            Console.WriteLine(a + "" "" + i);
+            long m = l *= 3;
+            Console.WriteLine(m + "" "" + l);
+            Console.WriteLine(b += 10);
+            var p = new Program();
+            p.arr[0] += 5;
+            p.arr[1] -= 3;
+            Console.WriteLine(p.arr[0] + "" "" + p.arr[1]);
+            Console.WriteLine(p.Bump(4));
+        }
+    }
+}",
+"Public Class Program
+
+    Shared total As Integer = Integer.MaxValue
+
+    Private arr As Long() = {Long.MaxValue, 1}
+
+    Public Function Bump(d As Integer) As Integer
+        total = CInt((((CLng(total) + d) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Return total
+    End Function
+
+    Public Shared Sub Main()
+        Dim i = Integer.MaxValue
+        Dim l = Long.MaxValue
+        Dim b As Byte = 250
+        i = CInt((((CLng(i) + 2) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Dim a As Integer = i
+        Console.WriteLine(a & "" "" & i)
+        l = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(l) * 3) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Dim m As Long = l
+        Console.WriteLine(m & "" "" & l)
+        b = CByte((CInt(b) + 10) And &HFFL)
+        Console.WriteLine(b)
+        Dim p As New Program
+        p.arr(0) = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(p.arr(0)) + 5) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        p.arr(1) = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(p.arr(1)) - 3) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Console.WriteLine(p.arr(0) & "" "" & p.arr(1))
+        Console.WriteLine(p.Bump(4))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CompoundAssignmentValues()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    public static void Main()
+    {
+        int i = 5; byte b = 250; string s = ""a""; double d = 1.5; int j = 17;
+        int a = (i += 2);
+        Console.WriteLine(a + "" "" + i);
+        Console.WriteLine(b);
+        Console.WriteLine(s += ""x"");
+        Console.WriteLine(d *= 2);
+        Console.WriteLine(j /= 5);
+        Console.WriteLine(j <<= 2);
+    }
+}",
+"Public Class Program
+
+    Public Shared Sub Main()
+        Dim i = 5
+        Dim b As Byte = 250
+        Dim s = ""a""
+        Dim d = 1.5
+        Dim j = 17
+        i += 2
+        Dim a As Integer = i
+        Console.WriteLine(a & "" "" & i)
+        Console.WriteLine(b)
+        s &= ""x""
+        Console.WriteLine(s)
+        d *= 2
+        Console.WriteLine(d)
+        j \= 5
+        Console.WriteLine(j)
+        j <<= 2
+        Console.WriteLine(j)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

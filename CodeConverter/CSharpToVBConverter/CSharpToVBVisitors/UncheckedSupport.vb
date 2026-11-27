@@ -105,7 +105,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If Not GetIntegerShape(type, shape) Then
                             Return True
                         End If
-                        Return shape.Bits >= 32 AndAlso assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left)
+                        Return IsRepeatableCSharp(assignment.Left) AndAlso (assignment.IsReturnValueDiscarded OrElse Me.TryHoistIncrement(assignment, assignment.Left, Nothing, False, True, Nothing, checkOnly:=True, compound:=assignment))
                     Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
                         Dim operand As CSS.ExpressionSyntax = DirectCast(node, CSS.ExpressionSyntax)
                         Dim operandNode As CSS.ExpressionSyntax = If(TypeOf node Is CSS.PrefixUnaryExpressionSyntax, DirectCast(node, CSS.PrefixUnaryExpressionSyntax).Operand, DirectCast(node, CSS.PostfixUnaryExpressionSyntax).Operand)
@@ -117,9 +117,35 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return True
             End Function
 
-            Private Shared Function IsRepeatableCSharp(expression As CSS.ExpressionSyntax) As Boolean
-                Return TypeOf expression Is CSS.IdentifierNameSyntax OrElse
-                    (TypeOf expression Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(expression, CSS.MemberAccessExpressionSyntax).Expression Is CSS.ThisExpressionSyntax)
+            ''' <summary>
+            ''' An expression that can be written twice without changing what happens: a variable or field, a field of one, or an element of one at a variable or constant index.
+            ''' </summary>
+            Private Function IsRepeatableCSharp(expression As CSS.ExpressionSyntax) As Boolean
+                Select Case True
+                    Case TypeOf expression Is CSS.IdentifierNameSyntax
+                        Return True
+                    Case TypeOf expression Is CSS.ThisExpressionSyntax
+                        Return True
+                    Case TypeOf expression Is CSS.MemberAccessExpressionSyntax
+                        Dim member As CSS.MemberAccessExpressionSyntax = DirectCast(expression, CSS.MemberAccessExpressionSyntax)
+                        Dim symbol As ISymbol = _semanticModel.GetSymbolInfo(member).Symbol
+                        Return TypeOf symbol Is IFieldSymbol AndAlso IsRepeatableCSharp(member.Expression)
+                    Case TypeOf expression Is CSS.ElementAccessExpressionSyntax
+                        Dim element As CSS.ElementAccessExpressionSyntax = DirectCast(expression, CSS.ElementAccessExpressionSyntax)
+                        If Not (TypeOf _semanticModel.GetTypeInfo(element.Expression).Type Is IArrayTypeSymbol) OrElse Not IsRepeatableCSharp(element.Expression) Then
+                            Return False
+                        End If
+                        Return element.ArgumentList.Arguments.All(Function(a As CSS.ArgumentSyntax) IsPureIndex(a.Expression))
+                End Select
+                Return False
+            End Function
+
+            Private Function IsPureIndex(index As CSS.ExpressionSyntax) As Boolean
+                If index.IsKind(CS.SyntaxKind.NumericLiteralExpression) Then
+                    Return True
+                End If
+                Dim symbol As ISymbol = If(TypeOf index Is CSS.IdentifierNameSyntax, _semanticModel.GetSymbolInfo(index).Symbol, Nothing)
+                Return TypeOf symbol Is ILocalSymbol OrElse TypeOf symbol Is IParameterSymbol
             End Function
 
             ''' <summary>
@@ -207,7 +233,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) OrElse shape.Bits < 32 Then
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) Then
                     Return Nothing
                 End If
                 Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString))
