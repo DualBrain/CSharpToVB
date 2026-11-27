@@ -2010,6 +2010,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)))
                     Dim typeParameters As TypeParameterListSyntax = DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax)
+                    ' the type parameters of the method around it that it uses
+                    For Each outerTypeParameter As ITypeParameterSymbol In _nodesVisitor.GetHoistedOuterTypeParameters(node)
+                        Dim outerSyntax As CSS.TypeParameterSyntax = TryCast(outerTypeParameter.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.TypeParameterSyntax)
+                        If outerSyntax IsNot Nothing Then
+                            typeParameters = typeParameters.AddParameters(DirectCast(outerSyntax.Accept(_nodesVisitor), TypeParameterSyntax))
+                        End If
+                    Next
                     If _nodesVisitor.GetHoistedName(node) <> node.Identifier.ValueText Then
                         nameToken = Factory.Identifier(_nodesVisitor.GetHoistedName(node))
                     End If

@@ -11012,6 +11012,10 @@ Public Class Holder
         Return list(baseValue)
     End Function
 
+    Private Function Wrap(Of U, T)(unused As U, item As T) As IList(Of T)
+        Return New List(Of T) From {item}
+    End Function
+
     Private Function Add(Of T As Structure)(_value As T) As Integer
         Return Offset + 1
     End Function
@@ -11024,11 +11028,8 @@ Public Class Holder
     End Function
 
     Public Function Outer(Of T)(item As T) As IList(Of T)
-        ' TODO: Visual Basic does not support Generic local function.
-        ' Original statement:
-        ' IList<T> Wrap<U>(U unused) => new List<T> { item };
-
-        Return Wrap(0)
+        ' The generic local function Wrap was moved to a method
+        Return Wrap(Of Integer, T)(0, item)
     End Function
 
     Public Function Writes() As Integer
@@ -11512,6 +11513,101 @@ Public Class Program
         Console.WriteLine(Describe(""x""))
         Console.WriteLine(First())
         Console.WriteLine(Second())
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub HoistedOuterTypeParameters()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public static IList<T> Wrap<T>(T item, int count)
+    {
+        IList<T> Repeat<U>(U marker)
+        {
+            Console.WriteLine(""repeat "" + marker);
+            return Enumerable.Repeat(item, count).ToList();
+        }
+
+        string Join<U>(IEnumerable<U> values) where U : T => string.Join("","", values) + ""/"" + typeof(T).Name;
+
+        var items = Repeat(""m"");
+        Console.WriteLine(Join(new List<T> { item }));
+        return items;
+    }
+
+    public static T Largest<T>(IList<T> list) where T : IComparable<T>
+    {
+        T Best<U>(U unused)
+        {
+            T best = list[0];
+            foreach (var x in list)
+                if (x.CompareTo(best) > 0) best = x;
+            return best;
+        }
+        return Best(0);
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(string.Join("" "", Wrap(""a"", 2)));
+        Console.WriteLine(string.Join("" "", Wrap(7, 3)));
+        Console.WriteLine(Largest(new List<int> { 3, 9, 4 }));
+        Console.WriteLine(Largest(new List<string> { ""b"", ""z"", ""a"" }));
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Public Class Program
+
+    Private Shared Function Repeat(Of U, T)(marker As U, item As T, count As Integer) As IList(Of T)
+
+        Console.WriteLine(""repeat "" & Convert.ToString(marker))
+        Return Enumerable.Repeat(item, count).ToList()
+    End Function
+
+    Private Shared Function Join(Of U As T, T)(values As IEnumerable(Of U)) As String
+        Return String.Join("","", values) & ""/"" & GetType(T).Name
+    End Function
+
+    Private Shared Function Best(Of U, T As IComparable(Of T)
+    )(unused As U, list1 As Collections.Generic.IList(Of T)) As T
+
+        Dim best1 = list1(0)
+        For Each x In list1
+            If x.CompareTo(best1) > 0 Then
+                best1 = x
+            End If
+        Next
+
+        Return best1
+    End Function
+
+    Public Shared Function Wrap(Of T)(item As T, count As Integer) As IList(Of T)
+        ' The generic local function Repeat was moved to a method
+        ' The generic local function Join was moved to a method
+
+        Dim items = Repeat(Of String, T)(""m"", item, count)
+        Console.WriteLine(Join(Of T, T)(New List(Of T) From {item}))
+        Return items
+    End Function
+
+    Public Shared Function Largest(Of T As IComparable(Of T)
+    )(list1 As IList(Of T)) As T
+        ' The generic local function Best was moved to a method
+        Return Best(Of Integer, T)(0, list1)
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(String.Join("" "", Wrap(""a"", 2)))
+        Console.WriteLine(String.Join("" "", Wrap(7, 3)))
+        Console.WriteLine(Largest(New List(Of Integer) From {3, 9, 4}))
+        Console.WriteLine(Largest(New List(Of String) From {""b"", ""z"", ""a""}))
     End Sub
 End Class")
         End Sub

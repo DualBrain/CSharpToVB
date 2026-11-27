@@ -2443,6 +2443,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         vbEventExpression = DirectCast(vbEventExpression, GenericNameSyntax).WithIdentifier(Factory.Identifier(hoistedName).WithTriviaFrom(DirectCast(vbEventExpression, GenericNameSyntax).Identifier))
                     End If
                 End If
+                Dim hoistedTypeArguments As List(Of TypeSyntax) = Me.GetHoistedTypeArgumentsForCall(calledSymbol)
+                If hoistedTypeArguments IsNot Nothing Then
+                    Dim calledName As SimpleNameSyntax = TryCast(vbEventExpression, SimpleNameSyntax)
+                    If calledName IsNot Nothing Then
+                        vbEventExpression = Factory.GenericName(calledName.Identifier, FactoryTypeArgumentList(hoistedTypeArguments))
+                    End If
+                End If
                 Dim hoistedCaptures As List(Of HoistedCapture) = Me.GetHoistedCapturesForCall(calledSymbol)
                 If hoistedCaptures IsNot Nothing AndAlso hoistedCaptures.Any Then
                     argList = argList.AddArguments(hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(Factory.SimpleArgument(Factory.IdentifierName(c.Name)).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray)

@@ -39,13 +39,72 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If _hoistedLocalFunctions.TryGetValue(node, captures) Then
                     Return captures IsNot Nothing
                 End If
-                captures = Me.FindHoistedCaptures(node)
+                Dim outer As New List(Of ITypeParameterSymbol)
+                captures = Me.FindHoistedCaptures(node, outer)
+                _hoistedOuterTypeParameters(node) = outer
                 _hoistedLocalFunctions(node) = captures
                 If captures IsNot Nothing Then
                     _hoistedNames(node) = Me.ChooseHoistedName(node)
                 End If
                 Return captures IsNot Nothing
             End Function
+
+            Private ReadOnly _hoistedOuterTypeParameters As New Dictionary(Of CSS.LocalFunctionStatementSyntax, List(Of ITypeParameterSymbol))
+
+            ''' <summary>
+            ''' The type parameters of the method around a generic local function that it uses, the method it becomes has them as type parameters too.
+            ''' </summary>
+            Friend Function GetHoistedOuterTypeParameters(node As CSS.LocalFunctionStatementSyntax) As List(Of ITypeParameterSymbol)
+                Dim outer As List(Of ITypeParameterSymbol) = Nothing
+                Return If(_hoistedOuterTypeParameters.TryGetValue(node, outer), outer, New List(Of ITypeParameterSymbol))
+            End Function
+
+            ''' <summary>
+            ''' The type arguments to call a generic local function with when it became a method with the type parameters of the method around it,
+            ''' VB can't infer only some of them. Nothing when there is nothing to add.
+            ''' </summary>
+            Friend Function GetHoistedTypeArgumentsForCall(symbol As IMethodSymbol) As List(Of VBS.TypeSyntax)
+                If symbol Is Nothing OrElse symbol.MethodKind <> MethodKind.LocalFunction Then
+                    Return Nothing
+                End If
+                Dim declaration As CSS.LocalFunctionStatementSyntax = TryCast(symbol.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
+                Dim captures As List(Of HoistedCapture) = Nothing
+                If declaration Is Nothing OrElse declaration.TypeParameterList Is Nothing OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
+                    Return Nothing
+                End If
+                Dim outer As List(Of ITypeParameterSymbol) = Me.GetHoistedOuterTypeParameters(declaration)
+                If Not outer.Any Then
+                    Return Nothing
+                End If
+                Dim typeArguments As New List(Of VBS.TypeSyntax)
+                For Each typeArgument As ITypeSymbol In symbol.TypeArguments.Concat(outer)
+                    typeArguments.Add(If(typeArgument.IsTupleType, DirectCast(typeArgument.ToString.ConvertCsStringToName, VBS.TypeSyntax), typeArgument.ConvertToType))
+                Next
+                Return typeArguments
+            End Function
+
+            ''' <summary>
+            ''' Adds the type parameters a type uses to the list, and the ones their constraints use
+            ''' </summary>
+            Private Shared Sub CollectMethodTypeParameters(type As ITypeSymbol, ownSymbol As ISymbol, found As List(Of ITypeParameterSymbol))
+                Select Case True
+                    Case TypeOf type Is ITypeParameterSymbol
+                        Dim typeParameter As ITypeParameterSymbol = DirectCast(type, ITypeParameterSymbol)
+                        If typeParameter.TypeParameterKind = TypeParameterKind.Method AndAlso Not SymbolEqualityComparer.Default.Equals(typeParameter.DeclaringMethod, ownSymbol) AndAlso
+                           Not found.Contains(typeParameter, SymbolEqualityComparer.Default) Then
+                            found.Add(typeParameter)
+                            For Each constraint As ITypeSymbol In typeParameter.ConstraintTypes
+                                CollectMethodTypeParameters(constraint, ownSymbol, found)
+                            Next
+                        End If
+                    Case TypeOf type Is IArrayTypeSymbol
+                        CollectMethodTypeParameters(DirectCast(type, IArrayTypeSymbol).ElementType, ownSymbol, found)
+                    Case TypeOf type Is INamedTypeSymbol
+                        For Each typeArgument As ITypeSymbol In DirectCast(type, INamedTypeSymbol).TypeArguments
+                            CollectMethodTypeParameters(typeArgument, ownSymbol, found)
+                        Next
+                End Select
+            End Sub
 
             Private ReadOnly _hoistedNames As New Dictionary(Of CSS.LocalFunctionStatementSyntax, String)
             Private ReadOnly _hoistedNamesInType As New Dictionary(Of ISymbol, HashSet(Of String))(SymbolEqualityComparer.Default)
@@ -114,7 +173,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return captures
             End Function
 
-            Private Function FindHoistedCaptures(node As CSS.LocalFunctionStatementSyntax) As List(Of HoistedCapture)
+            Private Function FindHoistedCaptures(node As CSS.LocalFunctionStatementSyntax, outerTypeParameters As List(Of ITypeParameterSymbol)) As List(Of HoistedCapture)
                 Dim member As CSS.MemberDeclarationSyntax = node.GetAncestor(Of CSS.MemberDeclarationSyntax)()
                 If TypeOf node.Parent Is CSS.GlobalStatementSyntax OrElse node.GetAncestor(Of CSS.TypeDeclarationSyntax)() Is Nothing OrElse member Is Nothing Then
                     Return Nothing
@@ -127,10 +186,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' a type parameter or another local function of the method around it
                 For Each name As CSS.IdentifierNameSyntax In node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)
                     Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
-                    Dim typeParameter As ITypeParameterSymbol = TryCast(used, ITypeParameterSymbol)
-                    If typeParameter IsNot Nothing AndAlso typeParameter.TypeParameterKind = TypeParameterKind.Method AndAlso Not SymbolEqualityComparer.Default.Equals(typeParameter.DeclaringMethod, ownSymbol) Then
-                        Return Nothing
-                    End If
+                    CollectMethodTypeParameters(TryCast(used, ITypeParameterSymbol), ownSymbol, outerTypeParameters)
                     Dim usedMethod As IMethodSymbol = TryCast(used, IMethodSymbol)
                     If usedMethod IsNot Nothing AndAlso usedMethod.MethodKind = MethodKind.LocalFunction AndAlso Not SymbolEqualityComparer.Default.Equals(usedMethod.OriginalDefinition, ownSymbol) Then
                         Return Nothing
@@ -189,9 +245,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If variableType.IsReferenceType Then
                         variableType = variableType.WithNullableAnnotation(NullableAnnotation.None)
                     End If
+                    CollectMethodTypeParameters(variableType, ownSymbol, outerTypeParameters)
                     Dim typeText As String = If(variableType.IsTupleType, variableType.ToString.ConvertCsStringToName.ToString, variableType.ConvertToType.ToString)
                     captures.Add(New HoistedCapture(Me.ConvertIdentifierName(use).WithoutTrivia.ToString, typeText.Trim))
                 Next
+                ' a type parameter that has the name of one of its own would be hidden
+                If outerTypeParameters.Any(Function(o As ITypeParameterSymbol) DirectCast(ownSymbol, IMethodSymbol).TypeParameters.Any(Function(t As ITypeParameterSymbol) String.Equals(t.Name, o.Name, StringComparison.OrdinalIgnoreCase))) Then
+                    Return Nothing
+                End If
                 Return captures
             End Function
 
