@@ -310,6 +310,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Next
                     _neededEndUsingCount = 0
                 End If
+                If _awaitUsings.Count > 0 Then
+                    blockStatements = Me.ApplyAwaitUsingMarkers(blockStatements)
+                End If
                 Return blockStatements
             End Function
 

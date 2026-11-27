@@ -1869,7 +1869,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim leadingTrivia As New SyntaxTriviaList
                 Dim declarators As SeparatedSyntaxList(Of VariableDeclaratorSyntax) = node.Declaration.RemodelVariableDeclaration(_nodesVisitor, _semanticModel, isFieldDeclaration:=False, leadingTrivia)
                 Dim localDeclStmt As StatementSyntax
-                If node.UsingKeyword.IsKind(CS.SyntaxKind.UsingKeyword) Then
+                If node.UsingKeyword.IsKind(CS.SyntaxKind.UsingKeyword) AndAlso Not node.AwaitKeyword.IsKind(CS.SyntaxKind.AwaitKeyword) Then
                     localDeclStmt = Factory.UsingStatement(Nothing, declarators).WithLeadingTrivia(leadingTrivia).WithTrailingEol
                     _nodesVisitor._neededEndUsingCount += 1
                 Else
@@ -1886,6 +1886,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim stmtList As New List(Of StatementSyntax) From {
                     localDeclStmt
                 }
+                If node.UsingKeyword.IsKind(CS.SyntaxKind.UsingKeyword) AndAlso node.AwaitKeyword.IsKind(CS.SyntaxKind.AwaitKeyword) Then
+                    ' the rest of the block is the body, it is wrapped once the block is complete
+                    Dim siblings As SyntaxList(Of CSS.StatementSyntax) = If(TypeOf node.Parent Is CSS.BlockSyntax, DirectCast(node.Parent, CSS.BlockSyntax).Statements, DirectCast(node.Parent, CSS.SwitchSectionSyntax).Statements)
+                    Dim following As List(Of CSS.StatementSyntax) = siblings.SkipWhile(Function(st As CSS.StatementSyntax) st IsNot node).Skip(1).ToList()
+                    Dim mode As NodesVisitor.AwaitUsingMode
+                    Dim returnType As String = Nothing
+                    Me.ClassifyAwaitUsing(following, node.Parent, node, mode, returnType)
+                    For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
+                        Dim variableType As ITypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)?.Type
+                        stmtList.Add(_nodesVisitor.CreateAwaitUsingMarker(Me.CreateAwaitUsingInfo(node, _nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText, variableType IsNot Nothing AndAlso variableType.IsValueType, mode, returnType)))
+                    Next
+                End If
                 If node.SemicolonToken.HasLeadingTrivia And node.SemicolonToken.LeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                     stmtList.Add(Factory.EmptyStatement.WithConvertedLeadingTriviaFrom(node.SemicolonToken))
                 End If
@@ -2550,24 +2562,71 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
-            ''' Whether the body of a using statement can be left by a jump: return, goto, or a break or continue that belongs to a statement around the using.
+            ''' How the dispose of an await using is written for the statements it covers, by the jumps that can leave them (return, goto, break or continue of a statement around them).
             ''' </summary>
-            Private Shared Function JumpsOutOfUsing(node As CSS.UsingStatementSyntax) As Boolean
-                For Each statement As CSS.StatementSyntax In node.Statement.DescendantNodesAndSelf(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.StatementSyntax)()
-                    If TypeOf statement Is CSS.ReturnStatementSyntax OrElse TypeOf statement Is CSS.GotoStatementSyntax OrElse TypeOf statement Is CSS.YieldStatementSyntax Then
-                        Return True
-                    End If
-                    Dim isBreak As Boolean = TypeOf statement Is CSS.BreakStatementSyntax
-                    If isBreak OrElse TypeOf statement Is CSS.ContinueStatementSyntax Then
-                        Dim owner As Microsoft.CodeAnalysis.SyntaxNode = statement.Ancestors().TakeWhile(Function(a As Microsoft.CodeAnalysis.SyntaxNode) a IsNot node).FirstOrDefault(
-                            Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.WhileStatementSyntax OrElse TypeOf a Is CSS.DoStatementSyntax OrElse TypeOf a Is CSS.ForStatementSyntax OrElse
-                                TypeOf a Is CSS.ForEachStatementSyntax OrElse TypeOf a Is CSS.ForEachVariableStatementSyntax OrElse (isBreak AndAlso TypeOf a Is CSS.SwitchStatementSyntax))
-                        If owner Is Nothing Then
-                            Return True
+            Private Sub ClassifyAwaitUsing(statements As IEnumerable(Of CSS.StatementSyntax), boundary As Microsoft.CodeAnalysis.SyntaxNode, anchor As CS.CSharpSyntaxNode, ByRef mode As NodesVisitor.AwaitUsingMode, ByRef returnType As String)
+                mode = NodesVisitor.AwaitUsingMode.Pending
+                returnType = Nothing
+                Dim hasReturn As Boolean = False
+                For Each statement As CSS.StatementSyntax In statements.SelectMany(Function(st As CSS.StatementSyntax) st.DescendantNodesAndSelf(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.StatementSyntax)())
+                    If TypeOf statement Is CSS.ReturnStatementSyntax Then
+                        hasReturn = True
+                    ElseIf TypeOf statement Is CSS.YieldStatementSyntax Then
+                        ' yield return hands over a value and goes on, yield break leaves
+                        hasReturn = hasReturn OrElse statement.IsKind(CS.SyntaxKind.YieldBreakStatement)
+                    ElseIf TypeOf statement Is CSS.GotoStatementSyntax Then
+                        mode = NodesVisitor.AwaitUsingMode.Blocking
+                        Return
+                    Else
+                        Dim isBreak As Boolean = TypeOf statement Is CSS.BreakStatementSyntax
+                        If isBreak OrElse TypeOf statement Is CSS.ContinueStatementSyntax Then
+                            Dim owner As Microsoft.CodeAnalysis.SyntaxNode = statement.Ancestors().TakeWhile(Function(a As Microsoft.CodeAnalysis.SyntaxNode) a IsNot boundary).FirstOrDefault(
+                                Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.WhileStatementSyntax OrElse TypeOf a Is CSS.DoStatementSyntax OrElse TypeOf a Is CSS.ForStatementSyntax OrElse
+                                    TypeOf a Is CSS.ForEachStatementSyntax OrElse TypeOf a Is CSS.ForEachVariableStatementSyntax OrElse (isBreak AndAlso TypeOf a Is CSS.SwitchStatementSyntax))
+                            If owner Is Nothing Then
+                                mode = NodesVisitor.AwaitUsingMode.Blocking
+                                Return
+                            End If
                         End If
                     End If
                 Next
-                Return False
+                If Not hasReturn Then
+                    Return
+                End If
+                mode = NodesVisitor.AwaitUsingMode.Blocking
+                If Me.GetAsyncIteratorChannel(anchor) IsNot Nothing Then
+                    mode = NodesVisitor.AwaitUsingMode.Returning
+                    Return
+                End If
+                Dim ownerNode As Microsoft.CodeAnalysis.SyntaxNode = anchor.Ancestors().FirstOrDefault(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.MethodDeclarationSyntax OrElse TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
+                If ownerNode Is Nothing Then
+                    Return
+                End If
+                Dim method As IMethodSymbol = If(TypeOf ownerNode Is CSS.AnonymousFunctionExpressionSyntax, TryCast(_semanticModel.GetSymbolInfo(ownerNode).Symbol, IMethodSymbol), TryCast(_semanticModel.GetDeclaredSymbol(ownerNode), IMethodSymbol))
+                If method Is Nothing Then
+                    Return
+                End If
+                Dim named As INamedTypeSymbol = TryCast(method.ReturnType, INamedTypeSymbol)
+                If method.ReturnType.SpecialType = SpecialType.System_Void Then
+                    mode = NodesVisitor.AwaitUsingMode.Returning
+                ElseIf named IsNot Nothing AndAlso (named.Name = "Task" OrElse named.Name = "ValueTask") AndAlso named.TypeArguments.Length = 0 Then
+                    mode = NodesVisitor.AwaitUsingMode.Returning
+                ElseIf named IsNot Nothing AndAlso (named.Name = "Task" OrElse named.Name = "ValueTask") AndAlso named.TypeArguments.Length = 1 Then
+                    mode = NodesVisitor.AwaitUsingMode.Returning
+                    returnType = named.TypeArguments(0).ConvertToType.ToString
+                End If
+            End Sub
+
+            Private Function CreateAwaitUsingInfo(anchor As CS.CSharpSyntaxNode, name As String, isValueType As Boolean, mode As NodesVisitor.AwaitUsingMode, returnType As String) As NodesVisitor.AwaitUsingInfo
+                Dim info As New NodesVisitor.AwaitUsingInfo With {.Name = name, .IsValueType = isValueType, .Mode = mode, .ReturnType = returnType}
+                If mode <> NodesVisitor.AwaitUsingMode.Blocking Then
+                    info.PendingName = _nodesVisitor.GetUniqueVariableNameInScope(anchor, "pending", _nodesVisitor._usedIdentifiers)
+                    info.FailureName = _nodesVisitor.GetUniqueVariableNameInScope(anchor, "failure", _nodesVisitor._usedIdentifiers)
+                End If
+                If mode = NodesVisitor.AwaitUsingMode.Returning Then
+                    info.OutcomeName = _nodesVisitor.GetUniqueVariableNameInScope(anchor, "outcome", _nodesVisitor._usedIdentifiers)
+                End If
+                Return info
             End Function
 
             ''' <summary>
@@ -2628,26 +2687,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
                 Dim inner As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
-                ' Await isn't allowed in a Finally block. A body that can't leave by a jump takes the exception out of the Try, disposes, and throws it again,
-                ' one that can leaves the disposing to the Finally block, that has to wait for it
-                Dim jumpsOut As Boolean = Me.JumpsOutOfUsing(node)
+                ' Await isn't allowed in a Finally block, see AwaitUsingMode
+                Dim mode As NodesVisitor.AwaitUsingMode
+                Dim returnType As String = Nothing
+                Me.ClassifyAwaitUsing({node.Statement}, node, node, mode, returnType)
                 For index As Integer = resources.Count - 1 To 0 Step -1
-                    Dim resource As (name As String, isValueType As Boolean) = resources(index)
-                    Dim guarded As String = If(resource.isValueType, "", $"If {resource.name} IsNot Nothing Then{vbCrLf}")
-                    Dim guardEnd As String = If(resource.isValueType, "", $"End If{vbCrLf}")
-                    Dim text As String
-                    If jumpsOut Then
-                        text = $"Try{vbCrLf}Placeholder(){vbCrLf}Finally{vbCrLf}{guarded}{resource.name}.DisposeAsync().GetAwaiter().GetResult(){vbCrLf}{guardEnd}End Try{vbCrLf}"
-                    Else
-                        Dim pendingName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "pending", _nodesVisitor._usedIdentifiers)
-                        Dim failureName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "failure", _nodesVisitor._usedIdentifiers)
-                        text = $"Dim {pendingName} As Exception = Nothing{vbCrLf}Try{vbCrLf}Placeholder(){vbCrLf}Catch {failureName} As Exception{vbCrLf}{pendingName} = {failureName}{vbCrLf}End Try{vbCrLf}" &
-                               $"{guarded}Await {resource.name}.DisposeAsync(){vbCrLf}{guardEnd}" &
-                               $"If {pendingName} IsNot Nothing Then{vbCrLf}System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture({pendingName}).Throw(){vbCrLf}End If{vbCrLf}"
-                    End If
-                    Dim template As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit($"Async Sub T(){vbCrLf}{text}End Sub{vbCrLf}").DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
-                    Dim placeholder As StatementSyntax = template.DescendantNodes().OfType(Of ExpressionStatementSyntax).First(Function(st As ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
-                    inner = template.ReplaceNode(placeholder, inner.Select(Function(st As StatementSyntax) st.WithTrailingEol)).Statements
+                    inner = Factory.List(_nodesVisitor.WrapAwaitUsing(Me.CreateAwaitUsingInfo(node, resources(index).name, resources(index).isValueType, mode, returnType), inner))
                 Next
                 result.AddRange(inner)
                 If needsScope Then
