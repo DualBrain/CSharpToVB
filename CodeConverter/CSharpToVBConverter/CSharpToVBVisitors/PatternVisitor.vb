@@ -65,6 +65,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim savedGuard As String = _patternGuard
                 _patternBindings = bindings
                 _patternGuard = ""
+                _deconstructPrelude = New List(Of VBS.StatementSyntax)
                 Try
                     Return Me.TryGetPatternCondition(subject, pattern, condition)
                 Finally
@@ -273,6 +274,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim armVariables As New Dictionary(Of CSS.SwitchExpressionArmSyntax, SyntaxToken)
                 Dim armTypes As New Dictionary(Of CSS.SwitchExpressionArmSyntax, VBS.TypeSyntax)
                 Dim armBindings As New Dictionary(Of CSS.SwitchExpressionArmSyntax, List(Of PatternBinding))
+                Dim preludes As New List(Of VBS.StatementSyntax)
                 For Each arm As CSS.SwitchExpressionArmSyntax In node.Arms
                     Dim condition As String = Nothing
                     Dim varPattern As CSS.VarPatternSyntax = TryCast(arm.Pattern, CSS.VarPatternSyntax)
@@ -287,6 +289,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return Nothing
                         End If
                         armBindings.Add(arm, bindings)
+                        preludes.AddRange(Me.TakeDeconstructPrelude())
                     End If
                     Dim declarationPattern As CSS.DeclarationPatternSyntax = TryCast(arm.Pattern, CSS.DeclarationPatternSyntax)
                     Dim declaredDesignation As CSS.SingleVariableDesignationSyntax = TryCast(declarationPattern?.Designation, CSS.SingleVariableDesignationSyntax)
@@ -364,6 +367,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If subjectName IsNot Nothing Then
                     statementWithIssue.AddMarker(FactoryDimStatement(subjectName, asClause:=Nothing, Factory.EqualsValue(governing)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                 End If
+                For Each prelude As VBS.StatementSyntax In preludes
+                    statementWithIssue.AddMarker(prelude, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Next
                 statementWithIssue.AddMarker(FactoryDimStatement(resultNameToken, asClause, initializer:=Nothing).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                 statementWithIssue.AddMarker(Factory.SelectBlock(selectCaseStatement, blocks, endSelectStmt), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                 Return resultIdentifier
@@ -445,6 +451,60 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End Try
             End Function
 
+            ''' <summary>
+            ''' Statements that have to run before the statement with the pattern, they fill the variables a Deconstruct method gives
+            ''' </summary>
+            Private _deconstructPrelude As List(Of VBS.StatementSyntax)
+
+            ''' <summary>
+            ''' The statements to put before the statement that has the pattern last given to TryGetCaseCondition, after the declaration of its subject
+            ''' </summary>
+            Friend Function TakeDeconstructPrelude() As List(Of VBS.StatementSyntax)
+                Dim prelude As List(Of VBS.StatementSyntax) = _deconstructPrelude
+                _deconstructPrelude = Nothing
+                Return If(prelude, New List(Of VBS.StatementSyntax))
+            End Function
+
+            ''' <summary>
+            ''' Records and the like name the parameters of Deconstruct after their properties, so the properties are the values
+            ''' </summary>
+            Private Shared Function IsRecordLike(deconstructMethod As IMethodSymbol, matchedType As ITypeSymbol, count As Integer) As Boolean
+                If deconstructMethod.Parameters.Length < count Then
+                    Return False
+                End If
+                Return deconstructMethod.Parameters.Take(count).All(Function(p As IParameterSymbol) matchedType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso String.Equals(m.Name, p.Name, StringComparison.Ordinal)))
+            End Function
+
+            ''' <summary>
+            ''' Declares a variable per out parameter of the Deconstruct method and calls it when the pattern so far holds,
+            ''' returns the names of the variables, Nothing when that can't be done.
+            ''' </summary>
+            Private Function TryAddDeconstructCall(subject As String, deconstructMethod As IMethodSymbol, matchedType As ITypeSymbol, count As Integer, guard As String, node As CS.CSharpSyntaxNode) As List(Of String)
+                If _deconstructPrelude Is Nothing OrElse _catchFilterDeclarations IsNot Nothing OrElse matchedType Is Nothing OrElse matchedType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    Return Nothing
+                End If
+                Dim outParameters As List(Of IParameterSymbol) = deconstructMethod.Parameters.Where(Function(p As IParameterSymbol) p.RefKind = RefKind.Out).ToList
+                If outParameters.Count <> count Then
+                    Return Nothing
+                End If
+                Dim names As New List(Of String)
+                For Each parameter As IParameterSymbol In outParameters
+                    If parameter.Type.IsErrorType Then
+                        Return Nothing
+                    End If
+                    Dim parameterName As String = parameter.Name
+                    Dim name As String = Me.GetUniqueVariableNameInScope(node, $"deconstructed{Char.ToUpperInvariant(parameterName(0))}{parameterName.Substring(1)}", _usedIdentifiers)
+                    Dim typeName As String = If(TypeOf parameter.Type Is INamedTypeSymbol AndAlso parameter.Type.IsTupleType,
+                                                parameter.Type.ToString.ConvertCsStringToName.ToString,
+                                                parameter.Type.ConvertToType.ToString)
+                    _deconstructPrelude.Add(Factory.ParseExecutableStatement($"Dim {name} As {typeName.Trim}").WithTrailingEol)
+                    names.Add(name)
+                Next
+                Dim callStatement As String = $"{subject}.Deconstruct({String.Join(", ", names)})"
+                _deconstructPrelude.Add(Factory.ParseExecutableStatement(If(guard = "", callStatement, $"If {guard} Then {callStatement}")).WithTrailingEol)
+                Return names
+            End Function
+
             Private Function TryGetRecursivePatternCondition(subject As String, pattern As CSS.RecursivePatternSyntax, ByRef condition As String) As Boolean
                 ' { X: 1 } p declares a variable, leave that to the caller
                 If pattern.Designation IsNot Nothing Then
@@ -472,26 +532,35 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim positional As SeparatedSyntaxList(Of CSS.SubpatternSyntax) = pattern.PositionalPatternClause.Subpatterns
                     Dim matchedType As ITypeSymbol = If(patternOperation.MatchedType, inputType)
                     Dim tupleType As INamedTypeSymbol = TryCast(matchedType, INamedTypeSymbol)
-                    For Each e As IndexClass(Of CSS.SubpatternSyntax) In positional.WithIndex
-                        Dim memberName As String = Nothing
-                        If patternOperation.DeconstructSymbol IsNot Nothing Then
-                            Dim deconstructMethod As IMethodSymbol = TryCast(patternOperation.DeconstructSymbol, IMethodSymbol)
-                            If deconstructMethod Is Nothing Then
-                                Return False
-                            End If
-                            memberName = deconstructMethod.Parameters.ElementAtOrDefault(e.Index)?.Name
-                            ' Records name the Deconstruct parameters after their properties; for anything else we can't be sure
-                            If memberName Is Nothing OrElse Not matchedType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso String.Equals(m.Name, memberName, StringComparison.Ordinal)) Then
-                                Return False
-                            End If
-                        ElseIf tupleType IsNot Nothing AndAlso tupleType.IsTupleType Then
-                            memberName = tupleType.TupleElements.ElementAtOrDefault(e.Index)?.Name
+                    Dim deconstructed As List(Of String) = Nothing
+                    Dim deconstructSymbol As IMethodSymbol = TryCast(patternOperation.DeconstructSymbol, IMethodSymbol)
+                    If patternOperation.DeconstructSymbol IsNot Nothing AndAlso deconstructSymbol Is Nothing Then
+                        Return False
+                    End If
+                    If deconstructSymbol IsNot Nothing AndAlso Not Me.IsRecordLike(deconstructSymbol, matchedType, positional.Count) Then
+                        ' the Deconstruct method fills variables through its out parameters, which an expression can't do
+                        deconstructed = Me.TryAddDeconstructCall(subject, deconstructSymbol, matchedType, positional.Count, JoinGuard(_patternGuard, String.Join(" AndAlso ", parts)), pattern)
+                        If deconstructed Is Nothing Then
+                            Return False
                         End If
-                        If memberName Is Nothing Then
+                    End If
+                    For Each e As IndexClass(Of CSS.SubpatternSyntax) In positional.WithIndex
+                        Dim memberAccess As String = Nothing
+                        If deconstructed IsNot Nothing Then
+                            memberAccess = deconstructed(e.Index)
+                        ElseIf deconstructSymbol IsNot Nothing Then
+                            memberAccess = $"{subject}.{deconstructSymbol.Parameters.ElementAtOrDefault(e.Index)?.Name}"
+                        ElseIf tupleType IsNot Nothing AndAlso tupleType.IsTupleType Then
+                            Dim memberName As String = tupleType.TupleElements.ElementAtOrDefault(e.Index)?.Name
+                            If memberName IsNot Nothing Then
+                                memberAccess = $"{subject}.{memberName}"
+                            End If
+                        End If
+                        If memberAccess Is Nothing Then
                             Return False
                         End If
                         Dim subCondition As String = Nothing
-                        If Not Me.TryGetSubpatternCondition($"{subject}.{memberName}", e.Value.Pattern, parts, subCondition) Then
+                        If Not Me.TryGetSubpatternCondition(memberAccess, e.Value.Pattern, parts, subCondition) Then
                             Return False
                         End If
                         If subCondition <> "True" Then
@@ -567,6 +636,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If tempName IsNot Nothing Then
                             statementWithIssue.AddMarker(FactoryDimStatement(tempName, asClause:=Nothing, Factory.EqualsValue(vbExpr)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                         End If
+                        For Each prelude As VBS.StatementSyntax In Me.TakeDeconstructPrelude()
+                            statementWithIssue.AddMarker(prelude, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                        Next
                         For Each binding As PatternBinding In isBindings
                             Me.AddHoistedDeclaration(statementWithIssue, binding.Declaration())
                         Next

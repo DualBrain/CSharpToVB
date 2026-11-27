@@ -613,6 +613,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return False
                 End If
                 caseLabelExpr = Factory.ParseExpression(condition)
+                For Each prelude As StatementSyntax In _nodesVisitor.TakeDeconstructPrelude()
+                    DirectCast(section.Parent, CSS.SwitchStatementSyntax).AddMarker(prelude, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Next
                 For Each binding As NodesVisitor.PatternBinding In bindings
                     leadingStatements.Add(binding.MatchedDeclaration())
                     If caseLabelWhenExpr IsNot Nothing Then

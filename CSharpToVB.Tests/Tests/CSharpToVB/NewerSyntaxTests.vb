@@ -9253,6 +9253,9 @@ Public Class T
     End Function
 
     Public Shared Function D(o As Object) As String
+        Dim deconstructedW As Integer
+        Dim deconstructedH As Integer
+        If TypeOf o Is Shape Then DirectCast(o, Shape).Deconstruct(deconstructedW, deconstructedH)
         Select Case True
             Case TypeOf o Is Pt AndAlso (DirectCast(o, Pt).X) > (DirectCast(o, Pt).Y)
                 Dim x As Integer = DirectCast(o, Pt).X
@@ -9261,10 +9264,9 @@ Public Class T
             Case TypeOf o Is Pt
                 Dim a1 As Integer = DirectCast(o, Pt).X
                 Return ""pt "" & a1
-            ' TODO TASK: VB has no equivalent to the C# 'Recursive Pattern(Shape(var w, var h)) in 'case' statements:
-            ' Original statement:
-            ' case Shape(var w, var h): return $""shape {w}x{h}"";
-            Case Nothing
+            Case TypeOf o Is Shape
+                Dim w As Integer = deconstructedW
+                Dim h As Integer = deconstructedH
                 Return $""shape {w}x{h}""
             Case Else
                 Return ""other""
@@ -9859,6 +9861,165 @@ public class Named
 
     Public Shared Sub Main()
         Console.WriteLine(New Named(""a"", ""b"").Describe())
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub DeconstructPatterns()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Point
+{
+    public int X { get; }
+    public int Y { get; }
+    public Point(int x, int y) { X = x; Y = y; }
+    public void Deconstruct(out int a, out int b) { a = X; b = Y; }
+}
+
+public class Program
+{
+    public static string Describe(Point p)
+    {
+        if (p is (0, 0))
+            return ""origin"";
+        if (p is (var a, 0))
+            return ""on x axis at "" + a;
+        if (p is (> 5, var b) && b > 1)
+            return ""far right, b="" + b;
+        return ""other"";
+    }
+
+    public static string Switch(Point p)
+    {
+        switch (p)
+        {
+            case (0, 0): return ""origin"";
+            case (var a, var b) when a == b: return ""diagonal "" + a;
+            case (var a, _): return ""x="" + a;
+        }
+        return ""none"";
+    }
+
+    public static string Expr(Point p) => p switch
+    {
+        (0, 0) => ""origin"",
+        (1, var y) => ""one,"" + y,
+        (var x, var y) when x > y => ""below "" + x,
+        _ => ""other""
+    };
+
+    public static void Main()
+    {
+        foreach (var p in new[] { new Point(0, 0), new Point(3, 0), new Point(7, 2), new Point(4, 4), new Point(1, 9), new Point(9, 2), new Point(2, 5) })
+            Console.WriteLine(Describe(p) + "" | "" + Switch(p) + "" | "" + Expr(p));
+    }
+}",
+"Imports System.Runtime.InteropServices
+
+Public Class Point
+
+    Public ReadOnly Property X As Integer
+
+    Public ReadOnly Property Y As Integer
+
+    Public Sub New(x1 As Integer, y1 As Integer)
+        Me.X = x1
+        Me.Y = y1
+    End Sub
+
+    Public Sub Deconstruct(<Out> ByRef a As Integer, <Out> ByRef b As Integer)
+        a = X
+        b = Y
+    End Sub
+End Class
+
+Public Class Program
+
+    Public Shared Function Describe(p As Point) As String
+        Dim deconstructedA As Integer
+        Dim deconstructedB As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA, deconstructedB)
+        If p IsNot Nothing AndAlso deconstructedA = 0 AndAlso deconstructedB = 0 Then
+            Return ""origin""
+        End If
+
+        Dim deconstructedA1 As Integer
+        Dim deconstructedB1 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA1, deconstructedB1)
+        Dim a As Integer = If(p IsNot Nothing, deconstructedA1, Nothing)
+        If p IsNot Nothing AndAlso deconstructedB1 = 0 Then
+            Return ""on x axis at "" & a
+        End If
+
+        Dim deconstructedA2 As Integer
+        Dim deconstructedB2 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA2, deconstructedB2)
+        Dim b As Integer = If(p IsNot Nothing AndAlso deconstructedA2 > 5, deconstructedB2, Nothing)
+        If (p IsNot Nothing AndAlso deconstructedA2 > 5) AndAlso b > 1 Then
+            Return ""far right, b="" & b
+        End If
+
+        Return ""other""
+    End Function
+
+    Public Shared Function Switch(p As Point) As String
+        Dim deconstructedA3 As Integer
+        Dim deconstructedB3 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA3, deconstructedB3)
+        Dim deconstructedA4 As Integer
+        Dim deconstructedB4 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA4, deconstructedB4)
+        Dim deconstructedA5 As Integer
+        Dim deconstructedB5 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA5, deconstructedB5)
+        Select Case True
+            Case p IsNot Nothing AndAlso deconstructedA3 = 0 AndAlso deconstructedB3 = 0
+                Return ""origin""
+            Case p IsNot Nothing AndAlso (deconstructedA4) = (deconstructedB4)
+                Dim a As Integer = deconstructedA4
+                Dim b As Integer = deconstructedB4
+                Return ""diagonal "" & a
+            Case p IsNot Nothing
+                Dim a As Integer = deconstructedA5
+                Return ""x="" & a
+        End Select
+
+        Return ""none""
+    End Function
+
+    Public Shared Function Expr(p As Point) As String
+        Dim deconstructedA6 As Integer
+        Dim deconstructedB6 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA6, deconstructedB6)
+        Dim deconstructedA7 As Integer
+        Dim deconstructedB7 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA7, deconstructedB7)
+        Dim deconstructedA8 As Integer
+        Dim deconstructedB8 As Integer
+        If p IsNot Nothing Then p.Deconstruct(deconstructedA8, deconstructedB8)
+        Dim tempVar As String
+        Select Case True
+            Case p IsNot Nothing AndAlso deconstructedA6 = 0 AndAlso deconstructedB6 = 0
+                tempVar = ""origin""
+            Case p IsNot Nothing AndAlso deconstructedA7 = 1
+                Dim y As Integer = deconstructedB7
+                tempVar = ""one,"" & y
+            Case p IsNot Nothing AndAlso (deconstructedA8) > (deconstructedB8)
+                Dim x As Integer = deconstructedA8
+                Dim y As Integer = deconstructedB8
+                tempVar = ""below "" & x
+            Case Else
+                tempVar = ""other""
+        End Select
+
+        Return tempVar
+    End Function
+
+    Public Shared Sub Main()
+        For Each p In {New Point(0, 0), New Point(3, 0), New Point(7, 2), New Point(4, 4), New Point(1, 9), New Point(9, 2), New Point(2, 5)}
+            Console.WriteLine(Describe(p) & "" | "" & Switch(p) & "" | "" & Expr(p))
+        Next
     End Sub
 End Class")
         End Sub
