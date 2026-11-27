@@ -107,7 +107,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         Return shape.Bits >= 32 AndAlso assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left)
                     Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
-                        Return Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape)
+                        Dim operand As CSS.ExpressionSyntax = DirectCast(node, CSS.ExpressionSyntax)
+                        Dim operandNode As CSS.ExpressionSyntax = If(TypeOf node Is CSS.PrefixUnaryExpressionSyntax, DirectCast(node, CSS.PrefixUnaryExpressionSyntax).Operand, DirectCast(node, CSS.PostfixUnaryExpressionSyntax).Operand)
+                        If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) Then
+                            Return True
+                        End If
+                        Return operand.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)
                 End Select
                 Return True
             End Function
@@ -171,6 +176,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Shared Function WrapArithmeticText(kind As CS.SyntaxKind, shape As IntegerShape, left As String, rightText As String) As String
                 Dim right As String = Operand(rightText)
                 Dim op As String = If(kind = CS.SyntaxKind.AddExpression OrElse kind = CS.SyntaxKind.AddAssignmentExpression, "+", If(kind = CS.SyntaxKind.SubtractExpression OrElse kind = CS.SyntaxKind.SubtractAssignmentExpression, "-", "*"))
+                If shape.Bits < 32 Then
+                    Dim wideSmall As String = $"(CInt({left}) {op} {right})"
+                    If shape.Signed Then
+                        Return $"{shape.Keyword}((({wideSmall} And {MaskText(shape.Bits, False)}) Xor {SignBitText(shape.Bits)}) - {SignBitText(shape.Bits)})"
+                    End If
+                    Return $"{shape.Keyword}({wideSmall} And {MaskText(shape.Bits, False)})"
+                End If
                 If shape.Bits = 64 Then
                     ' no wider type is there, BigInteger does the math and only the low 64 bits are kept
                     Dim big As String = $"CULng((New System.Numerics.BigInteger({left}) {op} {right}) And &HFFFFFFFFFFFFFFFFUL)"
@@ -200,6 +212,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString))
                 Return Factory.SimpleAssignmentStatement(left.WithoutTrivia, value)
+            End Function
+
+            ''' <summary>
+            ''' i++, ++i, i-- and --i as a statement on an integer, written as an assignment that wraps around.
+            ''' </summary>
+            Friend Function TryWrapUncheckedIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax, isIncrement As Boolean) As VBS.StatementSyntax
+                If Not IsInUncheckedContext(node) OrElse Not node.IsReturnValueDiscarded OrElse Not IsRepeatableCSharp(operand) Then
+                    Return Nothing
+                End If
+                Dim shape As IntegerShape
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(operand).Type, shape) Then
+                    Return Nothing
+                End If
+                Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), shape, vbOperand.WithoutTrivia.ToString, "1"))
+                Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, value)
             End Function
 
             ''' <summary>

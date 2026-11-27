@@ -3240,6 +3240,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim kind As VB.SyntaxKind = csExprKind.GetExpressionKind()
                 If TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax Then
+                    Dim wrappedPostfix As StatementSyntax = Me.TryWrapUncheckedIncrement(node, node.Operand, leftExpr, kind = VB.SyntaxKind.AddAssignmentStatement)
+                    If wrappedPostfix IsNot Nothing Then
+                        Return wrappedPostfix.WithConvertedTriviaFrom(node)
+                    End If
                     Try
                         Dim operandTypeInfo As TypeInfo = _semanticModel.GetTypeInfo(node.Operand)
                         If operandTypeInfo.ConvertedType.ToString = "char" Then
@@ -3323,6 +3327,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim prefixOperator As IMethodSymbol = Me.GetUserDefinedIncrement(node)
                 If prefixOperator IsNot Nothing Then
                     Return Me.ConvertUserDefinedIncrement(node, node.Operand, vbOperandExpression, False, prefixOperator)
+                End If
+                If (kind = VB.SyntaxKind.AddAssignmentStatement OrElse kind = VB.SyntaxKind.SubtractAssignmentStatement) AndAlso
+                   (TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax) Then
+                    Dim wrappedPrefix As StatementSyntax = Me.TryWrapUncheckedIncrement(node, node.Operand, vbOperandExpression, kind = VB.SyntaxKind.AddAssignmentStatement)
+                    If wrappedPrefix IsNot Nothing Then
+                        Return wrappedPrefix.WithConvertedTriviaFrom(node)
+                    End If
                 End If
                 If (kind = VB.SyntaxKind.AddAssignmentStatement OrElse kind = VB.SyntaxKind.SubtractAssignmentStatement) AndAlso
                    (TypeOf node.Parent Is CSS.ExpressionStatementSyntax OrElse TypeOf node.Parent Is CSS.ForStatementSyntax) AndAlso

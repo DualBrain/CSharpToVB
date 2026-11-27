@@ -11927,6 +11927,81 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedIncrementDecrement()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    int counter = int.MaxValue;
+    public long big = long.MaxValue;
+    public void Tick() { unchecked { counter++; big++; } }
+    public static void Main()
+    {
+        int i = int.MaxValue; uint u = 0; long l = long.MinValue; ulong ul = ulong.MaxValue;
+        byte b = 255; sbyte sb = 127; short s = short.MinValue; ushort us = 0;
+        unchecked
+        {
+            i++; Console.WriteLine(i);
+            --u; Console.WriteLine(u);
+            l--; Console.WriteLine(l);
+            ++ul; Console.WriteLine(ul);
+            b++; sb++; s--; us--;
+            Console.WriteLine(b + "" "" + sb + "" "" + s + "" "" + us);
+            for (byte k = 250; k != 3; k++) Console.Write(k + "","");
+            Console.WriteLine();
+        }
+        var p = new Program(); p.Tick();
+        Console.WriteLine(p.counter + "" "" + p.big);
+    }
+}",
+"Public Class Program
+
+    Private counter As Integer = Integer.MaxValue
+
+    Public big As Long = Long.MaxValue
+
+    Public Sub Tick()
+        counter = CInt((((CLng(counter) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        big = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(big) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0)
+    End Sub
+
+    Public Shared Sub Main()
+        Dim i = Integer.MaxValue
+        Dim u As UInteger = 0UI
+        Dim l = Long.MinValue
+        Dim ul = ULong.MaxValue
+        Dim b As Byte = 255
+        Dim sb As SByte = 127
+        Dim s = Short.MinValue
+        Dim us As UShort = 0
+        i = CInt((((CLng(i) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(i)
+        u = CUInt((CLng(u) - 1) And &HFFFFFFFFL)
+        Console.WriteLine(u)
+        l = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(l) - 1) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Console.WriteLine(l)
+        ul = CULng((New System.Numerics.BigInteger(ul) + 1) And &HFFFFFFFFFFFFFFFFUL)
+        Console.WriteLine(ul)
+        b = CByte((CInt(b) + 1) And &HFFL)
+        sb = CSByte((((CInt(sb) + 1) And &HFFL) Xor &H80L) - &H80L)
+        s = CShort((((CInt(s) - 1) And &HFFFFL) Xor &H8000L) - &H8000L)
+        us = CUShort((CInt(us) - 1) And &HFFFFL)
+        Console.WriteLine(b & "" "" & sb & "" "" & s & "" "" & us)
+        Dim k As Byte = 250
+        While k <> 3
+            Console.Write(k & "","")
+            k = CByte((CInt(k) + 1) And &HFFL)
+        End While
+
+        Console.WriteLine()
+        Dim p As New Program
+        p.Tick()
+        Console.WriteLine(p.counter & "" "" & p.big)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
