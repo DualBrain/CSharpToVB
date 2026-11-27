@@ -16355,6 +16355,222 @@ again:
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub AwaitUsingReturnTypes()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+
+Func<int, Task<int>> doubled = async n =>
+{
+    await using (var r = new Res(""lambda"" + n))
+    {
+        if (n > 1) return n * 2;
+    }
+    return -1;
+};
+
+Func<bool, Task> maybe = async stop =>
+{
+    await using var r = new Res(""void-lambda"");
+    if (stop) return;
+    Console.WriteLine(""not stopped"");
+};
+
+async ValueTask<string> Local(int n)
+{
+    await using (var r = new Res(""local"" + n))
+    {
+        if (n == 0) return ""zero"";
+    }
+    return ""other"";
+}
+
+Console.WriteLine(await doubled(1));
+Console.WriteLine(await doubled(4));
+await maybe(true);
+await maybe(false);
+Console.WriteLine(await Local(0));
+Console.WriteLine(await Local(1));
+
+await using (var top = new Res(""top""))
+{
+    if (args.Length == 0) return 3;
+}
+return 0;
+
+class Res : IAsyncDisposable
+{
+    private readonly string _name;
+    public Res(string name) { _name = name; Console.WriteLine(""open "" + name); }
+    public async ValueTask DisposeAsync()
+    {
+        await Task.Delay(1);
+        Console.WriteLine(""close "" + _name);
+    }
+}",
+"Imports System.Threading.Tasks
+
+Module Program
+
+    Function Main(args As String()) As Integer
+        Return MainAsync(args).GetAwaiter().GetResult()
+    End Function
+
+    Async Function MainAsync(args As String()) As System.Threading.Tasks.Task(Of Integer)
+
+        Dim doubled As Func(Of Integer, Task(Of Integer)) = Async Function(n) As Threading.Tasks.Task(Of Integer)
+                                                                Dim r = New Res(""lambda"" & n)
+                                                                Dim outcome As (Integer, Integer) = Nothing
+                                                                Dim pending As Exception = Nothing
+                                                                Try
+                                                                    outcome = Await (Async Function() As Task(Of (Integer, Integer))
+                                                                                         If n > 1 Then
+                                                                                             Return (1, n * 2)
+                                                                                         End If
+
+                                                                                         Return (0, Nothing)
+                                                                                     End Function)()
+                                                                Catch failure As Exception
+                                                                    pending = failure
+                                                                End Try
+
+                                                                If r IsNot Nothing Then
+                                                                    Await r.DisposeAsync()
+                                                                End If
+
+                                                                If pending IsNot Nothing Then
+                                                                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+                                                                End If
+
+                                                                If outcome.Item1 = 1 Then
+                                                                    Return outcome.Item2
+                                                                End If
+
+                                                                Return -1
+                                                            End Function
+
+        Dim maybe As Func(Of Boolean, Task) = Async Function([stop]) As System.Threading.Tasks.Task
+                                                  Dim r As New Res(""void-lambda"")
+                                                  Dim outcome1 As Integer = Nothing
+                                                  Dim pending1 As Exception = Nothing
+                                                  Try
+                                                      outcome1 = Await (Async Function() As Task(Of Integer)
+                                                                            If [stop] Then
+                                                                                Return 1
+                                                                            End If
+
+                                                                            Console.WriteLine(""not stopped"")
+                                                                            Return 0
+                                                                        End Function)()
+                                                  Catch failure1 As Exception
+                                                      pending1 = failure1
+                                                  End Try
+
+                                                  If r IsNot Nothing Then
+                                                      Await r.DisposeAsync()
+                                                  End If
+
+                                                  If pending1 IsNot Nothing Then
+                                                      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+                                                  End If
+
+                                                  If outcome1 = 1 Then
+                                                      Return
+                                                  End If
+                                              End Function
+
+        Console.WriteLine(Await doubled(1))
+        Console.WriteLine(Await doubled(4))
+        Await maybe(True)
+        Await maybe(False)
+        Console.WriteLine(Await Local(0))
+        Console.WriteLine(Await Local(1))
+
+        Dim top = New Res(""top"")
+        Dim outcome3 As (Integer, Integer) = Nothing
+        Dim pending3 As Exception = Nothing
+        Try
+            outcome3 = Await (Async Function() As Task(Of (Integer, Integer))
+                                  If args.Length = 0 Then
+                                      Return (1, 3)
+                                  End If
+
+                                  Return (0, Nothing)
+                              End Function)()
+        Catch failure3 As Exception
+            pending3 = failure3
+        End Try
+
+        If top IsNot Nothing Then
+            Await top.DisposeAsync()
+        End If
+
+        If pending3 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
+        End If
+
+        If outcome3.Item1 = 1 Then
+            Return outcome3.Item2
+        End If
+
+        Return 0
+    End Function
+
+    Async Function Local(n As Integer) As Task(Of String)
+
+        Dim r = New Res(""local"" & n)
+        Dim outcome2 As (Integer, String) = Nothing
+        Dim pending2 As Exception = Nothing
+        Try
+            outcome2 = Await (Async Function() As Task(Of (Integer, String))
+                                  If n = 0 Then
+                                      Return (1, ""zero"")
+                                  End If
+
+                                  Return (0, Nothing)
+                              End Function)()
+        Catch failure2 As Exception
+            pending2 = failure2
+        End Try
+
+        If r IsNot Nothing Then
+            Await r.DisposeAsync()
+        End If
+
+        If pending2 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        End If
+
+        If outcome2.Item1 = 1 Then
+            Return outcome2.Item2
+        End If
+
+        Return ""other""
+    End Function
+
+End Module
+
+Class Res
+    Implements IAsyncDisposable
+
+    Private Async Function DisposeAsyncCore() As Task
+        Await Task.Delay(1)
+        Console.WriteLine(""close "" & _name)
+    End Function
+
+    Private ReadOnly _name As String
+
+    Public Sub New(name As String)
+        _name = name
+        Console.WriteLine(""open "" & name)
+    End Sub
+
+    Public Function DisposeAsync() As ValueTask Implements System.IAsyncDisposable.DisposeAsync
+        Return New ValueTask(DisposeAsyncCore())
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

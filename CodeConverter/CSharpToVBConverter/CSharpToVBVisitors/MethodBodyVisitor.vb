@@ -1997,6 +1997,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     endBlock = Factory.EndSubStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SubKeyword).WithConvertedTriviaFrom(csBraces.closeBrace).WithTrailingEol
                 Else
                     returnType = DirectCast(node.ReturnType.Accept(_nodesVisitor), TypeSyntax).WithLeadingTrivia(SpaceTrivia)
+                    If node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso System.Text.RegularExpressions.Regex.IsMatch(returnType.ToString, "(^|\.)ValueTask(\(|$)") Then
+                        ' VB only allows Async on Subs and on Functions that return Task
+                        returnType = Factory.ParseTypeName(System.Text.RegularExpressions.Regex.Replace(returnType.ToString.Trim(), "(^|\.)ValueTask(\(|$)", "$1Task$2")).WithLeadingTrivia(SpaceTrivia)
+                    End If
                     typeList.Add(returnType)
                     kind = VB.SyntaxKind.MultiLineSubLambdaExpression
                     lambdaHeader = Factory.FunctionLambdaHeader(attributeLists:=Nothing, modifiers, parameterList, Factory.SimpleAsClause(returnType))
@@ -2611,18 +2615,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim ownerNode As Microsoft.CodeAnalysis.SyntaxNode = anchor.Ancestors().FirstOrDefault(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.MethodDeclarationSyntax OrElse TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
                 If ownerNode Is Nothing Then
+                    If anchor.Ancestors().Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.GlobalStatementSyntax) Then
+                        ' top-level statements, a return with a value is the exit code
+                        mode = NodesVisitor.AwaitUsingMode.Returning
+                        If statements.Any(Function(st As CSS.StatementSyntax) st.DescendantNodesAndSelf(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.ReturnStatementSyntax).Any(Function(r As CSS.ReturnStatementSyntax) r.Expression IsNot Nothing)) Then
+                            returnType = "Integer"
+                        End If
+                    End If
                     Return
                 End If
                 Dim method As IMethodSymbol = If(TypeOf ownerNode Is CSS.AnonymousFunctionExpressionSyntax, TryCast(_semanticModel.GetSymbolInfo(ownerNode).Symbol, IMethodSymbol), TryCast(_semanticModel.GetDeclaredSymbol(ownerNode), IMethodSymbol))
+                If method Is Nothing AndAlso TypeOf ownerNode Is CSS.AnonymousFunctionExpressionSyntax Then
+                    ' a lambda that has no symbol of its own has the signature of the delegate it is converted to
+                    method = TryCast(_semanticModel.GetTypeInfo(ownerNode).ConvertedType, INamedTypeSymbol)?.DelegateInvokeMethod
+                End If
                 If method Is Nothing Then
                     Return
                 End If
                 Dim named As INamedTypeSymbol = TryCast(method.ReturnType, INamedTypeSymbol)
                 If method.ReturnType.SpecialType = SpecialType.System_Void Then
                     mode = NodesVisitor.AwaitUsingMode.Returning
-                ElseIf named IsNot Nothing AndAlso (named.Name = "Task" OrElse named.Name = "ValueTask") AndAlso named.TypeArguments.Length = 0 Then
+                ElseIf named IsNot Nothing AndAlso named.TypeArguments.Length = 0 Then
+                    ' Task, ValueTask, or any other type an async method can return without a value
                     mode = NodesVisitor.AwaitUsingMode.Returning
-                ElseIf named IsNot Nothing AndAlso (named.Name = "Task" OrElse named.Name = "ValueTask") AndAlso named.TypeArguments.Length = 1 Then
+                ElseIf named IsNot Nothing AndAlso named.TypeArguments.Length = 1 Then
+                    ' Task(Of T), ValueTask(Of T) and other task types, an async method returns the T
                     mode = NodesVisitor.AwaitUsingMode.Returning
                     returnType = named.TypeArguments(0).ConvertToType.ToString
                 End If
