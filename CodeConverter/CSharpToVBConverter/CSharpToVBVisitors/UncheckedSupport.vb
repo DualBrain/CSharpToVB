@@ -263,8 +263,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' target = update(target) done by a helper, so that the target is only worked out once: __InlineCompoundHelper gives the new value, __InlinePostfixHelper the old one.
             ''' </summary>
             Private Function BuildUncheckedHelperCall(helperName As String, target As VBS.ExpressionSyntax, targetType As ITypeSymbol, shape As IntegerShape, kind As CS.SyntaxKind, node As SyntaxNode) As VBS.ExpressionSyntax
-                Dim update As String = WrapArithmeticText(kind, shape, "__current", "1")
-                Dim lambda As VBS.ExpressionSyntax = Factory.ParseExpression($"Function(__current As {targetType.ConvertToType.WithoutTrivia})" & vbCrLf & $"Return {update}" & vbCrLf & "End Function")
+                Dim update As String = WrapArithmeticText(kind, shape, "__current", "__operand")
+                Dim lambda As VBS.ExpressionSyntax = Factory.ParseExpression("Function(__current, __operand)" & vbCrLf & $"Return {update}" & vbCrLf & "End Function")
                 Dim declaration As CSS.BaseTypeDeclarationSyntax = node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault()
                 If helperName = "__InlinePostfixHelper" Then
                     _inlinePostfixHelperMarkers.Add(declaration)
@@ -273,7 +273,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 _lastUncheckedWrapped = node
                 Return Factory.InvocationExpression(Factory.IdentifierName(helperName),
-                                                    Factory.ArgumentList(Factory.SeparatedList(New VBS.ArgumentSyntax() {Factory.SimpleArgument(target.WithoutTrivia), Factory.SimpleArgument(lambda)})))
+                                                    Factory.ArgumentList(Factory.SeparatedList(New VBS.ArgumentSyntax() {Factory.SimpleArgument(target.WithoutTrivia), Factory.SimpleArgument(Factory.NumericLiteralExpression(Factory.Literal(1))), Factory.SimpleArgument(lambda)})))
             End Function
 
             ''' <summary>

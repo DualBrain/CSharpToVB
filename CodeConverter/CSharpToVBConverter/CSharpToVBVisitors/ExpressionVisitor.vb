@@ -414,16 +414,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim parameterName As String = "__current"
                 Dim parameter As ExpressionSyntax = Factory.IdentifierName(parameterName).WithTrailingTrivia(SpaceTrivia)
+                ' the right side goes in as an argument, so that the lambda doesn't capture anything (VB can't capture ByRef parameters)
                 Dim right As ExpressionSyntax = DirectCast(node.Right.Accept(Me), ExpressionSyntax)
-                Dim update As StatementSyntax = If(Me.TryWrapUncheckedCompound(node, parameter, right, skipRepeatable:=True), Me.MakeAssignmentStatement(node, parameter, right))
+                Dim operand As ExpressionSyntax = Factory.IdentifierName("__operand")
+                Dim update As StatementSyntax = If(Me.TryWrapUncheckedCompound(node, parameter, operand, skipRepeatable:=True), Me.MakeAssignmentStatement(node, parameter, operand))
                 If TypeOf update IsNot AssignmentStatementSyntax Then
                     Return Nothing
                 End If
                 _inlineCompoundHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())
-                Dim lambda As ExpressionSyntax = Factory.ParseExpression($"Function({parameterName} As {leftType.ConvertToType.WithoutTrivia})" & vbCrLf & update.WithoutTrivia.ToString.Replace(parameterName & "&=", parameterName & " &=", StringComparison.Ordinal) & vbCrLf & $"Return {parameterName}" & vbCrLf & "End Function")
+                Dim lambda As ExpressionSyntax = Factory.ParseExpression($"Function({parameterName}, __operand)" & vbCrLf & update.WithoutTrivia.ToString.Replace(parameterName & "&=", parameterName & " &=", StringComparison.Ordinal) & vbCrLf & $"Return {parameterName}" & vbCrLf & "End Function")
                 Return Factory.InvocationExpression(Factory.IdentifierName("__InlineCompoundHelper"),
                                                     Factory.ArgumentList(Factory.SeparatedList(New ArgumentSyntax() {
                                                         Factory.SimpleArgument(DirectCast(node.Left.Accept(Me), ExpressionSyntax).WithoutTrivia),
+                                                        Factory.SimpleArgument(right.WithoutTrivia),
                                                         Factory.SimpleArgument(lambda)})))
             End Function
 

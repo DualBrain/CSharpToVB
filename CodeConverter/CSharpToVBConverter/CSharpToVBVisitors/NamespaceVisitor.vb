@@ -78,16 +78,16 @@ End Function
 "
 
             Private Const InlineCompoundHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
-Private Shared Function __InlineCompoundHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
-target = update(target)
+Private Shared Function __InlineCompoundHelper(Of T, U)(ByRef target As T, operand As U, update As Func(Of T, U, T)) As T
+target = update(target, operand)
 Return target
 End Function
 "
 
             Private Const InlinePostfixHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline increment in VB!"")>
-Private Shared Function __InlinePostfixHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
+Private Shared Function __InlinePostfixHelper(Of T, U)(ByRef target As T, operand As U, update As Func(Of T, U, T)) As T
 Dim previous As T = target
-target = update(previous)
+target = update(previous, operand)
 Return previous
 End Function
 "
