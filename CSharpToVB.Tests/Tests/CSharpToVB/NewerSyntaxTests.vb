@@ -9069,10 +9069,7 @@ public class U
     End Function
 
     Public Shared Function Wide(a As Long, b As Long) As Long
-        ' BEGIN TODO: Visual Basic does Not support unchecked statements!
-        Return a * b
-
-        ' END TODO: Visual Basic does Not support unchecked statements!
+        Return System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(a) * b) And &HFFFFFFFFFFFFFFFFUL)), 0)
     End Function
 
     Public Shared Sub Main()
@@ -11857,6 +11854,75 @@ Public Class Program
         For Each x In p(""none"")
             Console.WriteLine(""none"" & x)
         Next
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub Unchecked64BitArithmetic()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    long total;
+    public static long Hash(long seed, long prime) => unchecked(seed * prime + 17);
+    public static ulong HashU(ulong seed, ulong prime) => unchecked((seed ^ 0xCBF29CE484222325UL) * prime - 3UL);
+    public void Add(long v) { unchecked { total += v; total *= 31; } }
+    public static void Main()
+    {
+        Console.WriteLine(Hash(long.MaxValue, 3));
+        Console.WriteLine(Hash(long.MinValue, -1));
+        Console.WriteLine(Hash(123456789012345678, 987654321098765432));
+        Console.WriteLine(HashU(ulong.MaxValue, 1099511628211UL));
+        Console.WriteLine(HashU(0, 0));
+        var p = new Program();
+        p.Add(long.MaxValue); p.Add(long.MaxValue);
+        Console.WriteLine(p.total);
+        long a = long.MaxValue; int b = 5; uint c = 7;
+        long r = unchecked(a + b) ;
+        ulong u = unchecked(ulong.MaxValue + c * 2UL);
+        Console.WriteLine(r + "" "" + u);
+        Console.WriteLine(unchecked(long.MinValue - 1L - b));
+        unchecked { a += b; a -= 2; Console.WriteLine(a); }
+    }
+}",
+"Public Class Program
+
+    Private total As Long
+
+    Public Shared Function Hash(seed As Long, prime As Long) As Long
+        Return System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(seed) * prime) And &HFFFFFFFFFFFFFFFFUL)), 0)) + 17) And &HFFFFFFFFFFFFFFFFUL)), 0)
+    End Function
+
+    Public Shared Function HashU(seed As ULong, prime As ULong) As ULong
+        Return CULng((New System.Numerics.BigInteger(CULng((New System.Numerics.BigInteger((seed Xor &HCBF29CE484222325UL)) * prime) And &HFFFFFFFFFFFFFFFFUL)) - 3UL) And &HFFFFFFFFFFFFFFFFUL)
+    End Function
+
+    Public Sub Add(v As Long)
+        total = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(total) + v) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        total = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(total) * 31) And &HFFFFFFFFFFFFFFFFUL)), 0)
+    End Sub
+
+    Public Shared Sub Main()
+        Console.WriteLine(Hash(Long.MaxValue, 3))
+        Console.WriteLine(Hash(Long.MinValue, -1))
+        Console.WriteLine(Hash(123456789012345678, 987654321098765432))
+        Console.WriteLine(HashU(ULong.MaxValue, 1099511628211UL))
+        Console.WriteLine(HashU(0UL, 0UL))
+        Dim p As New Program
+        p.Add(Long.MaxValue)
+        p.Add(Long.MaxValue)
+        Console.WriteLine(p.total)
+        Dim a = Long.MaxValue
+        Dim b = 5
+        Dim c As UInteger = 7UI
+        Dim r As Long = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(a) + b) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Dim u As ULong = CULng((New System.Numerics.BigInteger(ULong.MaxValue) + (CULng((New System.Numerics.BigInteger(c) * 2UL) And &HFFFFFFFFFFFFFFFFUL))) And &HFFFFFFFFFFFFFFFFUL)
+        Console.WriteLine(r & "" "" & u)
+        Console.WriteLine(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(9223372036854775807L) - b) And &HFFFFFFFFFFFFFFFFUL)), 0))
+        a = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(a) + b) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        a = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(a) - 2) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Console.WriteLine(a)
     End Sub
 End Class")
         End Sub

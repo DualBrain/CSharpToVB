@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -98,14 +98,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Select Case CS.CSharpExtensions.Kind(node)
                     Case CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression
                         Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
-                        Return Not GetIntegerShape(type, shape) OrElse shape.Bits = 32 OrElse _semanticModel.GetConstantValue(node).HasValue
+                        Return Not GetIntegerShape(type, shape) OrElse shape.Bits >= 32 OrElse _semanticModel.GetConstantValue(node).HasValue
                     Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression
                         Dim assignment As CSS.AssignmentExpressionSyntax = DirectCast(node, CSS.AssignmentExpressionSyntax)
                         Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(assignment.Left).Type
                         If Not GetIntegerShape(type, shape) Then
                             Return True
                         End If
-                        Return shape.Bits = 32 AndAlso assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left)
+                        Return shape.Bits >= 32 AndAlso assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left)
                     Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
                         Return Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape)
                 End Select
@@ -145,7 +145,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) OrElse shape.Bits <> 32 OrElse _semanticModel.GetConstantValue(node).HasValue Then
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) OrElse shape.Bits < 32 Then
+                    Return Nothing
+                End If
+                Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(node)
+                If constant.HasValue Then
+                    If shape.Bits = 64 AndAlso constant.Value IsNot Nothing Then
+                        ' the value that is already wrapped around, VB would refuse to fold an overflowing constant
+                        _lastUncheckedWrapped = node
+                        Return Factory.ParseExpression(If(shape.Signed, $"{constant.Value}L", $"{constant.Value}UL").Replace("-9223372036854775808L", "Long.MinValue"))
+                    End If
                     Return Nothing
                 End If
                 Dim left As String = DirectCast(node.Left.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
@@ -162,6 +171,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Shared Function WrapArithmeticText(kind As CS.SyntaxKind, shape As IntegerShape, left As String, rightText As String) As String
                 Dim right As String = Operand(rightText)
                 Dim op As String = If(kind = CS.SyntaxKind.AddExpression OrElse kind = CS.SyntaxKind.AddAssignmentExpression, "+", If(kind = CS.SyntaxKind.SubtractExpression OrElse kind = CS.SyntaxKind.SubtractAssignmentExpression, "-", "*"))
+                If shape.Bits = 64 Then
+                    ' no wider type is there, BigInteger does the math and only the low 64 bits are kept
+                    Dim big As String = $"CULng((New System.Numerics.BigInteger({left}) {op} {right}) And &HFFFFFFFFFFFFFFFFUL)"
+                    Return If(shape.Signed, $"System.BitConverter.ToInt64(System.BitConverter.GetBytes({big}), 0)", big)
+                End If
                 If shape.Signed Then
                     Dim wide As String = $"(CLng({left}) {op} {right})"
                     Return $"CInt((({wide} And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)"
@@ -181,7 +195,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) OrElse shape.Bits <> 32 Then
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) OrElse shape.Bits < 32 Then
                     Return Nothing
                 End If
                 Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString))
