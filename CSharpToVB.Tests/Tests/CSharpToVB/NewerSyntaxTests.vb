@@ -12830,6 +12830,110 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedEnumNullableHelpers()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    enum Small : byte { A = 250, B = 3 }
+    static int calls;
+    static int Idx() { calls++; return 1; }
+
+    public static void Main()
+    {
+        Small[] letters = { Small.B, Small.A };
+        int?[] numbers = { 1, int.MaxValue, null };
+        int? n = int.MaxValue;
+        Small s = Small.A;
+        unchecked
+        {
+            letters[Idx()] += 12;
+            letters[Idx()]++;
+            Console.WriteLine((int)letters[1] + "" "" + calls);
+            numbers[Idx()] += 5;
+            numbers[Idx()]++;
+            numbers[2]++;
+            Console.WriteLine(numbers[1] + "" "" + numbers[2] + "" "" + calls);
+            int? m = (n += 3);
+            int? old = n++;
+            Console.WriteLine(m + "" "" + old + "" "" + n);
+            Small t = s++;
+            Small u = ++s;
+            Console.WriteLine((int)t + "" "" + (int)u + "" "" + (int)s);
+            s += 20;
+            Console.WriteLine((int)(letters[0] - s));
+        }
+    }
+}",
+"Public Class Program
+
+    Private Enum Small As Byte
+        A = 250
+        B = 3
+    End Enum
+
+    Shared calls As Integer
+
+    Private Shared Function Idx() As Integer
+        calls += 1
+        Return 1
+    End Function
+
+    Public Shared Sub Main()
+        Dim letters As Small() = {Small.B, Small.A}
+        Dim numbers As Integer?() = {1, Integer.MaxValue, Nothing}
+        Dim n As Integer? = Integer.MaxValue
+        Dim s = Small.A
+        __InlineCompoundHelper(letters(Idx()), 12, Function(__current, __operand)
+                                                       __current = CType(CByte((CInt(__current) + __operand) And &HFFL), Program.Small)
+                                                       Return __current
+                                                   End Function)
+        __InlineCompoundHelper(letters(Idx()), 1, Function(__current, __operand)
+                                                      Return CType(CByte((CInt(__current) + __operand) And &HFFL), Program.Small)
+                                                  End Function)
+        Console.WriteLine(CInt(letters(1)) & "" "" & calls)
+        __InlineCompoundHelper(numbers(Idx()), 5, Function(__current, __operand)
+                                                      __current = If(__current.HasValue, New Integer?(CInt((((CLng(__current.Value) + __operand) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+                                                      Return __current
+                                                  End Function)
+        __InlineCompoundHelper(numbers(Idx()), 1, Function(__current, __operand)
+                                                      Return If(__current.HasValue, New Integer?(CInt((((CLng(__current.Value) + __operand) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+                                                  End Function)
+        numbers(2) = If(numbers(2).HasValue, New Integer?(CInt((((CLng(numbers(2).Value) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+        Console.WriteLine(numbers(1) & "" "" & numbers(2) & "" "" & calls)
+        n = If(n.HasValue, New Integer?(CInt((((CLng(n.Value) + 3) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+        Dim m As Integer? = n
+        Dim old As Integer? = __InlinePostfixHelper(n, 1, Function(__current, __operand)
+                                                              Return If(__current.HasValue, New Integer?(CInt((((CLng(__current.Value) + __operand) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+                                                          End Function)
+        Console.WriteLine(m & "" "" & old & "" "" & n)
+        Dim t As Small = __InlinePostfixHelper(s, 1, Function(__current, __operand)
+                                                         Return CType(CByte((CInt(__current) + __operand) And &HFFL), Program.Small)
+                                                     End Function)
+        Dim u As Small = __InlineCompoundHelper(s, 1, Function(__current, __operand)
+                                                          Return CType(CByte((CInt(__current) + __operand) And &HFFL), Program.Small)
+                                                      End Function)
+        Console.WriteLine(CInt(t) & "" "" & CInt(u) & "" "" & CInt(s))
+        s = CType(CByte((CInt(s) + 20) And &HFFL), Program.Small)
+        Console.WriteLine(CInt((CByte((CInt(letters(0)) - s) And &HFFL))))
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
+    Private Shared Function __InlineCompoundHelper(Of T, U)(ByRef target As T, operand As U, update As Func(Of T, U, T)) As T
+        target = update(target, operand)
+        Return target
+    End Function
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline increment in VB!"")>
+    Private Shared Function __InlinePostfixHelper(Of T, U)(ByRef target As T, operand As U, update As Func(Of T, U, T)) As T
+        Dim previous As T = target
+        target = update(previous, operand)
+        Return previous
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

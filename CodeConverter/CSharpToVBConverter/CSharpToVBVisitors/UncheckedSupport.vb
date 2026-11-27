@@ -171,27 +171,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         ' a Nullable operand is looked at twice
                         Return Me.IsRepeatableIfNullable(binary.Left) AndAlso Me.IsRepeatableIfNullable(binary.Right)
-                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression
-                        Dim assignment As CSS.AssignmentExpressionSyntax = DirectCast(node, CSS.AssignmentExpressionSyntax)
-                        Dim nullable As Boolean
-                        If GetEnumShape(_semanticModel.GetTypeInfo(assignment.Left).Type, shape) Then
-                            Return assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left) AndAlso Not node.IsKind(CS.SyntaxKind.MultiplyAssignmentExpression)
-                        End If
-                        If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(assignment.Left).Type, shape, nullable) OrElse Not nullable Then
-                            ' written out, through a helper when it can't be written twice
-                            Return True
-                        End If
-                        Return assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left) AndAlso Me.IsRepeatableIfNullable(assignment.Right)
-                    Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
-                        Dim operandNode As CSS.ExpressionSyntax = If(TypeOf node Is CSS.PrefixUnaryExpressionSyntax, DirectCast(node, CSS.PrefixUnaryExpressionSyntax).Operand, DirectCast(node, CSS.PostfixUnaryExpressionSyntax).Operand)
-                        Dim nullable As Boolean
-                        If GetEnumShape(_semanticModel.GetTypeInfo(operandNode).Type, shape) Then
-                            Return DirectCast(node, CSS.ExpressionSyntax).IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)
-                        End If
-                        If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(operandNode).Type, shape, nullable) OrElse Not nullable Then
-                            Return True
-                        End If
-                        Return DirectCast(node, CSS.ExpressionSyntax).IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)
+                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression,
+                         CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
+                        ' written out, through a helper when it can't be written twice
+                        Return True
                 End Select
                 Return True
             End Function
@@ -400,7 +383,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim nullable As Boolean
                 Dim leftType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Left).Type
                 If GetEnumShape(leftType, shape) Then
-                    If Not IsRepeatableCSharp(node.Left) OrElse node.IsKind(CS.SyntaxKind.MultiplyAssignmentExpression) Then
+                    If Not (skipRepeatable OrElse IsRepeatableCSharp(node.Left)) OrElse node.IsKind(CS.SyntaxKind.MultiplyAssignmentExpression) Then
                         Return Nothing
                     End If
                     Dim enumValue As VBS.ExpressionSyntax = Factory.ParseExpression($"CType({WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString)}, {leftType.ConvertToType.WithoutTrivia})")
@@ -412,7 +395,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim valueText As String
                 If nullable OrElse Me.IsNullableValue(node.Right) Then
                     Dim rightNullable As Boolean = Me.IsNullableValue(node.Right)
-                    If Not nullable OrElse Not IsRepeatableCSharp(node.Left) OrElse (rightNullable AndAlso Not IsRepeatableCSharp(node.Right)) Then
+                    If Not nullable OrElse Not (skipRepeatable OrElse (IsRepeatableCSharp(node.Left) AndAlso (Not rightNullable OrElse IsRepeatableCSharp(node.Right)))) Then
                         Return Nothing
                     End If
                     valueText = WrapNullableArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, True, right.WithoutTrivia.ToString, rightNullable)
@@ -433,38 +416,40 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim shape As IntegerShape
                 Dim nullable As Boolean
                 Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
-                If GetEnumShape(operandType, shape) Then
-                    If Not IsRepeatableCSharp(operand) Then
-                        Return Nothing
-                    End If
-                    Dim enumStep As VBS.ExpressionSyntax = Factory.ParseExpression($"CType({WrapArithmeticText(If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), shape, vbOperand.WithoutTrivia.ToString, "1")}, {operandType.ConvertToType.WithoutTrivia})")
-                    Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, enumStep)
-                End If
-                If Not GetShapeAndNullability(operandType, shape, nullable) Then
+                Dim isEnum As Boolean = GetEnumShape(operandType, shape)
+                If Not isEnum AndAlso Not GetShapeAndNullability(operandType, shape, nullable) Then
                     Return Nothing
                 End If
-                If nullable Then
-                    If Not IsRepeatableCSharp(operand) Then
-                        Return Nothing
-                    End If
-                    Dim nullableValue As VBS.ExpressionSyntax = Factory.ParseExpression(WrapNullableArithmeticText(If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), shape, vbOperand.WithoutTrivia.ToString, True, "1", False))
-                    Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, nullableValue)
-                End If
+                Dim stepKind As CS.SyntaxKind = If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression)
                 If Not IsRepeatableCSharp(operand) Then
                     If valueUsed Then
                         Return Nothing
                     End If
-                    Return Factory.ExpressionStatement(Me.BuildUncheckedHelperCall("__InlineCompoundHelper", vbOperand, _semanticModel.GetTypeInfo(operand).Type, shape, If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), node))
+                    Return Factory.ExpressionStatement(Me.BuildUncheckedHelperCall("__InlineCompoundHelper", vbOperand, operandType, shape, stepKind, node))
                 End If
-                Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), shape, vbOperand.WithoutTrivia.ToString, "1"))
-                Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, value)
+                Dim stepText As String
+                If isEnum Then
+                    stepText = $"CType({WrapArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, "1")}, {operandType.ConvertToType.WithoutTrivia})"
+                ElseIf nullable Then
+                    stepText = WrapNullableArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, True, "1", False)
+                Else
+                    stepText = WrapArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, "1")
+                End If
+                Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, Factory.ParseExpression(stepText))
             End Function
 
             ''' <summary>
             ''' target = update(target) done by a helper, so that the target is only worked out once: __InlineCompoundHelper gives the new value, __InlinePostfixHelper the old one.
             ''' </summary>
             Private Function BuildUncheckedHelperCall(helperName As String, target As VBS.ExpressionSyntax, targetType As ITypeSymbol, shape As IntegerShape, kind As CS.SyntaxKind, node As SyntaxNode) As VBS.ExpressionSyntax
-                Dim update As String = WrapArithmeticText(kind, shape, "__current", "__operand")
+                Dim update As String
+                If targetType.TypeKind = TypeKind.Enum Then
+                    update = $"CType({WrapArithmeticText(kind, shape, "__current", "__operand")}, {targetType.ConvertToType.WithoutTrivia})"
+                ElseIf targetType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    update = WrapNullableArithmeticText(kind, shape, "__current", True, "__operand", False)
+                Else
+                    update = WrapArithmeticText(kind, shape, "__current", "__operand")
+                End If
                 Dim lambda As VBS.ExpressionSyntax = Factory.ParseExpression("Function(__current, __operand)" & vbCrLf & $"Return {update}" & vbCrLf & "End Function")
                 Dim declaration As CSS.BaseTypeDeclarationSyntax = node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault()
                 If helperName = "__InlinePostfixHelper" Then
@@ -485,8 +470,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
+                Dim nullable As Boolean
                 Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
-                If Not GetIntegerShape(operandType, shape) Then
+                If Not GetEnumShape(operandType, shape) AndAlso Not GetShapeAndNullability(operandType, shape, nullable) Then
                     Return Nothing
                 End If
                 Return Me.BuildUncheckedHelperCall(If(isPostfix, "__InlinePostfixHelper", "__InlineCompoundHelper"), vbOperand, operandType, shape, If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), node)
@@ -500,7 +486,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) Then
+                Dim nullable As Boolean
+                Dim leftType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Left).Type
+                If Not GetEnumShape(leftType, shape) AndAlso Not GetShapeAndNullability(leftType, shape, nullable) Then
                     Return Nothing
                 End If
                 Dim helperCall As VBS.ExpressionSyntax = Me.TryConvertCompoundAsValue(node)
