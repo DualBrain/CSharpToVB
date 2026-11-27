@@ -11442,6 +11442,80 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub HoistedLocalFunctionNames()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public class Program
+{
+    public static string Describe(string value) => ""member:"" + value;
+
+    public static string First()
+    {
+        string Describe<T>(T item) => ""first:"" + item;
+        string Echo<T>(T item) => ""echo1:"" + item;
+        return Describe(1) + "" "" + Echo(""a"") + "" "" + Describe<string>(""s"");
+    }
+
+    public static string Second()
+    {
+        string echo<T>(T item) => ""echo2:"" + item;
+        string Describe<T>(T item, int n) => ""second:"" + item + n;
+        return echo(2.5) + "" "" + Describe('c', 3);
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(Describe(""x""));
+        Console.WriteLine(First());
+        Console.WriteLine(Second());
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Program
+
+    Private Shared Function Describe1(Of T)(item As T) As String
+        Return ""first:"" & Convert.ToString(item)
+    End Function
+
+    Private Shared Function Echo(Of T)(item As T) As String
+        Return ""echo1:"" & Convert.ToString(item)
+    End Function
+
+    Private Shared Function echo1(Of T)(item As T) As String
+        Return ""echo2:"" & Convert.ToString(item)
+    End Function
+
+    Private Shared Function Describe2(Of T)(item As T, n As Integer) As String
+        Return ""second:"" & Convert.ToString(item) & n
+    End Function
+
+    Public Shared Function Describe(_value As String) As String
+        Return ""member:"" & _value
+    End Function
+
+    Public Shared Function First() As String
+        ' The generic local function Describe was moved to a method
+        ' The generic local function Echo was moved to a method
+        Return Describe1(1) & "" "" & Echo(""a"") & "" "" & Describe1(Of String)(""s"")
+    End Function
+
+    Public Shared Function Second() As String
+        ' The generic local function echo was moved to a method
+        ' The generic local function Describe was moved to a method
+        Return echo1(2.5) & "" "" & Describe2(""c""c, 3)
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Describe(""x""))
+        Console.WriteLine(First())
+        Console.WriteLine(Second())
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

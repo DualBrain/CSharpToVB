@@ -41,7 +41,62 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 captures = Me.FindHoistedCaptures(node)
                 _hoistedLocalFunctions(node) = captures
+                If captures IsNot Nothing Then
+                    _hoistedNames(node) = Me.ChooseHoistedName(node)
+                End If
                 Return captures IsNot Nothing
+            End Function
+
+            Private ReadOnly _hoistedNames As New Dictionary(Of CSS.LocalFunctionStatementSyntax, String)
+            Private ReadOnly _hoistedNamesInType As New Dictionary(Of ISymbol, HashSet(Of String))(SymbolEqualityComparer.Default)
+
+            ''' <summary>
+            ''' The name of the method a local function becomes: the local function's own name unless the type already has a member of that name,
+            ''' or another local function was moved there with it. VB names don't depend on case.
+            ''' </summary>
+            Private Function ChooseHoistedName(node As CSS.LocalFunctionStatementSyntax) As String
+                Dim typeSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node.GetAncestor(Of CSS.TypeDeclarationSyntax)())
+                Dim baseName As String = node.Identifier.ValueText
+                If typeSymbol Is Nothing Then
+                    Return baseName
+                End If
+                Dim used As HashSet(Of String) = Nothing
+                If Not _hoistedNamesInType.TryGetValue(typeSymbol, used) Then
+                    used = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                    _hoistedNamesInType(typeSymbol) = used
+                End If
+                Dim memberNames As New HashSet(Of String)(DirectCast(typeSymbol, INamedTypeSymbol).GetMembers().Select(Function(m As ISymbol) m.Name), StringComparer.OrdinalIgnoreCase)
+                Dim name As String = baseName
+                Dim suffix As Integer = 0
+                Do While memberNames.Contains(name) OrElse used.Contains(name)
+                    suffix += 1
+                    name = baseName & suffix.ToString(Globalization.CultureInfo.InvariantCulture)
+                Loop
+                used.Add(name)
+                Return name
+            End Function
+
+            ''' <summary>
+            ''' The name of the method a generic local function became
+            ''' </summary>
+            Friend Function GetHoistedName(node As CSS.LocalFunctionStatementSyntax) As String
+                Dim name As String = Nothing
+                Return If(_hoistedNames.TryGetValue(node, name), name, node.Identifier.ValueText)
+            End Function
+
+            ''' <summary>
+            ''' The name to call a local function by when it became a method, Nothing when it is not one.
+            ''' </summary>
+            Friend Function GetHoistedNameForCall(symbol As IMethodSymbol) As String
+                If symbol Is Nothing OrElse symbol.MethodKind <> MethodKind.LocalFunction Then
+                    Return Nothing
+                End If
+                Dim declaration As CSS.LocalFunctionStatementSyntax = TryCast(symbol.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
+                Dim captures As List(Of HoistedCapture) = Nothing
+                If declaration Is Nothing OrElse declaration.TypeParameterList Is Nothing OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
+                    Return Nothing
+                End If
+                Return Me.GetHoistedName(declaration)
             End Function
 
             ''' <summary>

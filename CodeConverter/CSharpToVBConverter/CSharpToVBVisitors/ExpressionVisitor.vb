@@ -2433,8 +2433,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     vbEventExpression = Factory.ParenthesizedExpression(vbEventExpression.WithoutTrivia)
                 End If
                 Dim argList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
-                ' a generic local function that became a method gets the variables it reads as arguments
-                Dim hoistedCaptures As List(Of HoistedCapture) = Me.GetHoistedCapturesForCall(TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol))
+                ' a generic local function that became a method has another name when the type already uses its own, and gets the variables it reads as arguments
+                Dim calledSymbol As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                Dim hoistedName As String = Me.GetHoistedNameForCall(calledSymbol)
+                If hoistedName IsNot Nothing Then
+                    If TypeOf vbEventExpression Is IdentifierNameSyntax AndAlso Not String.Equals(DirectCast(vbEventExpression, IdentifierNameSyntax).Identifier.ValueText, hoistedName, StringComparison.Ordinal) Then
+                        vbEventExpression = DirectCast(vbEventExpression, IdentifierNameSyntax).WithIdentifier(Factory.Identifier(hoistedName).WithTriviaFrom(DirectCast(vbEventExpression, IdentifierNameSyntax).Identifier))
+                    ElseIf TypeOf vbEventExpression Is GenericNameSyntax AndAlso Not String.Equals(DirectCast(vbEventExpression, GenericNameSyntax).Identifier.ValueText, hoistedName, StringComparison.Ordinal) Then
+                        vbEventExpression = DirectCast(vbEventExpression, GenericNameSyntax).WithIdentifier(Factory.Identifier(hoistedName).WithTriviaFrom(DirectCast(vbEventExpression, GenericNameSyntax).Identifier))
+                    End If
+                End If
+                Dim hoistedCaptures As List(Of HoistedCapture) = Me.GetHoistedCapturesForCall(calledSymbol)
                 If hoistedCaptures IsNot Nothing AndAlso hoistedCaptures.Any Then
                     argList = argList.AddArguments(hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(Factory.SimpleArgument(Factory.IdentifierName(c.Name)).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray)
                 End If

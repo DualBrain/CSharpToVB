@@ -2010,6 +2010,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)))
                     Dim typeParameters As TypeParameterListSyntax = DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax)
+                    If _nodesVisitor.GetHoistedName(node) <> node.Identifier.ValueText Then
+                        nameToken = Factory.Identifier(_nodesVisitor.GetHoistedName(node))
+                    End If
                     ' the variables it reads are passed by every call
                     For Each capture As NodesVisitor.HoistedCapture In hoistedCaptures
                         parameterList = parameterList.AddParameters(Factory.Parameter(Factory.ModifiedIdentifier(capture.Name)).WithAsClause(Factory.SimpleAsClause(Factory.ParseTypeName(capture.VbType).WithLeadingTrivia(SpaceTrivia))))
