@@ -82,6 +82,59 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return True
             End Function
 
+            ''' <summary>
+            ''' The shape of an integer or of a Nullable one.
+            ''' </summary>
+            Private Shared Function GetShapeAndNullability(type As ITypeSymbol, ByRef shape As IntegerShape, ByRef nullable As Boolean) As Boolean
+                nullable = False
+                If type Is Nothing Then
+                    Return False
+                End If
+                If type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    nullable = True
+                    Return GetIntegerShape(DirectCast(type, INamedTypeSymbol).TypeArguments(0), shape)
+                End If
+                Return GetIntegerShape(type, shape)
+            End Function
+
+            Private Function IsRepeatableIfNullable(operand As CSS.ExpressionSyntax) As Boolean
+                Dim shape As IntegerShape
+                Dim nullable As Boolean
+                Return Not (GetShapeAndNullability(_semanticModel.GetTypeInfo(operand).Type, shape, nullable) AndAlso nullable) OrElse IsRepeatableCSharp(operand)
+            End Function
+
+            Private Shared Function VbTypeName(shape As IntegerShape) As String
+                Select Case shape.Bits
+                    Case 8
+                        Return If(shape.Signed, "SByte", "Byte")
+                    Case 16
+                        Return If(shape.Signed, "Short", "UShort")
+                    Case 32
+                        Return If(shape.Signed, "Integer", "UInteger")
+                End Select
+                Return If(shape.Signed, "Long", "ULong")
+            End Function
+
+            ''' <summary>
+            ''' The math with Nullable operands: Nothing when one of them is, else the wrapped result. The operands are written more than once.
+            ''' </summary>
+            Private Shared Function WrapNullableArithmeticText(kind As CS.SyntaxKind, shape As IntegerShape, left As String, leftNullable As Boolean, right As String, rightNullable As Boolean) As String
+                Dim leftValue As String = If(leftNullable, $"{Operand(left)}.Value", left)
+                Dim rightValue As String = If(rightNullable, $"{Operand(right)}.Value", right)
+                Dim conditions As New List(Of String)
+                If leftNullable Then
+                    conditions.Add($"{Operand(left)}.HasValue")
+                End If
+                If rightNullable Then
+                    conditions.Add($"{Operand(right)}.HasValue")
+                End If
+                Dim value As String = WrapArithmeticText(kind, shape, leftValue, rightValue)
+                If conditions.Count = 0 Then
+                    Return value
+                End If
+                Return $"If({String.Join(" AndAlso ", conditions)}, New {VbTypeName(shape)}?({value}), Nothing)"
+            End Function
+
             Private Shared Function MaskText(bits As Integer, unsigned As Boolean) As String
                 Dim digits As String = New String("F"c, bits \ 4)
                 Return $"&H{digits}{If(unsigned, "UL", "L")}"
@@ -98,12 +151,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim shape As IntegerShape
                 Select Case CS.CSharpExtensions.Kind(node)
                     Case CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression
-                        Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
-                        Return Not GetIntegerShape(type, shape) OrElse shape.Bits >= 32 OrElse _semanticModel.GetConstantValue(node).HasValue
-                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression,
-                         CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
-                        ' written out, through a helper when it can't be written twice
-                        Return True
+                        Dim binary As CSS.BinaryExpressionSyntax = DirectCast(node, CSS.BinaryExpressionSyntax)
+                        Dim nullable As Boolean
+                        If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(node).Type, shape, nullable) Then
+                            Return True
+                        End If
+                        If Not nullable Then
+                            Return True
+                        End If
+                        ' a Nullable operand is looked at twice
+                        Return Me.IsRepeatableIfNullable(binary.Left) AndAlso Me.IsRepeatableIfNullable(binary.Right)
+                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression
+                        Dim assignment As CSS.AssignmentExpressionSyntax = DirectCast(node, CSS.AssignmentExpressionSyntax)
+                        Dim nullable As Boolean
+                        If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(assignment.Left).Type, shape, nullable) OrElse Not nullable Then
+                            ' written out, through a helper when it can't be written twice
+                            Return True
+                        End If
+                        Return assignment.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(assignment.Left) AndAlso Me.IsRepeatableIfNullable(assignment.Right)
+                    Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
+                        Dim operandNode As CSS.ExpressionSyntax = If(TypeOf node Is CSS.PrefixUnaryExpressionSyntax, DirectCast(node, CSS.PrefixUnaryExpressionSyntax).Operand, DirectCast(node, CSS.PostfixUnaryExpressionSyntax).Operand)
+                        Dim nullable As Boolean
+                        If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(operandNode).Type, shape, nullable) OrElse Not nullable Then
+                            Return True
+                        End If
+                        Return DirectCast(node, CSS.ExpressionSyntax).IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)
                 End Select
                 Return True
             End Function
@@ -166,23 +238,95 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) OrElse shape.Bits < 32 Then
+                Dim nullable As Boolean
+                Dim nodeType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                If nodeType IsNot Nothing AndAlso nodeType.TypeKind = TypeKind.Enum Then
+                    ' a constant of an enum that wrapped around in its underlying type
+                    Dim enumConstant As [Optional](Of Object) = _semanticModel.GetConstantValue(node)
+                    If enumConstant.HasValue AndAlso enumConstant.Value IsNot Nothing AndAlso IsInUncheckedContext(node, explicitOnly:=True) AndAlso Me.OverflowedConstant(node, enumConstant.Value) Then
+                        _lastUncheckedWrapped = node
+                        Return Factory.ParseExpression($"CType({Convert.ToString(enumConstant.Value, Globalization.CultureInfo.InvariantCulture)}, {nodeType.ConvertToType.WithoutTrivia})")
+                    End If
+                    Return Nothing
+                End If
+                If Not GetShapeAndNullability(nodeType, shape, nullable) OrElse shape.Bits < 32 Then
                     Return Nothing
                 End If
                 Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(node)
                 If constant.HasValue Then
-                    If shape.Bits = 64 AndAlso constant.Value IsNot Nothing AndAlso IsInUncheckedContext(node, explicitOnly:=True) Then
-                        ' the value that is already wrapped around, VB would refuse to fold an overflowing constant
-                        _lastUncheckedWrapped = node
-                        Return Factory.ParseExpression(If(shape.Signed, $"{constant.Value}L", $"{constant.Value}UL").Replace("-9223372036854775808L", "Long.MinValue"))
+                    If Not nullable AndAlso constant.Value IsNot Nothing AndAlso IsInUncheckedContext(node, explicitOnly:=True) Then
+                        Return Me.WrapOverflowingConstant(node, shape, constant.Value)
                     End If
                     Return Nothing
                 End If
                 Dim left As String = Me.IntegerOperandText(node.Left)
                 Dim right As String = Me.IntegerOperandText(node.Right)
-                Dim result As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left, right))
+                Dim text As String
+                If nullable Then
+                    Dim leftNullable As Boolean = Me.IsNullableValue(node.Left)
+                    Dim rightNullable As Boolean = Me.IsNullableValue(node.Right)
+                    If (leftNullable AndAlso Not IsRepeatableCSharp(node.Left)) OrElse (rightNullable AndAlso Not IsRepeatableCSharp(node.Right)) Then
+                        Return Nothing
+                    End If
+                    text = WrapNullableArithmeticText(node.Kind, shape, left, leftNullable, right, rightNullable)
+                Else
+                    text = WrapArithmeticText(node.Kind, shape, left, right)
+                End If
+                Dim result As VBS.ExpressionSyntax = Factory.ParseExpression(text)
                 _lastUncheckedWrapped = node
                 Return result
+            End Function
+
+            Private Function IsNullableValue(operand As CSS.ExpressionSyntax) As Boolean
+                Dim shape As IntegerShape
+                Dim nullable As Boolean
+                Return GetShapeAndNullability(_semanticModel.GetTypeInfo(operand).Type, shape, nullable) AndAlso nullable
+            End Function
+
+            Private Shared Function ToBigInteger(value As Object) As BigInteger
+                If TypeOf value Is Char Then
+                    Return New BigInteger(AscW(DirectCast(value, Char)))
+                End If
+                Return BigInteger.Parse(Convert.ToString(value, Globalization.CultureInfo.InvariantCulture), Globalization.CultureInfo.InvariantCulture)
+            End Function
+
+            ''' <summary>
+            ''' The value of a constant expression that overflowed (it has wrapped around already), VB would refuse to fold it. Nothing when it didn't overflow.
+            ''' </summary>
+            ''' <summary>
+            ''' Whether the constant a binary expression folds to is not what the math gives, because it wrapped around.
+            ''' </summary>
+            Private Function OverflowedConstant(node As CSS.BinaryExpressionSyntax, value As Object) As Boolean
+                Dim leftValue As [Optional](Of Object) = _semanticModel.GetConstantValue(node.Left)
+                Dim rightValue As [Optional](Of Object) = _semanticModel.GetConstantValue(node.Right)
+                If Not (leftValue.HasValue AndAlso rightValue.HasValue AndAlso leftValue.Value IsNot Nothing AndAlso rightValue.Value IsNot Nothing) Then
+                    Return True
+                End If
+                Dim l As BigInteger = ToBigInteger(leftValue.Value)
+                Dim r As BigInteger = ToBigInteger(rightValue.Value)
+                Dim exact As BigInteger = If(node.IsKind(CS.SyntaxKind.AddExpression), l + r, If(node.IsKind(CS.SyntaxKind.SubtractExpression), l - r, l * r))
+                Return exact <> ToBigInteger(value)
+            End Function
+
+            Private Function WrapOverflowingConstant(node As CSS.BinaryExpressionSyntax, shape As IntegerShape, value As Object) As VBS.ExpressionSyntax
+                Dim leftValue As [Optional](Of Object) = _semanticModel.GetConstantValue(node.Left)
+                Dim rightValue As [Optional](Of Object) = _semanticModel.GetConstantValue(node.Right)
+                If leftValue.HasValue AndAlso rightValue.HasValue AndAlso leftValue.Value IsNot Nothing AndAlso rightValue.Value IsNot Nothing Then
+                    Dim l As BigInteger = ToBigInteger(leftValue.Value)
+                    Dim r As BigInteger = ToBigInteger(rightValue.Value)
+                    Dim exact As BigInteger = If(node.IsKind(CS.SyntaxKind.AddExpression), l + r, If(node.IsKind(CS.SyntaxKind.SubtractExpression), l - r, l * r))
+                    If exact = ToBigInteger(value) Then
+                        Return Nothing
+                    End If
+                End If
+                Dim text As String
+                If shape.Bits = 64 Then
+                    text = If(shape.Signed, $"{value}L", $"{value}UL").Replace("-9223372036854775808L", "Long.MinValue")
+                Else
+                    text = If(shape.Signed, Convert.ToString(value, Globalization.CultureInfo.InvariantCulture), $"{value}UI")
+                End If
+                _lastUncheckedWrapped = node
+                Return Factory.ParseExpression(text)
             End Function
 
             ''' <summary>
@@ -231,10 +375,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) Then
+                Dim nullable As Boolean
+                If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(node.Left).Type, shape, nullable) Then
                     Return Nothing
                 End If
-                Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString))
+                Dim valueText As String
+                If nullable OrElse Me.IsNullableValue(node.Right) Then
+                    Dim rightNullable As Boolean = Me.IsNullableValue(node.Right)
+                    If Not nullable OrElse Not IsRepeatableCSharp(node.Left) OrElse (rightNullable AndAlso Not IsRepeatableCSharp(node.Right)) Then
+                        Return Nothing
+                    End If
+                    valueText = WrapNullableArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, True, right.WithoutTrivia.ToString, rightNullable)
+                Else
+                    valueText = WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString)
+                End If
+                Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(valueText)
                 Return Factory.SimpleAssignmentStatement(left.WithoutTrivia, value)
             End Function
 
@@ -246,8 +401,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(_semanticModel.GetTypeInfo(operand).Type, shape) Then
+                Dim nullable As Boolean
+                If Not GetShapeAndNullability(_semanticModel.GetTypeInfo(operand).Type, shape, nullable) Then
                     Return Nothing
+                End If
+                If nullable Then
+                    If Not IsRepeatableCSharp(operand) Then
+                        Return Nothing
+                    End If
+                    Dim nullableValue As VBS.ExpressionSyntax = Factory.ParseExpression(WrapNullableArithmeticText(If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), shape, vbOperand.WithoutTrivia.ToString, True, "1", False))
+                    Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, nullableValue)
                 End If
                 If Not IsRepeatableCSharp(operand) Then
                     If valueUsed Then

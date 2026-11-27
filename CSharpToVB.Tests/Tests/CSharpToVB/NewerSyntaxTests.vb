@@ -12626,6 +12626,116 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedProbe()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static readonly int Seed = unchecked(int.MaxValue * 2);
+    static int Twice(int x) => unchecked(x * 2);
+    static int? Maybe(int? a, int? b) => unchecked(a + b);
+    enum Level : byte { Low = 250, High = 5 }
+
+    public static void Main()
+    {
+        Console.WriteLine(Seed);
+        Console.WriteLine(Twice(int.MaxValue));
+        Console.WriteLine(Maybe(int.MaxValue, 5));
+        unchecked
+        {
+            for (int i = int.MaxValue - 1; i > 0; i++) Console.Write(i + "";"");
+            Console.WriteLine();
+            int? n = int.MaxValue;
+            n++;
+            n += 3;
+            Console.WriteLine(n);
+            int x = (int)3000000000L;
+            uint u = (uint)-5;
+            Console.WriteLine(x + "" "" + u);
+            Level l = (Level)(Level.Low + 10);
+            Console.WriteLine(l);
+            int[] arr = new int[2];
+            arr[Math.Abs(-1)] += int.MaxValue;
+            arr[1] += int.MaxValue;
+            Console.WriteLine(arr[1]);
+            Func<int, int> f = v => v * 1000000;
+            Console.WriteLine(f(5000));
+            long big = long.MaxValue;
+            Console.WriteLine(big + 1 > 0);
+            short s = short.MaxValue;
+            s++;
+            Console.WriteLine(s);
+            ulong ul = ulong.MaxValue;
+            ul += 2;
+            Console.WriteLine(ul);
+        }
+    }
+}",
+"Public Class Program
+
+    Shared ReadOnly Seed As Integer = -2
+
+    Private Shared Function Twice(x As Integer) As Integer
+        Return CInt((((CLng(x) * 2) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+    End Function
+
+    Private Shared Function Maybe(a As Integer?, b As Integer?) As Integer?
+        Return If(a.HasValue AndAlso b.HasValue, New Integer?(CInt((((CLng(a.Value) + b.Value) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+    End Function
+
+    Private Enum Level As Byte
+        Low = 250
+        High = 5
+    End Enum
+
+    Public Shared Sub Main()
+        Console.WriteLine(Seed)
+        Console.WriteLine(Twice(Integer.MaxValue))
+        Console.WriteLine(Maybe(Integer.MaxValue, 5))
+        Dim i As Integer = Integer.MaxValue - 1
+        While i > 0
+            Console.Write(i & "";"")
+            i = CInt((((CLng(i) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        End While
+
+        Console.WriteLine()
+        Dim n As Integer? = Integer.MaxValue
+        n = If(n.HasValue, New Integer?(CInt((((CLng(n.Value) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+        n = If(n.HasValue, New Integer?(CInt((((CLng(n.Value) + 3) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing)
+        Console.WriteLine(n)
+        Dim x = -1294967296
+        Dim u = 4294967291UI
+        Console.WriteLine(x & "" "" & u)
+        Dim l = CType(CType(4, Program.Level), Level)
+        Console.WriteLine(l)
+        Dim arr As Integer() = New Integer(1) {}
+        __InlineCompoundHelper(arr(Math.Abs(-1)), Integer.MaxValue, Function(__current, __operand)
+                                                                        __current = CInt((((CLng(__current) + __operand) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+                                                                        Return __current
+                                                                    End Function)
+        arr(1) = CInt((((CLng(arr(1)) + Integer.MaxValue) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(arr(1))
+        Dim f As Func(Of Integer, Integer) = Function(v) CInt((((CLng(v) * 1000000) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(f(5000))
+        Dim big = Long.MaxValue
+        Console.WriteLine(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(big) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0) > 0)
+        Dim s = Short.MaxValue
+        s = CShort((((CInt(s) + 1) And &HFFFFL) Xor &H8000L) - &H8000L)
+        Console.WriteLine(s)
+        Dim ul = ULong.MaxValue
+        ul = CULng((New System.Numerics.BigInteger(ul) + 2UL) And &HFFFFFFFFFFFFFFFFUL)
+        Console.WriteLine(ul)
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
+    Private Shared Function __InlineCompoundHelper(Of T, U)(ByRef target As T, operand As U, update As Func(Of T, U, T)) As T
+        target = update(target, operand)
+        Return target
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
