@@ -87,7 +87,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If local Is Nothing OrElse local.Type.IsErrorType() Then
                         Return False
                     End If
-                    vbType = local.Type.ConvertToType
+                    vbType = If(local.Type.IsReferenceType, local.Type.WithNullableAnnotation(NullableAnnotation.None), local.Type).ConvertToType
                 End If
                 Dim guard As String = If(extraGuard = "", _patternGuard, JoinGuard(_patternGuard, extraGuard))
                 _patternBindings.Add(New PatternBinding(Me.GenerateSafeVbToken(singleVar.Identifier, singleVar), vbType, access, guard))
@@ -388,10 +388,6 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim sliceIndex As Integer = -1
                 For i As Integer = 0 To items.Count - 1
                     If TypeOf items(i) Is CSS.SlicePatternSyntax Then
-                        If DirectCast(items(i), CSS.SlicePatternSyntax).Pattern IsNot Nothing Then
-                            ' ..var x captures the slice, nothing to compare it with here
-                            Return False
-                        End If
                         sliceIndex = i
                     End If
                 Next
@@ -416,6 +412,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Function AddListElementConditions(subject As String, items As SeparatedSyntaxList(Of CSS.PatternSyntax), sliceIndex As Integer, lengthName As String, parts As List(Of String), ByRef condition As String) As Boolean
                 For i As Integer = 0 To items.Count - 1
                     If i = sliceIndex Then
+                        Dim slicePattern As CSS.SlicePatternSyntax = DirectCast(items(i), CSS.SlicePatternSyntax)
+                        If slicePattern.Pattern IsNot Nothing Then
+                            ' ..var x or ..[1, 2] is about the elements the slice leaves over
+                            Dim sliceOperation As ISlicePatternOperation = TryCast(_semanticModel.GetOperation(slicePattern), ISlicePatternOperation)
+                            If sliceOperation Is Nothing Then
+                                Return False
+                            End If
+                            Dim fixedCount As Integer = items.Count - 1
+                            Dim sliceLength As String = $"{subject}.{lengthName} - {fixedCount}"
+                            Dim slice As String
+                            If sliceOperation.SliceSymbol IsNot Nothing Then
+                                slice = $"{subject}.{sliceOperation.SliceSymbol.Name}({i}, {sliceLength})"
+                            ElseIf TypeOf sliceOperation.InputType Is IArrayTypeSymbol Then
+                                slice = $"System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray({subject}, New System.Range(New System.Index({i}), New System.Index({items.Count - i - 1}, True)))"
+                            Else
+                                Return False
+                            End If
+                            Dim sliceCondition As String = Nothing
+                            If Not Me.TryGetPatternCondition(slice, slicePattern.Pattern, sliceCondition) Then
+                                Return False
+                            End If
+                            If sliceCondition <> "True" Then
+                                parts.Add(sliceCondition)
+                            End If
+                        End If
                         Continue For
                     End If
                     Dim element As String

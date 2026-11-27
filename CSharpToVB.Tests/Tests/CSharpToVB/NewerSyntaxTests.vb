@@ -1269,9 +1269,8 @@ End Class")
 "Public Class C
 
     Private Function M(a As Integer()) As Boolean
-        ' TODO: Visual Basic does not support List Pattern with a declared variable.
-        ' Original statement:
-        ' => a is [1, .. var rest]
+        Dim rest As Integer() = If(a IsNot Nothing AndAlso a.Length >= 1, System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(0, True))), Nothing)
+        Return a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(0) = 1
     End Function
 End Class")
         End Sub
@@ -3497,9 +3496,8 @@ Public Class ListPat21
     End Function
 
     Public Function O(a As Integer()) As Integer()
-        ' TODO: Visual Basic does not support List Pattern with a declared variable.
-        ' Original statement:
-        ' => a is [_, .. var rest] ? rest : a
+        Dim rest As Integer() = If(a IsNot Nothing AndAlso a.Length >= 1, System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(0, True))), Nothing)
+        Return If(a IsNot Nothing AndAlso a.Length >= 1, rest, a)
     End Function
 
     Public Function P(l As List(Of String)) As Boolean
@@ -10020,6 +10018,128 @@ Public Class Program
         For Each p In {New Point(0, 0), New Point(3, 0), New Point(7, 2), New Point(4, 4), New Point(1, 9), New Point(9, 2), New Point(2, 5)}
             Console.WriteLine(Describe(p) & "" | "" & Switch(p) & "" | "" & Expr(p))
         Next
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub ListSlicePatterns()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    public static string Arr(int[] a)
+    {
+        if (a is [1, .. var rest])
+            return ""starts with 1, rest "" + string.Join("","", rest);
+        if (a is [.. var init, 9])
+            return ""ends with 9, init "" + init.Length;
+        if (a is [var first, .. [var x, var y], var last])
+            return ""mid pair "" + first + x + y + last;
+        return ""other"";
+    }
+
+    public static string Lst(List<int> a) => a switch
+    {
+        [] => ""empty"",
+        [var h, .. var t] when t.Count > 1 => ""head "" + h + "" tail "" + t.Count,
+        [.. var all] => ""all "" + all.Count
+    };
+
+    public static string Str(string s)
+    {
+        switch (s)
+        {
+            case ['a', .. var rest]: return ""a then "" + rest;
+            case [.. var init, 'z']: return ""init "" + init + "" then z"";
+        }
+        return ""none"";
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(Arr(new[] { 1, 2, 3 }));
+        Console.WriteLine(Arr(new[] { 5, 9 }));
+        Console.WriteLine(Arr(new[] { 4, 5, 6, 7 }));
+        Console.WriteLine(Arr(new[] { 4, 5 }));
+        Console.WriteLine(Lst(new List<int>()));
+        Console.WriteLine(Lst(new List<int> { 1, 2, 3 }));
+        Console.WriteLine(Lst(new List<int> { 1, 2 }));
+        Console.WriteLine(Str(""abc""));
+        Console.WriteLine(Str(""xyz""));
+        Console.WriteLine(Str(""xy""));
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Public Class Program
+
+    Public Shared Function Arr(a As Integer()) As String
+        Dim rest As Integer() = If(a IsNot Nothing AndAlso a.Length >= 1, System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(0, True))), Nothing)
+        If a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(0) = 1 Then
+            Return ""starts with 1, rest "" & String.Join("","", rest)
+        End If
+
+        Dim init As Integer() = If(a IsNot Nothing AndAlso a.Length >= 1, System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(0), New System.Index(1, True))), Nothing)
+        If a IsNot Nothing AndAlso a.Length >= 1 AndAlso a(a.Length - 1) = 9 Then
+            Return ""ends with 9, init "" & init.Length
+        End If
+
+        Dim first As Integer = If(a IsNot Nothing AndAlso a.Length >= 2, a(0), Nothing)
+        Dim x As Integer = If(a IsNot Nothing AndAlso a.Length >= 2 AndAlso System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True))) IsNot Nothing AndAlso System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True))).Length = 2, System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True)))(0), Nothing)
+        Dim y As Integer = If(a IsNot Nothing AndAlso a.Length >= 2 AndAlso System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True))) IsNot Nothing AndAlso System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True))).Length = 2, System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True)))(1), Nothing)
+        Dim last As Integer = If(a IsNot Nothing AndAlso a.Length >= 2, a(a.Length - 1), Nothing)
+        If a IsNot Nothing AndAlso a.Length >= 2 AndAlso System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True))) IsNot Nothing AndAlso System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(a, New System.Range(New System.Index(1), New System.Index(1, True))).Length = 2 Then
+            Return ""mid pair "" & first & x & y & last
+        End If
+
+        Return ""other""
+    End Function
+
+    Public Shared Function Lst(a As List(Of Integer)) As String
+        Dim tempVar As String
+        Select Case True
+            Case a IsNot Nothing AndAlso a.Count = 0
+                tempVar = ""empty""
+            Case a IsNot Nothing AndAlso a.Count >= 1 AndAlso (a.Slice(1, a.Count - 1)).Count > 1
+                Dim h As Integer = a(0)
+                Dim t As Collections.Generic.List(Of Integer) = a.Slice(1, a.Count - 1)
+                tempVar = ""head "" & h & "" tail "" & t.Count
+            Case a IsNot Nothing AndAlso a.Count >= 0
+                Dim all As Collections.Generic.List(Of Integer) = a.Slice(0, a.Count - 0)
+                tempVar = ""all "" & all.Count
+        End Select
+
+        Return tempVar
+    End Function
+
+    Public Shared Function Str(s As String) As String
+        Select Case True
+            Case s IsNot Nothing AndAlso s.Length >= 1 AndAlso s(0) = ""a""c
+                Dim rest As String = s.Substring(1, s.Length - 1)
+                Return ""a then "" & rest
+            Case s IsNot Nothing AndAlso s.Length >= 1 AndAlso s(s.Length - 1) = ""z""c
+                Dim init As String = s.Substring(0, s.Length - 1)
+                Return ""init "" & init & "" then z""
+        End Select
+
+        Return ""none""
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Arr({1, 2, 3}))
+        Console.WriteLine(Arr({5, 9}))
+        Console.WriteLine(Arr({4, 5, 6, 7}))
+        Console.WriteLine(Arr({4, 5}))
+        Console.WriteLine(Lst(New List(Of Integer)))
+        Console.WriteLine(Lst(New List(Of Integer) From {1, 2, 3}))
+        Console.WriteLine(Lst(New List(Of Integer) From {1, 2}))
+        Console.WriteLine(Str(""abc""))
+        Console.WriteLine(Str(""xyz""))
+        Console.WriteLine(Str(""xy""))
     End Sub
 End Class")
         End Sub
