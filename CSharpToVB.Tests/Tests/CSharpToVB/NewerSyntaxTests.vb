@@ -16813,6 +16813,203 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub MethodLocalCaseClash()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public class Program
+{
+    static void Other()
+    {
+        int early = 3;
+        Console.WriteLine(early);
+    }
+
+    static int Early(int n) { return n + 1; }
+
+    static int Both()
+    {
+        int early = 4;
+        var items = new List<int> { early };
+        foreach (var total in items) { early += total; }
+        return Early(early) + early;
+    }
+
+    static int Total() { return 7; }
+
+    static int Sum()
+    {
+        var total = Total();
+        return total + Total();
+    }
+
+    static int Property { get { return 1; } }
+
+    static int Use()
+    {
+        int property = 2;
+        return Property + property;
+    }
+
+    public static void Main()
+    {
+        Other();
+        Console.WriteLine(Early(5));
+        Console.WriteLine(Both());
+        Console.WriteLine(Sum());
+        Console.WriteLine(Use());
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Program
+
+    Private Shared Sub Other()
+        Dim early = 3
+        Console.WriteLine(early)
+    End Sub
+
+    Private Shared Function Early(n As Integer) As Integer
+        Return n + 1
+    End Function
+
+    Private Shared Function Both() As Integer
+        Dim early1 = 4
+        Dim items As New List(Of Integer) From {early1}
+        For Each total As Integer In items
+            early1 += total
+        Next
+
+        Return Early(early1) + early1
+    End Function
+
+    Private Shared Function Total() As Integer
+        Return 7
+    End Function
+
+    Private Shared Function Sum() As Integer
+        Dim total1 = Total()
+        Return total1 + Total()
+    End Function
+
+    Private Shared ReadOnly Property [Property] As Integer
+        Get
+            Return 1
+        End Get
+    End Property
+
+    Private Shared Function Use() As Integer
+        Dim property1 = 2
+        Return [Property] + property1
+    End Function
+
+    Public Shared Sub Main()
+        Other()
+        Console.WriteLine(Early(5))
+        Console.WriteLine(Both())
+        Console.WriteLine(Sum())
+        Console.WriteLine(Use())
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodLocalCaseClashForms()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public class Program
+{
+    static int Total() { return 7; }
+    static int Count() { return 2; }
+    static bool Parse(string s, out int value) { return int.TryParse(s, out value); }
+    static string Name() { return ""n""; }
+    static int Item() { return 1; }
+
+    static int Locals(object o)
+    {
+        int sum = 0;
+        for (var total = 0; total < 3; total++) { sum += total; }
+        if (Parse(""5"", out var count)) { sum += count; }
+        if (o is string name) { sum += name.Length; }
+        try { throw new Exception(""x""); }
+        catch (Exception item) { sum += item.Message.Length; }
+        foreach (var (key, total) in new Dictionary<string, int> { [""a""] = 4 }) { sum += total; }
+        Func<int, int> f = count2 => count2 + 1;
+        return sum + f(1) + Total() + Count() + Item() + Name().Length;
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(Locals(""abc""));
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Runtime.InteropServices
+
+Public Class Program
+
+    Private Shared Function Total() As Integer
+        Return 7
+    End Function
+
+    Private Shared Function Count() As Integer
+        Return 2
+    End Function
+
+    Private Shared Function Parse(s As String, <Out> ByRef _value As Integer) As Boolean
+        Return Integer.TryParse(s, _value)
+    End Function
+
+    Private Shared Function Name() As String
+        Return ""n""
+    End Function
+
+    Private Shared Function Item() As Integer
+        Return 1
+    End Function
+
+    Private Shared Function Locals(o As Object) As Integer
+        Dim sum = 0
+        For total1 = 0 To 3 - 1
+            sum += total1
+        Next
+
+        Dim count1 As Integer = Nothing
+        If Parse(""5"", count1) Then
+            sum += count1
+        End If
+
+        Dim name1 As String = TryCast(o, String)
+        If name1 IsNot Nothing Then
+            sum += name1.Length
+        End If
+
+        Try
+            Throw New Exception(""x"")
+        Catch item1 As Exception
+            sum += item1.Message.Length
+        End Try
+
+        For Each tempTuple In New Dictionary(Of String, Integer) From {{""a"", 4}
+        }
+            Dim key As String
+            Dim total1 As Integer
+            Call tempTuple.Deconstruct(key, total1)
+            sum += total1
+        Next
+
+        Dim f As Func(Of Integer, Integer) = Function(count2) count2 + 1
+        Return sum + f(1) + Total() + Count() + Item() + Name().Length
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Locals(""abc""))
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

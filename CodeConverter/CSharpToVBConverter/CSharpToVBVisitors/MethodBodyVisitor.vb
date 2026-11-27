@@ -1320,6 +1320,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
                 End If
+                If asClause Is Nothing Then
+                    ' without a type VB uses what the name stands for when it is known, a method or a field of the type is, the loop needs its own variable
+                    Dim loopLocal As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), ILocalSymbol)
+                    Dim loopElementType As ITypeSymbol = CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType
+                    If loopLocal?.ContainingType IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso
+                       loopLocal.ContainingType.GetMembers().Any(Function(m As ISymbol) Not m.IsImplicitlyDeclared AndAlso m.Kind <> SymbolKind.NamedType AndAlso String.Equals(m.Name, loopLocal.Name, StringComparison.OrdinalIgnoreCase)) Then
+                        asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
+                    End If
+                End If
                 variableDeclarator = Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(forEachVariableToken).WithTrailingTrivia(SpaceTrivia)),
                                                                   asClause,
                                                                   initializer:=Nothing)
