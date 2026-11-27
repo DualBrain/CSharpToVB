@@ -124,7 +124,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     used = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
                     _hoistedNamesInType(typeSymbol) = used
                 End If
-                Dim memberNames As New HashSet(Of String)(DirectCast(typeSymbol, INamedTypeSymbol).GetMembers().Select(Function(m As ISymbol) m.Name), StringComparer.OrdinalIgnoreCase)
+                ' what code in the type can already call by that name: its members and what it inherits, and the same for the types it is nested in
+                Dim memberNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                Dim enclosing As INamedTypeSymbol = DirectCast(typeSymbol, INamedTypeSymbol)
+                Do While enclosing IsNot Nothing
+                    Dim current As INamedTypeSymbol = enclosing
+                    Do While current IsNot Nothing
+                        For Each m As ISymbol In current.GetMembers()
+                            If m.DeclaredAccessibility <> Accessibility.Private OrElse SymbolEqualityComparer.Default.Equals(current, enclosing) Then
+                                memberNames.Add(m.Name)
+                            End If
+                        Next
+                        current = current.BaseType
+                    Loop
+                    enclosing = enclosing.ContainingType
+                Loop
                 Dim name As String = baseName
                 Dim suffix As Integer = 0
                 Do While memberNames.Contains(name) OrElse used.Contains(name)

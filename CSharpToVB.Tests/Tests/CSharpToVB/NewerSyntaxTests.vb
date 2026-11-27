@@ -11612,6 +11612,109 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub HoistedNamesNestedTypes()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Outer
+{
+    public static string Describe(string value) => ""outer:"" + value;
+    public static string Shared(string value) => ""outer-shared:"" + value;
+
+    public class Inner : Base
+    {
+        public string Local()
+        {
+            string Describe<T>(T item) => ""inner-local:"" + item;
+            string Inherited<T>(T item) => ""inner-inherited:"" + item;
+            return Describe(1) + "" "" + Inherited(2);
+        }
+
+        public string CallsOuter() => Describe(""x"") + "" "" + Shared(""y"") + "" "" + Hidden(""z"");
+    }
+
+    public class Base
+    {
+        public static string Hidden(string value) => ""base:"" + value;
+    }
+
+    public string Own()
+    {
+        string Describe<T>(T item) => ""own-local:"" + item;
+        return Describe(3);
+    }
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        var inner = new Outer.Inner();
+        Console.WriteLine(inner.Local());
+        Console.WriteLine(inner.CallsOuter());
+        Console.WriteLine(new Outer().Own());
+    }
+}",
+"Public Class Outer
+
+    Private Function Describe1(Of T)(item As T) As String
+        Return ""own-local:"" & Convert.ToString(item)
+    End Function
+
+    Public Shared Function Describe(_value As String) As String
+        Return ""outer:"" & _value
+    End Function
+
+    Public Shared Function [Shared](_value As String) As String
+        Return ""outer-shared:"" & _value
+    End Function
+
+    Public Class Inner
+        Inherits Base
+
+        Private Function Describe1(Of T)(item As T) As String
+            Return ""inner-local:"" & Convert.ToString(item)
+        End Function
+
+        Private Function Inherited(Of T)(item As T) As String
+            Return ""inner-inherited:"" & Convert.ToString(item)
+        End Function
+
+        Public Function Local() As String
+            ' The generic local function Describe was moved to a method
+            ' The generic local function Inherited was moved to a method
+            Return Describe1(1) & "" "" & Inherited(2)
+        End Function
+
+        Public Function CallsOuter() As String
+            Return Describe(""x"") & "" "" & [Shared](""y"") & "" "" & Hidden(""z"")
+        End Function
+    End Class
+
+    Public Class Base
+
+        Public Shared Function Hidden(_value As String) As String
+            Return ""base:"" & _value
+        End Function
+    End Class
+
+    Public Function Own() As String
+        ' The generic local function Describe was moved to a method
+        Return Describe1(3)
+    End Function
+End Class
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Dim inner1 As New Outer.Inner
+        Console.WriteLine(inner1.Local())
+        Console.WriteLine(inner1.CallsOuter())
+        Console.WriteLine(New Outer().Own())
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
