@@ -12327,6 +12327,91 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub DefaultWraparound()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static int Hash(string s)
+    {
+        int h = 17;
+        foreach (char c in s) h = h * 31 + c;
+        return h;
+    }
+
+    static long Mix(long a, long b)
+    {
+        long r = a * b + 7;
+        r += a;
+        return r - b;
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(Hash(""the quick brown fox jumps over the lazy dog""));
+        Console.WriteLine(Mix(long.MaxValue, 3));
+        int i = int.MaxValue; byte b = 255; uint u = 0;
+        i++;
+        b++;
+        u--;
+        Console.WriteLine(i + "" "" + b + "" "" + u);
+        long big = 5000000000;
+        int narrowed = (int)big;
+        Console.WriteLine(narrowed);
+        try
+        {
+            int k = int.MaxValue;
+            Console.WriteLine(checked(k + 1));
+        }
+        catch (OverflowException) { Console.WriteLine(""overflow""); }
+        int x = i - 1;
+        Console.WriteLine(x);
+    }
+}",
+"Public Class Program
+
+    Private Shared Function Hash(s As String) As Integer
+        Dim h = 17
+        For Each c In s
+            h = CInt((((CLng(CInt((((CLng(h) * 31) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)) + AscW(c)) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Next
+
+        Return h
+    End Function
+
+    Private Shared Function Mix(a As Long, b As Long) As Long
+        Dim r = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(a) * b) And &HFFFFFFFFFFFFFFFFUL)), 0)) + 7) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        r = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(r) + a) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Return System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(r) - b) And &HFFFFFFFFFFFFFFFFUL)), 0)
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Hash(""the quick brown fox jumps over the lazy dog""))
+        Console.WriteLine(Mix(Long.MaxValue, 3))
+        Dim i = Integer.MaxValue
+        Dim b As Byte = 255
+        Dim u As UInteger = 0UI
+        i = CInt((((CLng(i) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        b = CByte((CInt(b) + 1) And &HFFL)
+        u = CUInt((CLng(u) - 1) And &HFFFFFFFFL)
+        Console.WriteLine(i & "" "" & b & "" "" & u)
+        Dim big = 5000000000
+        Dim narrowed = CInt(((CLng(big) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(narrowed)
+        Try
+            Dim k = Integer.MaxValue
+            Console.WriteLine(k + 1)
+        Catch __unusedOverflowException1__ As OverflowException
+            Console.WriteLine(""overflow"")
+        End Try
+
+        Dim x = CInt((((CLng(i) - 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(x)
+    End Sub
+End Class", wrapOverflow:=True)
+        End Sub
+
     End Class
 
 End Namespace

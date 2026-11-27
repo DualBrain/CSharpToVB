@@ -4,7 +4,7 @@
 
 Public Class DefaultVbOptions
 
-    Public Sub New(optionCompare As String, optionCompareInclude As Boolean, optionExplicit As String, optionExplicitInclude As Boolean, optionInfer As String, optionInferInclude As Boolean, optionStrict As String, optionStrictInclude As Boolean)
+    Public Sub New(optionCompare As String, optionCompareInclude As Boolean, optionExplicit As String, optionExplicitInclude As Boolean, optionInfer As String, optionInferInclude As Boolean, optionStrict As String, optionStrictInclude As Boolean, Optional wrapOverflow As Boolean = False)
         Me.OptionCompare = optionCompare
         Me.OptionCompareInclude = optionCompareInclude
         Me.OptionExplicit = optionExplicit
@@ -13,6 +13,7 @@ Public Class DefaultVbOptions
         Me.OptionInferInclude = optionInferInclude
         Me.OptionStrict = optionStrict
         Me.OptionStrictInclude = optionStrictInclude
+        Me.WrapOverflow = wrapOverflow
     End Sub
 
     Public Sub New()
@@ -27,4 +28,10 @@ Public Class DefaultVbOptions
     Public ReadOnly Property OptionInferInclude As Boolean = True
     Public ReadOnly Property OptionStrict As String = "Off"
     Public ReadOnly Property OptionStrictInclude As Boolean = True
+
+    ''' <summary>
+    ''' C# wraps around on overflow unless it is in a checked context, VB throws. When this is on, integer math outside checked(...)
+    ''' is written out so that it wraps around, the way it already is inside unchecked(...). It makes the code longer.
+    ''' </summary>
+    Public ReadOnly Property WrapOverflow As Boolean
 End Class

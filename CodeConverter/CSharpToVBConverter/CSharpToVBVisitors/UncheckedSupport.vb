@@ -18,7 +18,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' VB checks for overflow, so inside unchecked() math that wraps around has to be written out.
             ''' </summary>
-            Friend Shared Function IsInUncheckedContext(node As SyntaxNode) As Boolean
+            Friend Function IsInUncheckedContext(node As SyntaxNode, Optional explicitOnly As Boolean = False) As Boolean
                 For Each ancestor As SyntaxNode In node.Ancestors
                     Dim checkedExpression As CSS.CheckedExpressionSyntax = TryCast(ancestor, CSS.CheckedExpressionSyntax)
                     If checkedExpression IsNot Nothing Then
@@ -32,7 +32,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Exit For
                     End If
                 Next
-                Return False
+                ' without checked or unchecked C# wraps around, unless the converter was asked to leave the math alone
+                Return Not explicitOnly AndAlso _defaultVbOptions IsNot Nothing AndAlso _defaultVbOptions.WrapOverflow
             End Function
 
             ''' <summary>
@@ -181,18 +182,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(node)
                 If constant.HasValue Then
-                    If shape.Bits = 64 AndAlso constant.Value IsNot Nothing Then
+                    If shape.Bits = 64 AndAlso constant.Value IsNot Nothing AndAlso IsInUncheckedContext(node, explicitOnly:=True) Then
                         ' the value that is already wrapped around, VB would refuse to fold an overflowing constant
                         _lastUncheckedWrapped = node
                         Return Factory.ParseExpression(If(shape.Signed, $"{constant.Value}L", $"{constant.Value}UL").Replace("-9223372036854775808L", "Long.MinValue"))
                     End If
                     Return Nothing
                 End If
-                Dim left As String = DirectCast(node.Left.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
-                Dim right As String = DirectCast(node.Right.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                Dim left As String = Me.IntegerOperandText(node.Left)
+                Dim right As String = Me.IntegerOperandText(node.Right)
                 Dim result As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(node.Kind, shape, left, right))
                 _lastUncheckedWrapped = node
                 Return result
+            End Function
+
+            ''' <summary>
+            ''' The VB of an operand of integer math (a Char already is its character code there).
+            ''' </summary>
+            Private Function IntegerOperandText(operand As CSS.ExpressionSyntax) As String
+                Dim text As String = DirectCast(operand.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia.ToString
+                Return text
             End Function
 
             Private Shared Function Operand(text As String) As String
