@@ -105,7 +105,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If Not GetIntegerShape(type, shape) Then
                             Return True
                         End If
-                        Return IsRepeatableCSharp(assignment.Left) AndAlso (assignment.IsReturnValueDiscarded OrElse Me.TryHoistIncrement(assignment, assignment.Left, Nothing, False, True, Nothing, checkOnly:=True, compound:=assignment))
+                        Return If(assignment.IsReturnValueDiscarded, IsRepeatableCSharp(assignment.Left), True)
                     Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
                         Dim operand As CSS.ExpressionSyntax = DirectCast(node, CSS.ExpressionSyntax)
                         Dim operandNode As CSS.ExpressionSyntax = If(TypeOf node Is CSS.PrefixUnaryExpressionSyntax, DirectCast(node, CSS.PrefixUnaryExpressionSyntax).Operand, DirectCast(node, CSS.PostfixUnaryExpressionSyntax).Operand)
@@ -227,9 +227,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' a += b, a -= b and a *= b as a statement, written as an assignment that wraps around.
             ''' </summary>
-            Friend Function TryWrapUncheckedCompound(node As CSS.AssignmentExpressionSyntax, left As VBS.ExpressionSyntax, right As VBS.ExpressionSyntax) As VBS.StatementSyntax
+            Friend Function TryWrapUncheckedCompound(node As CSS.AssignmentExpressionSyntax, left As VBS.ExpressionSyntax, right As VBS.ExpressionSyntax, Optional skipRepeatable As Boolean = False) As VBS.StatementSyntax
                 If Not node.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression) OrElse
-                   Not IsInUncheckedContext(node) OrElse Not IsRepeatableCSharp(node.Left) Then
+                   Not IsInUncheckedContext(node) OrElse Not (skipRepeatable OrElse IsRepeatableCSharp(node.Left)) Then
                     Return Nothing
                 End If
                 Dim shape As IntegerShape

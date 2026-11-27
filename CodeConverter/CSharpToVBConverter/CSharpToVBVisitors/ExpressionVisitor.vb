@@ -158,7 +158,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Catch ex As Exception
                         Throw
                     End Try
-                    Dim isFunction As Boolean = Not (returnsVoid OrElse TypeOf node.Body Is CSS.AssignmentExpressionSyntax)
+                    Dim isFunction As Boolean = Not (returnsVoid OrElse (TypeOf node.Body Is CSS.AssignmentExpressionSyntax AndAlso Not LambdaReturnsValue(node)))
                     Dim modifiersList As SyntaxTokenList
                     modifiersList = modifiersList.AddRange(ConvertModifiers(modifiers, Me.IsModule, TokenContext.Local))
                     Dim endSubOrFunctionStatement As EndBlockStatementSyntax
@@ -401,6 +401,38 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Throw
                 End Try
                 Return typeInf.IsString
+            End Function
+
+            ''' <summary>
+            ''' x += y as a value that couldn't come first: the helper reads x once, runs the compound assignment on a copy
+            ''' (so it is the same one a statement would be) and stores the result.
+            ''' </summary>
+            Private Function TryConvertCompoundAsValue(node As CSS.AssignmentExpressionSyntax) As ExpressionSyntax
+                Dim leftType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Left).Type
+                If leftType Is Nothing OrElse leftType.IsErrorType OrElse leftType.IsTupleType OrElse leftType.TypeKind = TypeKind.Pointer Then
+                    Return Nothing
+                End If
+                Dim parameterName As String = "__current"
+                Dim parameter As ExpressionSyntax = Factory.IdentifierName(parameterName).WithTrailingTrivia(SpaceTrivia)
+                Dim right As ExpressionSyntax = DirectCast(node.Right.Accept(Me), ExpressionSyntax)
+                Dim update As StatementSyntax = If(Me.TryWrapUncheckedCompound(node, parameter, right, skipRepeatable:=True), Me.MakeAssignmentStatement(node, parameter, right))
+                If TypeOf update IsNot AssignmentStatementSyntax Then
+                    Return Nothing
+                End If
+                _inlineCompoundHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())
+                Dim lambda As ExpressionSyntax = Factory.ParseExpression($"Function({parameterName} As {leftType.ConvertToType.WithoutTrivia})" & vbCrLf & update.WithoutTrivia.ToString.Replace(parameterName & "&=", parameterName & " &=", StringComparison.Ordinal) & vbCrLf & $"Return {parameterName}" & vbCrLf & "End Function")
+                Return Factory.InvocationExpression(Factory.IdentifierName("__InlineCompoundHelper"),
+                                                    Factory.ArgumentList(Factory.SeparatedList(New ArgumentSyntax() {
+                                                        Factory.SimpleArgument(DirectCast(node.Left.Accept(Me), ExpressionSyntax).WithoutTrivia),
+                                                        Factory.SimpleArgument(lambda)})))
+            End Function
+
+            ''' <summary>
+            ''' Whether the delegate a lambda is for returns something, its body then is a value even when it is an assignment.
+            ''' </summary>
+            Private Function LambdaReturnsValue(lambda As CSS.AnonymousFunctionExpressionSyntax) As Boolean
+                Dim invoke As IMethodSymbol = TryCast(_semanticModel.GetTypeInfo(lambda).ConvertedType, INamedTypeSymbol)?.DelegateInvokeMethod
+                Return invoke IsNot Nothing AndAlso Not invoke.ReturnsVoid AndAlso Not invoke.ReturnType.IsErrorType
             End Function
 
             Private Function MakeAssignmentStatement(node As CSS.AssignmentExpressionSyntax, leftNode As ExpressionSyntax, rightNode As ExpressionSyntax) As StatementSyntax
@@ -761,7 +793,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Me.MakeAssignmentStatement(node, left, right)
                 End If
 
-                If TypeOf node.Parent Is CSS.ForStatementSyntax OrElse TypeOf node.Parent Is CSS.ParenthesizedLambdaExpressionSyntax Then
+                If TypeOf node.Parent Is CSS.ForStatementSyntax OrElse (TypeOf node.Parent Is CSS.ParenthesizedLambdaExpressionSyntax AndAlso Not LambdaReturnsValue(DirectCast(node.Parent, CSS.ParenthesizedLambdaExpressionSyntax))) Then
                     Return Me.MakeAssignmentStatement(node, CType(node.Left.Accept(Me), ExpressionSyntax), CType(node.Right.Accept(Me), ExpressionSyntax)).WithConvertedTriviaFrom(node)
                 End If
 
@@ -1139,6 +1171,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim hoistedCompound As ExpressionSyntax = Nothing
                     If Me.TryHoistIncrement(node, node.Left, DirectCast(node.Left.Accept(Me), ExpressionSyntax), False, True, hoistedCompound, compound:=node) Then
                         Return hoistedCompound.WithConvertedTriviaFrom(node)
+                    End If
+                End If
+                If Not node.IsKind(CS.SyntaxKind.SimpleAssignmentExpression, CS.SyntaxKind.CoalesceAssignmentExpression) AndAlso Not node.Left.IsKind(CS.SyntaxKind.TupleExpression, CS.SyntaxKind.DeclarationExpression) Then
+                    Dim compoundCall As ExpressionSyntax = Me.TryConvertCompoundAsValue(node)
+                    If compoundCall IsNot Nothing Then
+                        Return compoundCall.WithConvertedTriviaFrom(node)
                     End If
                 End If
                 _inlineAssignHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())

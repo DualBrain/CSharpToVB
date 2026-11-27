@@ -77,6 +77,13 @@ Return value
 End Function
 "
 
+            Private Const InlineCompoundHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
+Private Shared Function __InlineCompoundHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
+target = update(target)
+Return target
+End Function
+"
+
             Private Shared Function FilterLeadingTrivia(initialTriviaList As SyntaxTriviaList, ByRef movedLeadingTrivia As SyntaxTriviaList) As SyntaxTriviaList
                 If Not initialTriviaList.ContainsDirectiveTrivia Then
                     Return initialTriviaList
@@ -479,6 +486,10 @@ End Function
                 If _inlineAssignHelperMarkers.Contains(node) Then
                     _inlineAssignHelperMarkers.Remove(node)
                     Yield TryCast(Factory.ParseSyntaxTree(InlineAssignHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
+                End If
+                If _inlineCompoundHelperMarkers.Contains(node) Then
+                    _inlineCompoundHelperMarkers.Remove(node)
+                    Yield TryCast(Factory.ParseSyntaxTree(InlineCompoundHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
                 End If
                 If _asyncStreamHelperMarkers.Contains(node) Then
                     _asyncStreamHelperMarkers.Remove(node)

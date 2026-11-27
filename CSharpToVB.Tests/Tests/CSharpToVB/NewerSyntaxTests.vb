@@ -12162,6 +12162,104 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub CompoundAssignmentFallback()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static int calls;
+    static int Idx() { calls++; return 1; }
+    public static void Main()
+    {
+        int i = 0, j = 10; long big = long.MaxValue; string s = """";
+        int[] arr = { 1, 2, 3 };
+        while ((i += 3) < 10) Console.Write(i + "","");
+        Console.WriteLine();
+        bool both = i > 0 && (j *= 2) > 0;
+        Console.WriteLine(both + "" "" + j);
+        int pick = j > 5 ? (j -= 1) : 0;
+        Console.WriteLine(pick + "" "" + j);
+        Console.WriteLine(arr[Idx()] += 40);
+        Console.WriteLine(calls + "" "" + arr[1]);
+        Func<int> f = () => i += 100;
+        Console.WriteLine(f() + "" "" + i);
+        Console.WriteLine(i > 0 ? s += ""x"" : s);
+        unchecked
+        {
+            Console.WriteLine(arr[Idx()] > 0 ? big += 1 : 0);
+            Console.WriteLine(arr[Idx()] += int.MaxValue);
+        }
+        Console.WriteLine(calls);
+    }
+}",
+"Public Class Program
+
+    Shared calls As Integer
+
+    Private Shared Function Idx() As Integer
+        calls += 1
+        Return 1
+    End Function
+
+    Public Shared Sub Main()
+        Dim i = 0, j = 10
+        Dim big = Long.MaxValue
+        Dim s = """"
+        Dim arr As Integer() = {1, 2, 3}
+        While __InlineCompoundHelper(i, Function(__current As Integer)
+                                            __current += 3
+                                            Return __current
+                                        End Function) < 10
+            Console.Write(i & "","")
+        End While
+
+        Console.WriteLine()
+        Dim both = i > 0 AndAlso __InlineCompoundHelper(j, Function(__current As Integer)
+                                                               __current *= 2
+                                                               Return __current
+                                                           End Function) > 0
+        Console.WriteLine(both & "" "" & j)
+        Dim pick As Integer = If(j > 5, __InlineCompoundHelper(j, Function(__current As Integer)
+                                                                      __current -= 1
+                                                                      Return __current
+                                                                  End Function), 0)
+        Console.WriteLine(pick & "" "" & j)
+        Console.WriteLine(__InlineCompoundHelper(arr(Idx()), Function(__current As Integer)
+                                                                 __current += 40
+                                                                 Return __current
+                                                             End Function))
+        Console.WriteLine(calls & "" "" & arr(1))
+        Dim f As Func(Of Integer) = Function()
+                                        Return __InlineCompoundHelper(i, Function(__current As Integer)
+                                                                             __current += 100
+                                                                             Return __current
+                                                                         End Function)
+                                    End Function
+        Console.WriteLine(f() & "" "" & i)
+        Console.WriteLine(If(i > 0, __InlineCompoundHelper(s, Function(__current As String)
+                                                                  __current &= ""x""
+                                                                  Return __current
+                                                              End Function), s))
+        Console.WriteLine(If(arr(Idx()) > 0, __InlineCompoundHelper(big, Function(__current As Long)
+                                                                             __current = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(__current) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0)
+                                                                             Return __current
+                                                                         End Function), 0))
+        Console.WriteLine(__InlineCompoundHelper(arr(Idx()), Function(__current As Integer)
+                                                                 __current = CInt((((CLng(__current) + Integer.MaxValue) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+                                                                 Return __current
+                                                             End Function))
+        Console.WriteLine(calls)
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
+    Private Shared Function __InlineCompoundHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
+        target = update(target)
+        Return target
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -164,6 +164,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public ReadOnly _asyncStreamHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
             Public ReadOnly _globalSymbols As New List(Of String)
             Public ReadOnly _inlineAssignHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
+            Public ReadOnly _inlineCompoundHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
             Public _vbHeaderLeadingTrivia As SyntaxTriviaList
 
             Friend Sub New(globalSymbols As List(Of String), originalRequest As ConvertRequest, lSemanticModel As SemanticModel, defaultVbOptions As DefaultVbOptions, reportException As Action(Of Exception))
