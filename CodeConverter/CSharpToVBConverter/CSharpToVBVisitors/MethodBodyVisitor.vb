@@ -2571,17 +2571,69 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' Whether the name of a variable is declared by something else in the member around it, which VB wouldn't allow next to the variable.
+            ''' </summary>
+            Private Function IsDeclaredElsewhere(node As CSS.UsingStatementSyntax, variable As CSS.VariableDeclaratorSyntax) As Boolean
+                Dim name As String = variable.Identifier.ValueText
+                Dim scope As Microsoft.CodeAnalysis.SyntaxNode = node.Ancestors().FirstOrDefault(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.MemberDeclarationSyntax OrElse TypeOf a Is CSS.GlobalStatementSyntax)
+                If scope Is Nothing Then
+                    Return False
+                End If
+                For Each other As Microsoft.CodeAnalysis.SyntaxNode In scope.DescendantNodes()
+                    Dim token As SyntaxToken
+                    If other Is variable Then
+                        Continue For
+                    ElseIf TypeOf other Is CSS.VariableDeclaratorSyntax Then
+                        token = DirectCast(other, CSS.VariableDeclaratorSyntax).Identifier
+                    ElseIf TypeOf other Is CSS.ParameterSyntax Then
+                        token = DirectCast(other, CSS.ParameterSyntax).Identifier
+                    ElseIf TypeOf other Is CSS.ForEachStatementSyntax Then
+                        token = DirectCast(other, CSS.ForEachStatementSyntax).Identifier
+                    ElseIf TypeOf other Is CSS.SingleVariableDesignationSyntax Then
+                        token = DirectCast(other, CSS.SingleVariableDesignationSyntax).Identifier
+                    ElseIf TypeOf other Is CSS.CatchDeclarationSyntax Then
+                        token = DirectCast(other, CSS.CatchDeclarationSyntax).Identifier
+                    Else
+                        Continue For
+                    End If
+                    If String.Equals(token.ValueText, name, StringComparison.OrdinalIgnoreCase) Then
+                        Return True
+                    End If
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
             ''' VB has no Await Using. The resources are declared and their DisposeAsync is awaited after a Try block that holds the body.
             ''' </summary>
             Private Function ConvertAwaitUsing(node As CSS.UsingStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Dim result As New List(Of StatementSyntax)
                 Dim resources As New List(Of (name As String, isValueType As Boolean))
                 Dim leadingTrivia As SyntaxTriviaList = node.GetLeadingTrivia.ConvertTriviaList()
+                Dim renamedLocals As New List(Of ISymbol)
                 If node.Declaration IsNot Nothing Then
-                    result.AddRange(Me.VisitVariableDeclaration(node.Declaration))
+                    ' a variable of a using statement is only known inside of it in C#, in VB it would be known in the whole block around it
+                    Dim renames As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+                    For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
+                        Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)
+                        If local IsNot Nothing AndAlso Me.IsDeclaredElsewhere(node, variable) Then
+                            Dim newName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, local.Name, _nodesVisitor._usedIdentifiers)
+                            renames(_nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText) = newName
+                            _nodesVisitor._parameterRenames(local) = newName
+                            renamedLocals.Add(local)
+                        End If
+                    Next
+                    Dim declared As SyntaxList(Of StatementSyntax) = Me.VisitVariableDeclaration(node.Declaration)
+                    If renames.Count > 0 Then
+                        declared = Factory.List(declared.Select(Function(st As StatementSyntax) DirectCast(st.ReplaceNodes(st.DescendantNodes().OfType(Of ModifiedIdentifierSyntax).Where(Function(m As ModifiedIdentifierSyntax) renames.ContainsKey(m.Identifier.ValueText)),
+                                                                                                                       Function(m As ModifiedIdentifierSyntax, r As ModifiedIdentifierSyntax) m.WithIdentifier(Factory.Identifier(renames(m.Identifier.ValueText)).WithTriviaFrom(m.Identifier))), StatementSyntax)))
+                    End If
+                    result.AddRange(declared)
                     For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
                         Dim variableType As ITypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)?.Type
-                        resources.Add((_nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText, variableType IsNot Nothing AndAlso variableType.IsValueType))
+                        Dim variableName As String = _nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText
+                        Dim renamedTo As String = Nothing
+                        resources.Add((If(renames.TryGetValue(variableName, renamedTo), renamedTo, variableName), variableType IsNot Nothing AndAlso variableType.IsValueType))
                     Next
                 Else
                     Dim resourceName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "resource", _nodesVisitor._usedIdentifiers)
@@ -2592,6 +2644,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
                 Dim inner As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
+                For Each local As ISymbol In renamedLocals
+                    _nodesVisitor._parameterRenames.Remove(local)
+                Next
                 ' Await isn't allowed in a Finally block. A body that can't leave by a jump takes the exception out of the Try, disposes, and throws it again,
                 ' one that can leaves the disposing to the Finally block, that has to wait for it
                 Dim jumpsOut As Boolean = Me.JumpsOutOfUsing(node)

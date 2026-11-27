@@ -14681,6 +14681,196 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub AwaitUsingNameScope()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+
+public class Res : IAsyncDisposable
+{
+    private readonly string _name;
+    public Res(string name) { _name = name; Console.WriteLine(""open "" + name); }
+    public string Name => _name;
+    public async ValueTask DisposeAsync()
+    {
+        await Task.Delay(1);
+        Console.WriteLine(""close "" + _name);
+    }
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        Run().GetAwaiter().GetResult();
+    }
+
+    static async Task Run()
+    {
+        await using (var held = new Res(""first""))
+        {
+            Console.WriteLine(""using "" + held.Name);
+        }
+        await using (var held = new Res(""second""))
+        {
+            Console.WriteLine(""using "" + held.Name);
+            await using (var inner = new Res(held.Name + ""-inner""))
+            {
+                Console.WriteLine(inner.Name);
+            }
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            await using (Res entry = new Res(""loop"" + i), other = new Res(""other"" + i))
+            {
+                Console.WriteLine(entry.Name + other.Name);
+            }
+        }
+        var later = ""later"";
+        await using (var later2 = new Res(later))
+        {
+            Console.WriteLine(later2.Name);
+        }
+        string inner2 = ""x"";
+        Console.WriteLine(inner2);
+    }
+}",
+"Imports System.Threading.Tasks
+
+Public Class Res
+    Implements IAsyncDisposable
+
+    Private Async Function DisposeAsyncCore() As Task
+        Await Task.Delay(1)
+        Console.WriteLine(""close "" & _name)
+    End Function
+
+    Private ReadOnly _name As String
+
+    Public Sub New(name As String)
+        _name = name
+        Console.WriteLine(""open "" & name)
+    End Sub
+
+    Public ReadOnly Property Name As String
+        Get
+            Return _name
+        End Get
+    End Property
+
+    Public Function DisposeAsync() As ValueTask Implements System.IAsyncDisposable.DisposeAsync
+        Return New ValueTask(DisposeAsyncCore())
+    End Function
+End Class
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Run().GetAwaiter().GetResult()
+    End Sub
+
+    Private Shared Async Function Run() As Task
+        Dim held = New Res(""first"")
+        Dim pending As Exception = Nothing
+        Try
+            Console.WriteLine(""using "" & held.Name)
+        Catch failure As Exception
+            pending = failure
+        End Try
+
+        If held IsNot Nothing Then
+            Await held.DisposeAsync()
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        Dim held1 = New Res(""second"")
+        Dim pending2 As Exception = Nothing
+        Try
+            Console.WriteLine(""using "" & held1.Name)
+            Dim inner = New Res(held1.Name & ""-inner"")
+            Dim pending1 As Exception = Nothing
+            Try
+                Console.WriteLine(inner.Name)
+            Catch failure1 As Exception
+                pending1 = failure1
+            End Try
+
+            If inner IsNot Nothing Then
+                Await inner.DisposeAsync()
+            End If
+
+            If pending1 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+            End If
+        Catch failure2 As Exception
+            pending2 = failure2
+        End Try
+
+        If held1 IsNot Nothing Then
+            Await held1.DisposeAsync()
+        End If
+
+        If pending2 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        End If
+
+        For i As Integer = 0 To 2 - 1
+            Dim entry As Res = New Res(""loop"" & i), other As Res = New Res(""other"" & i)
+            Dim pending4 As Exception = Nothing
+            Try
+                Dim pending3 As Exception = Nothing
+                Try
+                    Console.WriteLine(entry.Name & other.Name)
+                Catch failure3 As Exception
+                    pending3 = failure3
+                End Try
+
+                If other IsNot Nothing Then
+                    Await other.DisposeAsync()
+                End If
+
+                If pending3 IsNot Nothing Then
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
+                End If
+            Catch failure4 As Exception
+                pending4 = failure4
+            End Try
+
+            If entry IsNot Nothing Then
+                Await entry.DisposeAsync()
+            End If
+
+            If pending4 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending4).Throw()
+            End If
+        Next
+
+        Dim later = ""later""
+        Dim later2 = New Res(later)
+        Dim pending5 As Exception = Nothing
+        Try
+            Console.WriteLine(later2.Name)
+        Catch failure5 As Exception
+            pending5 = failure5
+        End Try
+
+        If later2 IsNot Nothing Then
+            Await later2.DisposeAsync()
+        End If
+
+        If pending5 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending5).Throw()
+        End If
+
+        Dim inner2 = ""x""
+        Console.WriteLine(inner2)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
