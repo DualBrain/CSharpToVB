@@ -161,6 +161,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Friend _usedIdentifiers As Dictionary(Of String, SymbolTableEntry)
             Public ReadOnly _allImports As New List(Of VBS.ImportsStatementSyntax)()
             Public ReadOnly _discardHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
+            Public ReadOnly _asyncStreamHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
             Public ReadOnly _globalSymbols As New List(Of String)
             Public ReadOnly _inlineAssignHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()
             Public _vbHeaderLeadingTrivia As SyntaxTriviaList

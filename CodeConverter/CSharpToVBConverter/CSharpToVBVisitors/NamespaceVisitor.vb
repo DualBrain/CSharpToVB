@@ -24,6 +24,23 @@ Private Shared WriteOnly Property __ As Object
 End Property
 "
 
+            Friend Const AsyncStreamHelperName As String = "__AsyncStream"
+
+            ''' <summary>
+            ''' An async iterator with a parameter marked EnumeratorCancellation gets the token its enumerator is given, that is only known once the enumeration starts
+            ''' </summary>
+            Private Const AsyncStreamHelperCode As String = "Private NotInheritable Class __AsyncStream(Of T)
+Implements System.Collections.Generic.IAsyncEnumerable(Of T)
+Private ReadOnly _factory As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerable(Of T))
+Public Sub New(factory As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerable(Of T)))
+_factory = factory
+End Sub
+Public Function GetAsyncEnumerator(Optional cancellationToken As System.Threading.CancellationToken = Nothing) As System.Collections.Generic.IAsyncEnumerator(Of T) Implements System.Collections.Generic.IAsyncEnumerable(Of T).GetAsyncEnumerator
+Return _factory(cancellationToken).GetAsyncEnumerator(cancellationToken)
+End Function
+End Class
+"
+
             Private Const InlineAssignHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate inline assignment in VB!"")>
 Private Shared Function __InlineAssignHelper(Of T)(ByRef target As T, value As T) As T
 target = value
@@ -412,6 +429,10 @@ End Function
                 If _inlineAssignHelperMarkers.Contains(node) Then
                     _inlineAssignHelperMarkers.Remove(node)
                     Yield TryCast(Factory.ParseSyntaxTree(InlineAssignHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
+                End If
+                If _asyncStreamHelperMarkers.Contains(node) Then
+                    _asyncStreamHelperMarkers.Remove(node)
+                    Yield TryCast(Factory.ParseSyntaxTree(AsyncStreamHelperCode).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
                 End If
                 If _discardHelperMarkers.Contains(node) Then
                     _discardHelperMarkers.Remove(node)

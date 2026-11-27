@@ -1363,6 +1363,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                   DotToken,
                                                                                                   Factory.IdentifierName("GetAsyncEnumerator"))
                 Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(cancelExpression)))
+                ' WithCancellation and ConfigureAwait already hold the token, their GetAsyncEnumerator takes nothing
+                If _semanticModel.GetTypeInfo(node.Expression).Type?.Name = "ConfiguredCancelableAsyncEnumerable" Then
+                    argumentList = Factory.ArgumentList()
+                End If
                 Dim invocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(memberAccessExpression, argumentList)
                 Dim initializer As EqualsValueSyntax = Factory.EqualsValue(invocationExpression)
                 Dim asyncBlock As New List(Of StatementSyntax) From {
@@ -1408,6 +1412,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                            Factory.SingletonList(awaitStatement),
                                                                                            elseBlock:=Nothing,
                                                                                            elseIfBlocks:=Nothing))
+                If _semanticModel.GetTypeInfo(node.Expression).Type?.Name = "ConfiguredCancelableAsyncEnumerable" Then
+                    ' its enumerator is a structure, there is nothing to compare with Nothing
+                    finallyStatements = Factory.SingletonList(awaitStatement)
+                End If
                 Dim finallyBlock As FinallyBlockSyntax = Factory.FinallyBlock(finallyStatements)
                 Dim whileBlock As WhileBlockSyntax = Factory.WhileBlock(whileStatement, Factory.List(whileStatements))
                 Dim tryBlock As TryBlockSyntax = Factory.TryBlock(tryStatement,

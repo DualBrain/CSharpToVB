@@ -873,6 +873,33 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim failureName As String = Me.GetUniqueVariableNameInScope(node, "failure", _usedIdentifiers)
                 Dim sourceName As String = Me.GetUniqueVariableNameInScope(node, "failureSource", _usedIdentifiers)
                 Dim reader As String = $"{channelName}.Reader.ReadAllAsync(){If(streamType.Name = "IAsyncEnumerator", ".GetAsyncEnumerator()", "")}"
+                ' a parameter marked EnumeratorCancellation also gets the token the enumerator is given
+                Dim tokenParameter As IParameterSymbol = Nothing
+                Dim owner As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
+                Dim enclosingType As CSS.BaseTypeDeclarationSyntax = node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault()
+                If streamType.Name = "IAsyncEnumerable" AndAlso owner IsNot Nothing AndAlso enclosingType IsNot Nothing Then
+                    tokenParameter = owner.Parameters.FirstOrDefault(Function(pr As IParameterSymbol) pr.Type.Name = "CancellationToken" AndAlso pr.GetAttributes().Any(Function(at As AttributeData) at.AttributeClass?.Name = "EnumeratorCancellationAttribute"))
+                End If
+                If tokenParameter IsNot Nothing Then
+                    Dim enumeratorToken As String = Me.GetUniqueVariableNameInScope(node, "enumeratorToken", _usedIdentifiers)
+                    Dim streamInterface As String = $"System.Collections.Generic.IAsyncEnumerable(Of {elementType})"
+                    Dim tokenName As String = tokenParameter.Name
+                    Dim lambdaTemplate As String = $"Sub T(){vbCrLf}" &
+                        $"Return New {AsyncStreamHelperName}(Of {elementType})(Function({enumeratorToken} As System.Threading.CancellationToken) As {streamInterface}{vbCrLf}" &
+                        $"{tokenName} = System.Threading.CancellationTokenSource.CreateLinkedTokenSource({tokenName}, {enumeratorToken}).Token{vbCrLf}" &
+                        $"Dim {channelName} As System.Threading.Channels.Channel(Of {elementType}) = System.Threading.Channels.Channel.CreateBounded(Of {elementType})(1){vbCrLf}" &
+                        $"Dim {producerName} As Func(Of Task) = Async Function(){vbCrLf}" &
+                        $"Dim {failureName} As Exception = Nothing{vbCrLf}" &
+                        $"Try{vbCrLf}Placeholder(){vbCrLf}" &
+                        $"Catch {sourceName} As Exception{vbCrLf}{failureName} = {sourceName}{vbCrLf}" &
+                        $"Finally{vbCrLf}{channelName}.Writer.Complete({failureName}){vbCrLf}End Try{vbCrLf}End Function{vbCrLf}" &
+                        $"Call {producerName}(){vbCrLf}" &
+                        $"Return {reader}{vbCrLf}End Function){vbCrLf}End Sub{vbCrLf}"
+                    _asyncStreamHelperMarkers.Add(enclosingType)
+                    Dim lambdaMethod As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit(lambdaTemplate).DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
+                    Dim lambdaPlaceholder As VBS.StatementSyntax = lambdaMethod.DescendantNodes().OfType(Of VBS.TryBlockSyntax).First.Statements(0)
+                    Return lambdaMethod.ReplaceNode(lambdaPlaceholder, statements.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol)).Statements
+                End If
                 Dim template As String = $"Sub T(){vbCrLf}" &
                     $"Dim {channelName} As System.Threading.Channels.Channel(Of {elementType}) = System.Threading.Channels.Channel.CreateBounded(Of {elementType})(1){vbCrLf}" &
                     $"Dim {producerName} As Func(Of Task) = Async Function(){vbCrLf}" &
