@@ -2685,7 +2685,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ElseIf channelName IsNot Nothing Then
                     ' an async iterator writes to the channel it returns
                     Dim yielded As ExpressionSyntax = DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)
-                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(Factory.ParseExpression($"{channelName}.Writer.WriteAsync({yielded.WithoutTrivia})"))).WithTrailingEol
+                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(Factory.ParseExpression($"{channelName}.Writer.WriteAsync({yielded.WithoutTrivia}, {NodesVisitor.AsyncStreamStopName(channelName)}.Token)"))).WithTrailingEol
                 Else
                     stmt = Factory.YieldStatement(DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)).WithTrailingEol
                 End If

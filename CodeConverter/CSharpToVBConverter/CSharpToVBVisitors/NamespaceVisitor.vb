@@ -31,12 +31,41 @@ End Property
             ''' </summary>
             Private Const AsyncStreamHelperCode As String = "Private NotInheritable Class __AsyncStream(Of T)
 Implements System.Collections.Generic.IAsyncEnumerable(Of T)
-Private ReadOnly _factory As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerable(Of T))
-Public Sub New(factory As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerable(Of T)))
-_factory = factory
+Private ReadOnly _start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T))
+Public Sub New(start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T)))
+_start = start
 End Sub
 Public Function GetAsyncEnumerator(Optional cancellationToken As System.Threading.CancellationToken = Nothing) As System.Collections.Generic.IAsyncEnumerator(Of T) Implements System.Collections.Generic.IAsyncEnumerable(Of T).GetAsyncEnumerator
-Return _factory(cancellationToken).GetAsyncEnumerator(cancellationToken)
+Return _start(cancellationToken)
+End Function
+End Class
+
+Private NotInheritable Class __AsyncStreamEnumerator(Of T)
+Implements System.Collections.Generic.IAsyncEnumerator(Of T)
+Private ReadOnly _inner As System.Collections.Generic.IAsyncEnumerator(Of T)
+Private ReadOnly _producer As Task
+Private ReadOnly _stop As System.Threading.CancellationTokenSource
+Public Sub New(inner As System.Collections.Generic.IAsyncEnumerator(Of T), producer As Task, [stop] As System.Threading.CancellationTokenSource)
+_inner = inner
+_producer = producer
+_stop = [stop]
+End Sub
+Public ReadOnly Property Current As T Implements System.Collections.Generic.IAsyncEnumerator(Of T).Current
+Get
+Return _inner.Current
+End Get
+End Property
+Public Function MoveNextAsync() As ValueTask(Of Boolean) Implements System.Collections.Generic.IAsyncEnumerator(Of T).MoveNextAsync
+Return _inner.MoveNextAsync()
+End Function
+Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+Return New ValueTask(StopProducer())
+End Function
+Private Async Function StopProducer() As Task
+_stop.Cancel()
+Await _producer
+Await _inner.DisposeAsync()
+_stop.Dispose()
 End Function
 End Class
 "
@@ -453,7 +482,9 @@ End Function
                 End If
                 If _asyncStreamHelperMarkers.Contains(node) Then
                     _asyncStreamHelperMarkers.Remove(node)
-                    Yield TryCast(Factory.ParseSyntaxTree(AsyncStreamHelperCode).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
+                    For Each helperClass As VBS.StatementSyntax In Factory.ParseSyntaxTree(AsyncStreamHelperCode).GetRoot().ChildNodes().OfType(Of VBS.StatementSyntax)()
+                        Yield helperClass
+                    Next
                 End If
                 If _discardHelperMarkers.Contains(node) Then
                     _discardHelperMarkers.Remove(node)
