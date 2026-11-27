@@ -99,14 +99,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' The statement that assigns what the body returns, the body takes the place of the placeholder in the async function it holds, its returns tell that the body returned.
             ''' </summary>
             Private Function ReplaceAwaitUsingBody(assignment As VBS.StatementSyntax, body As IEnumerable(Of VBS.StatementSyntax), info As AwaitUsingInfo, jumps As List(Of String)) As IEnumerable(Of VBS.StatementSyntax)
+                Dim labels As New HashSet(Of String)(body.SelectMany(Function(st As VBS.StatementSyntax) st.DescendantNodesAndSelf().OfType(Of VBS.LabelStatementSyntax)).Select(Function(l As VBS.LabelStatementSyntax) l.LabelToken.ValueText), StringComparer.OrdinalIgnoreCase)
                 Dim rewritten As List(Of VBS.StatementSyntax) = body.Select(
                     Function(st As VBS.StatementSyntax) DirectCast(st.ReplaceNodes(
-                        st.DescendantNodesAndSelf().OfType(Of VBS.StatementSyntax).Where(Function(j As VBS.StatementSyntax) LeavesBody(j)),
+                        st.DescendantNodesAndSelf().OfType(Of VBS.StatementSyntax).Where(Function(j As VBS.StatementSyntax) LeavesBody(j, labels)),
                         Function(j As VBS.StatementSyntax, unused As VBS.StatementSyntax) As VBS.StatementSyntax
                             Dim returned As VBS.ReturnStatementSyntax = TryCast(j, VBS.ReturnStatementSyntax)
                             Dim code As Integer = 1
                             If returned Is Nothing Then
-                                Dim key As String = JumpText(j.Kind)
+                                Dim key As String = JumpText(j)
                                 If Not jumps.Contains(key) Then
                                     jumps.Add(key)
                                 End If
@@ -118,7 +119,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim value As String = If(returned?.Expression Is Nothing, "Nothing", returned.Expression.WithoutTrivia.ToString)
                             Return Factory.ReturnStatement(Factory.ParseExpression($"({code}, {value})")).WithTriviaFrom(j)
                         End Function), VBS.StatementSyntax)).ToList()
-                info.HasReturn = rewritten.Any(Function(st As VBS.StatementSyntax) True) AndAlso body.Any(Function(st As VBS.StatementSyntax) st.DescendantNodesAndSelf().OfType(Of VBS.ReturnStatementSyntax).Any(Function(r As VBS.ReturnStatementSyntax) LeavesBody(r)))
+                info.HasReturn = rewritten.Any(Function(st As VBS.StatementSyntax) True) AndAlso body.Any(Function(st As VBS.StatementSyntax) st.DescendantNodesAndSelf().OfType(Of VBS.ReturnStatementSyntax).Any(Function(r As VBS.ReturnStatementSyntax) LeavesBody(r, labels)))
                 Dim placeholder As VBS.StatementSyntax = assignment.DescendantNodes().OfType(Of VBS.ExpressionStatementSyntax).First(Function(st As VBS.ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
                 Return {assignment.ReplaceNode(placeholder, rewritten.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol))}
             End Function
@@ -126,8 +127,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' Whether a statement leaves the body it is in: a return, or an exit or continue of a loop or select that is not in the body.
             ''' </summary>
-            Private Shared Function JumpText(kind As VB.SyntaxKind) As String
-                Select Case kind
+            Private Shared Function JumpText(statement As VBS.StatementSyntax) As String
+                Select Case statement.Kind
+                    Case VB.SyntaxKind.GoToStatement
+                        Return "GoTo " & DirectCast(statement, VBS.GoToStatementSyntax).Label.ToString.Trim
                     Case VB.SyntaxKind.ExitForStatement
                         Return "Exit For"
                     Case VB.SyntaxKind.ContinueForStatement
@@ -145,12 +148,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End Select
             End Function
 
-            Private Shared Function LeavesBody(statement As VBS.StatementSyntax) As Boolean
+            Private Shared Function LeavesBody(statement As VBS.StatementSyntax, labels As HashSet(Of String)) As Boolean
                 If statement.Ancestors().OfType(Of VBS.LambdaExpressionSyntax).Any() Then
                     Return False
                 End If
                 If TypeOf statement Is VBS.ReturnStatementSyntax Then
                     Return True
+                End If
+                If TypeOf statement Is VBS.GoToStatementSyntax Then
+                    Return Not labels.Contains(DirectCast(statement, VBS.GoToStatementSyntax).Label.LabelToken.ValueText)
                 End If
                 Dim blockType As Type
                 Select Case statement.Kind

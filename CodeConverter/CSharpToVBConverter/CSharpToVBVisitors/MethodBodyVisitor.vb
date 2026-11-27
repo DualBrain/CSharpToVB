@@ -2576,8 +2576,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         ' yield return hands over a value and goes on, yield break leaves
                         hasReturn = hasReturn OrElse statement.IsKind(CS.SyntaxKind.YieldBreakStatement)
                     ElseIf TypeOf statement Is CSS.GotoStatementSyntax Then
-                        mode = NodesVisitor.AwaitUsingMode.Blocking
-                        Return
+                        Dim internalTarget As Boolean
+                        If statement.IsKind(CS.SyntaxKind.GotoStatement) Then
+                            Dim labelName As String = TryCast(DirectCast(statement, CSS.GotoStatementSyntax).Expression, CSS.IdentifierNameSyntax)?.Identifier.ValueText
+                            internalTarget = labelName IsNot Nothing AndAlso statements.Any(Function(st As CSS.StatementSyntax) st.DescendantNodesAndSelf().OfType(Of CSS.LabeledStatementSyntax).Any(Function(l As CSS.LabeledStatementSyntax) l.Identifier.ValueText = labelName))
+                        Else
+                            internalTarget = statement.Ancestors().TakeWhile(Function(a As Microsoft.CodeAnalysis.SyntaxNode) a IsNot boundary).Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.SwitchStatementSyntax)
+                        End If
+                        If Not internalTarget Then
+                            hasJump = True
+                        End If
                     Else
                         Dim isBreak As Boolean = TypeOf statement Is CSS.BreakStatementSyntax
                         If isBreak OrElse TypeOf statement Is CSS.ContinueStatementSyntax Then

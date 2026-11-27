@@ -16122,6 +16122,239 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub AwaitUsingGotoJumps()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+
+public class Res : IAsyncDisposable
+{
+    private readonly string _name;
+    public Res(string name) { _name = name; Console.WriteLine(""open "" + name); }
+    public async ValueTask DisposeAsync()
+    {
+        await Task.Delay(1);
+        Console.WriteLine(""close "" + _name);
+    }
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        Run().GetAwaiter().GetResult();
+    }
+
+    static async Task<int> Jumps(int n)
+    {
+        int attempts = 0;
+    retry:
+        attempts++;
+        await using (var r = new Res(""try"" + attempts))
+        {
+            if (attempts < n) goto retry;
+            if (n == 9) goto done;
+            Console.WriteLine(""body "" + attempts);
+        }
+        return attempts;
+    done:
+        Console.WriteLine(""done"");
+        return -attempts;
+    }
+
+    static async Task Inner(int n)
+    {
+        await using (var a = new Res(""a"" + n))
+        {
+            await using (var b = new Res(""b"" + n))
+            {
+                switch (n)
+                {
+                    case 0:
+                        Console.WriteLine(""zero"");
+                        goto case 1;
+                    case 1:
+                        Console.WriteLine(""one"");
+                        break;
+                    default:
+                        goto end;
+                }
+                int k = 0;
+            again:
+                k++;
+                if (k < 2) goto again;
+                Console.WriteLine(""k "" + k);
+            }
+            Console.WriteLine(""after b"");
+        }
+    end:
+        Console.WriteLine(""end "" + n);
+    }
+
+    static async Task Run()
+    {
+        Console.WriteLine(await Jumps(1));
+        Console.WriteLine(await Jumps(3));
+        Console.WriteLine(await Jumps(9));
+        await Inner(0);
+        await Inner(5);
+    }
+}",
+"Imports System.Threading.Tasks
+
+Public Class Res
+    Implements IAsyncDisposable
+
+    Private Async Function DisposeAsyncCore() As Task
+        Await Task.Delay(1)
+        Console.WriteLine(""close "" & _name)
+    End Function
+
+    Private ReadOnly _name As String
+
+    Public Sub New(name As String)
+        _name = name
+        Console.WriteLine(""open "" & name)
+    End Sub
+
+    Public Function DisposeAsync() As ValueTask Implements System.IAsyncDisposable.DisposeAsync
+        Return New ValueTask(DisposeAsyncCore())
+    End Function
+End Class
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Run().GetAwaiter().GetResult()
+    End Sub
+
+    Private Shared Async Function Jumps(n As Integer) As Task(Of Integer)
+        Dim attempts = 0
+retry:
+        attempts += 1
+        Dim r = New Res(""try"" & attempts)
+        Dim outcome As Integer = Nothing
+        Dim pending As Exception = Nothing
+        Try
+            outcome = Await (Async Function() As Task(Of Integer)
+                                 If attempts < n Then
+                                     Return 2
+                                 End If
+
+                                 If n = 9 Then
+                                     Return 3
+                                 End If
+
+                                 Console.WriteLine(""body "" & attempts)
+                                 Return 0
+                             End Function)()
+        Catch failure As Exception
+            pending = failure
+        End Try
+
+        If r IsNot Nothing Then
+            Await r.DisposeAsync()
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        If outcome = 2 Then
+            GoTo retry
+        End If
+
+        If outcome = 3 Then
+            GoTo done
+        End If
+
+        Return attempts
+done:
+        Console.WriteLine(""done"")
+        Return -attempts
+    End Function
+
+    Private Shared Async Function Inner(n As Integer) As Task
+        Dim a = New Res(""a"" & n)
+        Dim outcome2 As Integer = Nothing
+        Dim pending2 As Exception = Nothing
+        Try
+            outcome2 = Await (Async Function() As Task(Of Integer)
+                                  Dim b = New Res(""b"" & n)
+                                  Dim outcome1 As Integer = Nothing
+                                  Dim pending1 As Exception = Nothing
+                                  Try
+                                      outcome1 = Await (Async Function() As Task(Of Integer)
+                                                            Select Case n
+                                                                Case 0
+                                                                    Console.WriteLine(""zero"")
+                                                                    GoTo _1
+                                                                Case 1
+_1:
+                                                                    Console.WriteLine(""one"")
+                                                                Case Else
+                                                                    Return 2
+                                                            End Select
+
+                                                            Dim k = 0
+again:
+                                                            k += 1
+                                                            If k < 2 Then
+                                                                GoTo again
+                                                            End If
+
+                                                            Console.WriteLine(""k "" & k)
+                                                            Return 0
+                                                        End Function)()
+                                  Catch failure1 As Exception
+                                      pending1 = failure1
+                                  End Try
+
+                                  If b IsNot Nothing Then
+                                      Await b.DisposeAsync()
+                                  End If
+
+                                  If pending1 IsNot Nothing Then
+                                      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+                                  End If
+
+                                  If outcome1 = 2 Then
+                                      Return 2
+                                  End If
+
+                                  Console.WriteLine(""after b"")
+                                  Return 0
+                              End Function)()
+        Catch failure2 As Exception
+            pending2 = failure2
+        End Try
+
+        If a IsNot Nothing Then
+            Await a.DisposeAsync()
+        End If
+
+        If pending2 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        End If
+
+        If outcome2 = 2 Then
+            GoTo [end]
+        End If
+
+[end]:
+        Console.WriteLine(""end "" & n)
+    End Function
+
+    Private Shared Async Function Run() As Task
+        Console.WriteLine(Await Jumps(1))
+        Console.WriteLine(Await Jumps(3))
+        Console.WriteLine(Await Jumps(9))
+        Await Inner(0)
+        Await Inner(5)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
