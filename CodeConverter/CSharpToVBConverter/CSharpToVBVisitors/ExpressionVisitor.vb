@@ -3055,7 +3055,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private ReadOnly _hoistedIncrements As New Dictionary(Of CSS.ExpressionSyntax, ExpressionSyntax)
 
-            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax, Optional userOperator As IMethodSymbol = Nothing) As Boolean
+            Private Function TryHoistIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isPostfix As Boolean, isIncrement As Boolean, ByRef result As ExpressionSyntax, Optional userOperator As IMethodSymbol = Nothing, Optional checkOnly As Boolean = False) As Boolean
                 result = Nothing
                 ' a node can be converted more than once, its increment must only come once, and the value it had before must not be read again
                 If _hoistedIncrements.TryGetValue(node, result) Then
@@ -3110,6 +3110,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return False
                     End If
                 Next
+                If checkOnly Then
+                    Return True
+                End If
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 Dim operandText As ExpressionSyntax = vbOperand.WithoutTrivia
                 Dim incrementStatement As StatementSyntax = Factory.AssignmentStatement(If(isIncrement, VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement),
@@ -3117,6 +3120,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                        OneExpression).WithTrailingEol
                 If userOperator IsNot Nothing Then
                     incrementStatement = Factory.SimpleAssignmentStatement(operandText, Me.UserDefinedIncrementCall(userOperator, operandText)).WithTrailingEol
+                Else
+                    Dim wrappedIncrement As StatementSyntax = Me.TryWrapUncheckedIncrement(node, operand, operandText, isIncrement, valueUsed:=True)
+                    If wrappedIncrement IsNot Nothing Then
+                        incrementStatement = wrappedIncrement.WithTrailingEol
+                    End If
                 End If
                 If isPostfix Then
                     Dim tempName As String = Me.GetUniqueVariableNameInScope(node, "tempVar", _usedIdentifiers)

@@ -112,7 +112,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) Then
                             Return True
                         End If
-                        Return operand.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)
+                        Return (operand.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)) OrElse Me.TryHoistIncrement(operand, operandNode, Nothing, TypeOf node Is CSS.PostfixUnaryExpressionSyntax, False, Nothing, checkOnly:=True)
                 End Select
                 Return True
             End Function
@@ -217,8 +217,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' i++, ++i, i-- and --i as a statement on an integer, written as an assignment that wraps around.
             ''' </summary>
-            Friend Function TryWrapUncheckedIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax, isIncrement As Boolean) As VBS.StatementSyntax
-                If Not IsInUncheckedContext(node) OrElse Not node.IsReturnValueDiscarded OrElse Not IsRepeatableCSharp(operand) Then
+            Friend Function TryWrapUncheckedIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax, isIncrement As Boolean, Optional valueUsed As Boolean = False) As VBS.StatementSyntax
+                If Not IsInUncheckedContext(node) OrElse (Not valueUsed AndAlso Not node.IsReturnValueDiscarded) OrElse Not IsRepeatableCSharp(operand) Then
                     Return Nothing
                 End If
                 Dim shape As IntegerShape

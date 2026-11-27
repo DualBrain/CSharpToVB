@@ -12002,6 +12002,65 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedIncrementValues()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static int seq = int.MaxValue - 1;
+    public static int Next() { unchecked { return seq++; } }
+    public static void Main()
+    {
+        int i = int.MaxValue;
+        long l = long.MaxValue;
+        byte b = 255;
+        unchecked
+        {
+            int a = i++;
+            Console.WriteLine(a + "" "" + i);
+            long m = ++l;
+            Console.WriteLine(m + "" "" + l);
+            int c = --i - 1;
+            Console.WriteLine(c + "" "" + i);
+            byte old = b++; Console.WriteLine(old + "" "" + b);
+        }
+        Console.WriteLine(Next() + "" "" + Next() + "" "" + Next());
+    }
+}",
+"Public Class Program
+
+    Shared seq As Integer = Integer.MaxValue - 1
+
+    Public Shared Function [Next]() As Integer
+        Dim tempVar = seq
+        seq = CInt((((CLng(seq) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Return tempVar
+    End Function
+
+    Public Shared Sub Main()
+        Dim i = Integer.MaxValue
+        Dim l = Long.MaxValue
+        Dim b As Byte = 255
+        Dim tempVar1 = i
+        i = CInt((((CLng(i) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Dim a As Integer = tempVar1
+        Console.WriteLine(a & "" "" & i)
+        l = System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(l) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0)
+        Dim m = l
+        Console.WriteLine(m & "" "" & l)
+        i = CInt((((CLng(i) - 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Dim c = CInt((((CLng(i) - 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(c & "" "" & i)
+        Dim tempVar2 = b
+        b = CByte((CInt(b) + 1) And &HFFL)
+        Dim old As Byte = tempVar2
+        Console.WriteLine(old & "" "" & b)
+        Console.WriteLine([Next]() & "" "" & [Next]() & "" "" & [Next]())
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
