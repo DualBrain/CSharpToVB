@@ -40,7 +40,8 @@ Friend Module ProcessFileUtilities
                                                     .OptionInfer,
                                                     .OptionInferIncludeInCode,
                                                     .OptionStrict,
-                                                    .OptionStrictIncludeInCode)
+                                                    .OptionStrictIncludeInCode,
+                                                    .WrapOverflow)
         End With
         ' The System.Progress class invokes the callback on the UI thread. It does this because we create the
         ' System.Progress object on the main thread. During creation, it reads SynchronizationContext.Current so

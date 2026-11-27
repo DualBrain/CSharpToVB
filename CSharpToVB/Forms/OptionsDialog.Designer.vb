@@ -42,6 +42,7 @@ Partial Class OptionsDialog
         Me.CheckBoxStrict = New CheckBox()
         Me.ComboBoxInfer = New ComboBox()
         Me.CheckBoxInfer = New CheckBox()
+        Me.CheckBoxWrapOverflow = New CheckBox()
         Me.Label3 = New Label()
         Me.SelectEditorFontButton = New Button()
         Me.FontDialog1 = New FontDialog()
@@ -227,6 +228,16 @@ Partial Class OptionsDialog
         Me.CheckBoxStrict.Text = "Strict"
         Me.CheckBoxStrict.UseVisualStyleBackColor = True
         '
+        'CheckBoxWrapOverflow
+        '
+        Me.CheckBoxWrapOverflow.AutoSize = True
+        Me.CheckBoxWrapOverflow.Location = New Point(330, 95)
+        Me.CheckBoxWrapOverflow.Name = "CheckBoxWrapOverflow"
+        Me.CheckBoxWrapOverflow.Size = New Size(120, 19)
+        Me.CheckBoxWrapOverflow.TabIndex = 26
+        Me.CheckBoxWrapOverflow.Text = "Wrap overflow"
+        Me.CheckBoxWrapOverflow.UseVisualStyleBackColor = True
+        '
         'ComboBoxInfer
         '
         Me.ComboBoxInfer.DropDownStyle = ComboBoxStyle.DropDownList
@@ -312,6 +323,7 @@ Partial Class OptionsDialog
         Me.Controls.Add(Me.Label3)
         Me.Controls.Add(Me.ComboBoxStrict)
         Me.Controls.Add(Me.CheckBoxStrict)
+        Me.Controls.Add(Me.CheckBoxWrapOverflow)
         Me.Controls.Add(Me.ComboBoxInfer)
         Me.Controls.Add(Me.CheckBoxInfer)
         Me.Controls.Add(Me.ComboBoxExplicit)
@@ -357,6 +369,7 @@ Partial Class OptionsDialog
     Friend WithEvents CheckBoxExplicit As CheckBox
     Friend WithEvents ComboBoxStrict As ComboBox
     Friend WithEvents CheckBoxStrict As CheckBox
+    Friend WithEvents CheckBoxWrapOverflow As CheckBox
     Friend WithEvents ComboBoxInfer As ComboBox
     Friend WithEvents CheckBoxInfer As CheckBox
     Friend WithEvents Label3 As Label

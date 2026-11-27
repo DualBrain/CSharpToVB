@@ -68,6 +68,7 @@ Public Class OptionsDialog
         My.Settings.OptionInferIncludeInCode = Me.CheckBoxInfer.Checked
         My.Settings.OptionStrict = Me.ComboBoxStrict.SelectedItem.ToString
         My.Settings.OptionStrictIncludeInCode = Me.CheckBoxStrict.Checked
+        My.Settings.WrapOverflow = Me.CheckBoxWrapOverflow.Checked
         My.Settings.Save()
         Me.Cursor = Cursors.Default
         Application.DoEvents()
@@ -101,6 +102,7 @@ Public Class OptionsDialog
         Me.CheckBoxExplicit.Checked = My.Settings.OptionExplicitIncludeInCode
         Me.CheckBoxInfer.Checked = My.Settings.OptionInferIncludeInCode
         Me.CheckBoxStrict.Checked = My.Settings.OptionStrictIncludeInCode
+        Me.CheckBoxWrapOverflow.Checked = My.Settings.WrapOverflow
     End Sub
 
     Private Sub ResetThemeButton_Click(sender As Object, e As EventArgs) Handles ResetThemeButton.Click

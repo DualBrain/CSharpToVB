@@ -307,6 +307,18 @@ Namespace My
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
+        Public Property WrapOverflow() As Boolean
+            Get
+                Return CType(Me("WrapOverflow"),Boolean)
+            End Get
+            Set
+                Me("WrapOverflow") = value
+            End Set
+        End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
         Public Property PauseConvertOnSuccess() As Boolean
             Get
                 Return CType(Me("PauseConvertOnSuccess"),Boolean)
