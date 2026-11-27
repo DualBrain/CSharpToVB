@@ -12260,6 +12260,73 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub SmallIntegerCompound()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    byte field = 200;
+    public static void Main()
+    {
+        byte b = 20; sbyte sb = -100; short s = 1000; ushort us = 60000;
+        b += 3; b -= 1; b *= 2; b /= 3; b %= 7; b |= 8; b &= 14; b ^= 5;
+        sb -= 20; sb += 5; sb /= 3;
+        s += 5; s *= 3; s <<= 2; s >>= 1;
+        us += 100; us -= (ushort)7; us /= 4;
+        int n = 3;
+        b += (byte)n; s -= (short)n;
+        Console.WriteLine(b + "" "" + sb + "" "" + s + "" "" + us);
+        var p = new Program();
+        p.field -= 50; p.field += 1;
+        Console.WriteLine(p.field);
+        byte[] arr = { 1, 2 };
+        arr[1] += 250; 
+        Console.WriteLine(arr[1]);
+    }
+}",
+"Public Class Program
+
+    Private field As Byte = 200
+
+    Public Shared Sub Main()
+        Dim b As Byte = 20
+        Dim sb As SByte = -100
+        Dim s As Short = 1000
+        Dim us As UShort = 60000
+        b = CByte(b + (3))
+        b = CByte(b - (1))
+        b = CByte(b * (2))
+        b = CByte(b \ (3))
+        b = CByte(b Mod (7))
+        b = CByte(b Or (8))
+        b = CByte(b And (14))
+        b = CByte(b Xor (5))
+        sb = CSByte(sb - (20))
+        sb = CSByte(sb + (5))
+        sb = CSByte(sb \ (3))
+        s = CShort(s + (5))
+        s = CShort(s * (3))
+        s <<= 2
+        s >>= 1
+        us = CUShort(us + (100))
+        us = CUShort(us - (CUShort(7)))
+        us = CUShort(us \ (4))
+        Dim n = 3
+        b = CByte(b + (CByte(n)))
+        s = CShort(s - (CShort(Fix(n))))
+        Console.WriteLine(b & "" "" & sb & "" "" & s & "" "" & us)
+        Dim p As New Program
+        p.field = CByte(p.field - (50))
+        p.field = CByte(p.field + (1))
+        Console.WriteLine(p.field)
+        Dim arr As Byte() = {1, 2}
+        arr(1) = CByte(arr(1) + (250))
+        Console.WriteLine(arr(1))
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

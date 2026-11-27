@@ -495,6 +495,42 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         rightNode = Factory.IdentifierName("HandleRefExpression")
                     End If
                 End If
+                Dim smallConversion As String = Nothing
+                Dim smallOperator As String = Nothing
+                Select Case _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType
+                    Case SpecialType.System_SByte
+                        smallConversion = "CSByte"
+                    Case SpecialType.System_Byte
+                        smallConversion = "CByte"
+                    Case SpecialType.System_Int16
+                        smallConversion = "CShort"
+                    Case SpecialType.System_UInt16
+                        smallConversion = "CUShort"
+                End Select
+                If smallConversion IsNot Nothing Then
+                    Select Case CS.CSharpExtensions.Kind(node)
+                        Case CS.SyntaxKind.AddAssignmentExpression
+                            smallOperator = "+"
+                        Case CS.SyntaxKind.SubtractAssignmentExpression
+                            smallOperator = "-"
+                        Case CS.SyntaxKind.MultiplyAssignmentExpression
+                            smallOperator = "*"
+                        Case CS.SyntaxKind.DivideAssignmentExpression
+                            smallOperator = "\"
+                        Case CS.SyntaxKind.ModuloAssignmentExpression
+                            smallOperator = "Mod"
+                        Case CS.SyntaxKind.AndAssignmentExpression
+                            smallOperator = "And"
+                        Case CS.SyntaxKind.OrAssignmentExpression
+                            smallOperator = "Or"
+                        Case CS.SyntaxKind.ExclusiveOrAssignmentExpression
+                            smallOperator = "Xor"
+                    End Select
+                End If
+                If smallOperator IsNot Nothing Then
+                    ' VB does the math of a Byte, SByte, Short or UShort as Integer, and it takes a conversion to store it back
+                    Return Factory.SimpleAssignmentStatement(leftNode, Factory.ParseExpression($"{smallConversion}({leftNode.WithoutTrivia} {smallOperator} ({rightNode.WithoutTrivia}))"))
+                End If
                 If node.IsKind(CS.SyntaxKind.AndAssignmentExpression,
                                CS.SyntaxKind.OrAssignmentExpression,
                                CS.SyntaxKind.ExclusiveOrAssignmentExpression,
