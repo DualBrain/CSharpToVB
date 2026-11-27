@@ -12412,6 +12412,115 @@ public class Program
 End Class", wrapOverflow:=True)
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedRemainingGaps()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static int calls;
+    static int Idx() { calls++; return 0; }
+    static int[] data = { int.MaxValue, 1 };
+    int prop;
+    public int Prop { get { return prop; } set { prop = value; } }
+    static long Neg(int x) { return unchecked(-x); }
+    public static void Main()
+    {
+        int i = int.MaxValue, j = 3;
+        char c = 'a';
+        var p = new Program { prop = int.MaxValue };
+        unchecked
+        {
+            data[Idx()] += 5;
+            data[Idx()]++;
+            p.Prop += 10;
+            p.Prop++;
+            Console.WriteLine(data[0] + "" "" + calls + "" "" + p.Prop);
+            i += c;
+            Console.WriteLine(i);
+            int k = int.MinValue;
+            Console.WriteLine(-k);
+            Console.WriteLine(Neg(int.MinValue));
+            Console.WriteLine(j > 0 && j++ > 1 ? j : 0);
+            Console.WriteLine(checked(j + 1));
+            checked { j = j + 1; }
+            Console.WriteLine(j);
+        }
+    }
+}",
+"Public Class Program
+
+    Shared calls As Integer
+
+    Private Shared Function Idx() As Integer
+        calls += 1
+        Return 0
+    End Function
+
+    Shared data As Integer() = {Integer.MaxValue, 1}
+
+    Private _prop As Integer
+
+    Public Property Prop As Integer
+        Get
+            Return _prop
+        End Get
+
+        Set(value As Integer)
+            _prop = value
+        End Set
+    End Property
+
+    Private Shared Function Neg(x As Integer) As Long
+        Return CInt(((-CLng(x) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+    End Function
+
+    Public Shared Sub Main()
+        Dim i = Integer.MaxValue, j = 3
+        Dim c = ""a""c
+        Dim p As New Program With
+            {.prop = Integer.MaxValue}
+        __InlineCompoundHelper(data(Idx()), Function(__current As Integer)
+                                                __current = CInt((((CLng(__current) + 5) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+                                                Return __current
+                                            End Function)
+        __InlineCompoundHelper(data(Idx()), Function(__current As Integer)
+                                                Return CInt((((CLng(__current) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+                                            End Function)
+        p.Prop = CInt((((CLng(p.Prop) + 10) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        p.Prop = CInt((((CLng(p.Prop) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(data(0) & "" "" & calls & "" "" & p.Prop)
+        i = CInt((((CLng(i) + AscW(c)) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+        Console.WriteLine(i)
+        Dim k = Integer.MinValue
+        Console.WriteLine(CInt(((-CLng(k) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L))
+        Console.WriteLine(Neg(Integer.MinValue))
+        Console.WriteLine(If(j > 0 AndAlso __InlinePostfixHelper(j, Function(__current As Integer)
+                                                                        Return CInt((((CLng(__current) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
+                                                                    End Function) > 1, j, 0))
+        Console.WriteLine(j + 1)
+        ' BEGIN TODO: Visual Basic Default Is checked math, check that this works for you!
+        j = j + 1
+
+        ' END TODO: Visual Basic Default Is checked math, check that this works for you!
+        Console.WriteLine(j)
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
+    Private Shared Function __InlineCompoundHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
+        target = update(target)
+        Return target
+    End Function
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline increment in VB!"")>
+    Private Shared Function __InlinePostfixHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
+        Dim previous As T = target
+        target = update(previous)
+        Return previous
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

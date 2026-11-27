@@ -84,6 +84,14 @@ Return target
 End Function
 "
 
+            Private Const InlinePostfixHelperCode As String = "<Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline increment in VB!"")>
+Private Shared Function __InlinePostfixHelper(Of T)(ByRef target As T, update As Func(Of T, T)) As T
+Dim previous As T = target
+target = update(previous)
+Return previous
+End Function
+"
+
             Private Shared Function FilterLeadingTrivia(initialTriviaList As SyntaxTriviaList, ByRef movedLeadingTrivia As SyntaxTriviaList) As SyntaxTriviaList
                 If Not initialTriviaList.ContainsDirectiveTrivia Then
                     Return initialTriviaList
@@ -490,6 +498,10 @@ End Function
                 If _inlineCompoundHelperMarkers.Contains(node) Then
                     _inlineCompoundHelperMarkers.Remove(node)
                     Yield TryCast(Factory.ParseSyntaxTree(InlineCompoundHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
+                End If
+                If _inlinePostfixHelperMarkers.Contains(node) Then
+                    _inlinePostfixHelperMarkers.Remove(node)
+                    Yield TryCast(Factory.ParseSyntaxTree(InlinePostfixHelperCode.Replace("Shared ", If(localIsModule, "", "Shared "), StringComparison.Ordinal)).GetRoot().ChildNodes().FirstOrDefault(), VBS.StatementSyntax)
                 End If
                 If _asyncStreamHelperMarkers.Contains(node) Then
                     _asyncStreamHelperMarkers.Remove(node)

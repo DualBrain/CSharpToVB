@@ -826,6 +826,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If wrappedCompound IsNot Nothing Then
                         Return wrappedCompound
                     End If
+                    wrappedCompound = Me.TryWrapUncheckedCompoundByHelper(node)
+                    If wrappedCompound IsNot Nothing Then
+                        Return wrappedCompound
+                    End If
                     Return Me.MakeAssignmentStatement(node, left, right)
                 End If
 
@@ -3369,6 +3373,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If Me.TryHoistIncrement(node, node.Operand, leftExpr, isPostfix:=True, isIncrement:=kind = VB.SyntaxKind.AddAssignmentStatement, hoistedPostfix) Then
                         Return hoistedPostfix.WithConvertedTriviaFrom(node)
                     End If
+                    Dim wrappedPostfixValue As ExpressionSyntax = Me.TryWrapUncheckedIncrementValue(node, node.Operand, leftExpr, kind = VB.SyntaxKind.AddAssignmentStatement, isPostfix:=True)
+                    If wrappedPostfixValue IsNot Nothing Then
+                        Return wrappedPostfixValue.WithConvertedTriviaFrom(node)
+                    End If
                     Dim operatorName As IdentifierNameSyntax
                     Dim minMax As IdentifierNameSyntax
                     Dim op As VB.SyntaxKind
@@ -3420,6 +3428,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Return Factory.ParseExpression($"-{operand}")
                 End If
+                Dim negated As ExpressionSyntax = Me.TryWrapUncheckedNegation(node)
+                If negated IsNot Nothing Then
+                    Return negated.WithConvertedTriviaFrom(node)
+                End If
                 Dim vbOperandExpression As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
                 Dim prefixOperator As IMethodSymbol = Me.GetUserDefinedIncrement(node)
                 If prefixOperator IsNot Nothing Then
@@ -3462,6 +3474,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim hoistedPrefix As ExpressionSyntax = Nothing
                         If Me.TryHoistIncrement(node, node.Operand, vbOperandExpression, isPostfix:=False, isIncrement:=kind = VB.SyntaxKind.AddAssignmentStatement, hoistedPrefix) Then
                             Return hoistedPrefix.WithConvertedTriviaFrom(node)
+                        End If
+                        Dim wrappedPrefixValue As ExpressionSyntax = Me.TryWrapUncheckedIncrementValue(node, node.Operand, vbOperandExpression, kind = VB.SyntaxKind.AddAssignmentStatement, isPostfix:=False)
+                        If wrappedPrefixValue IsNot Nothing Then
+                            Return wrappedPrefixValue.WithConvertedTriviaFrom(node)
                         End If
                         Dim operatorName As IdentifierNameSyntax = If(kind = VB.SyntaxKind.AddAssignmentStatement, IncrementIdentifier, DecrementIdentifier)
                         Dim mathExpr As MemberAccessExpressionSyntax = Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, SytemInterlockedExpression, DotToken, operatorName)

@@ -100,20 +100,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Case CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression
                         Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
                         Return Not GetIntegerShape(type, shape) OrElse shape.Bits >= 32 OrElse _semanticModel.GetConstantValue(node).HasValue
-                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression
-                        Dim assignment As CSS.AssignmentExpressionSyntax = DirectCast(node, CSS.AssignmentExpressionSyntax)
-                        Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(assignment.Left).Type
-                        If Not GetIntegerShape(type, shape) Then
-                            Return True
-                        End If
-                        Return If(assignment.IsReturnValueDiscarded, IsRepeatableCSharp(assignment.Left), True)
-                    Case CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
-                        Dim operand As CSS.ExpressionSyntax = DirectCast(node, CSS.ExpressionSyntax)
-                        Dim operandNode As CSS.ExpressionSyntax = If(TypeOf node Is CSS.PrefixUnaryExpressionSyntax, DirectCast(node, CSS.PrefixUnaryExpressionSyntax).Operand, DirectCast(node, CSS.PostfixUnaryExpressionSyntax).Operand)
-                        If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) Then
-                            Return True
-                        End If
-                        Return (operand.IsReturnValueDiscarded AndAlso IsRepeatableCSharp(operandNode)) OrElse Me.TryHoistIncrement(operand, operandNode, Nothing, TypeOf node Is CSS.PostfixUnaryExpressionSyntax, False, Nothing, checkOnly:=True)
+                    Case CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression,
+                         CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression
+                        ' written out, through a helper when it can't be written twice
+                        Return True
                 End Select
                 Return True
             End Function
@@ -130,7 +120,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Case TypeOf expression Is CSS.MemberAccessExpressionSyntax
                         Dim member As CSS.MemberAccessExpressionSyntax = DirectCast(expression, CSS.MemberAccessExpressionSyntax)
                         Dim symbol As ISymbol = _semanticModel.GetSymbolInfo(member).Symbol
-                        Return TypeOf symbol Is IFieldSymbol AndAlso IsRepeatableCSharp(member.Expression)
+                        Return (TypeOf symbol Is IFieldSymbol OrElse (TypeOf symbol Is IPropertySymbol AndAlso Not DirectCast(symbol, IPropertySymbol).IsIndexer)) AndAlso IsRepeatableCSharp(member.Expression)
                     Case TypeOf expression Is CSS.ElementAccessExpressionSyntax
                         Dim element As CSS.ElementAccessExpressionSyntax = DirectCast(expression, CSS.ElementAccessExpressionSyntax)
                         If Not (TypeOf _semanticModel.GetTypeInfo(element.Expression).Type Is IArrayTypeSymbol) OrElse Not IsRepeatableCSharp(element.Expression) Then
@@ -162,8 +152,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Return True
                             End If
                         Case CS.SyntaxKind.CheckedExpression, CS.SyntaxKind.CheckedStatement
-                            ' a nested checked region is checked
-                            Return True
+                            ' a nested checked region is checked, which is what VB does
                     End Select
                 Next
                 Return False
@@ -253,15 +242,90 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' i++, ++i, i-- and --i as a statement on an integer, written as an assignment that wraps around.
             ''' </summary>
             Friend Function TryWrapUncheckedIncrement(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax, isIncrement As Boolean, Optional valueUsed As Boolean = False) As VBS.StatementSyntax
-                If Not IsInUncheckedContext(node) OrElse (Not valueUsed AndAlso Not node.IsReturnValueDiscarded) OrElse Not IsRepeatableCSharp(operand) Then
+                If Not IsInUncheckedContext(node) OrElse (Not valueUsed AndAlso Not node.IsReturnValueDiscarded) Then
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
                 If Not GetIntegerShape(_semanticModel.GetTypeInfo(operand).Type, shape) Then
                     Return Nothing
                 End If
+                If Not IsRepeatableCSharp(operand) Then
+                    If valueUsed Then
+                        Return Nothing
+                    End If
+                    Return Factory.ExpressionStatement(Me.BuildUncheckedHelperCall("__InlineCompoundHelper", vbOperand, _semanticModel.GetTypeInfo(operand).Type, shape, If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), node))
+                End If
                 Dim value As VBS.ExpressionSyntax = Factory.ParseExpression(WrapArithmeticText(If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), shape, vbOperand.WithoutTrivia.ToString, "1"))
                 Return Factory.SimpleAssignmentStatement(vbOperand.WithoutTrivia, value)
+            End Function
+
+            ''' <summary>
+            ''' target = update(target) done by a helper, so that the target is only worked out once: __InlineCompoundHelper gives the new value, __InlinePostfixHelper the old one.
+            ''' </summary>
+            Private Function BuildUncheckedHelperCall(helperName As String, target As VBS.ExpressionSyntax, targetType As ITypeSymbol, shape As IntegerShape, kind As CS.SyntaxKind, node As SyntaxNode) As VBS.ExpressionSyntax
+                Dim update As String = WrapArithmeticText(kind, shape, "__current", "1")
+                Dim lambda As VBS.ExpressionSyntax = Factory.ParseExpression($"Function(__current As {targetType.ConvertToType.WithoutTrivia})" & vbCrLf & $"Return {update}" & vbCrLf & "End Function")
+                Dim declaration As CSS.BaseTypeDeclarationSyntax = node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault()
+                If helperName = "__InlinePostfixHelper" Then
+                    _inlinePostfixHelperMarkers.Add(declaration)
+                Else
+                    _inlineCompoundHelperMarkers.Add(declaration)
+                End If
+                _lastUncheckedWrapped = node
+                Return Factory.InvocationExpression(Factory.IdentifierName(helperName),
+                                                    Factory.ArgumentList(Factory.SeparatedList(New VBS.ArgumentSyntax() {Factory.SimpleArgument(target.WithoutTrivia), Factory.SimpleArgument(lambda)})))
+            End Function
+
+            ''' <summary>
+            ''' x++, ++x, x-- or --x used as a value that couldn't be done first, for an integer.
+            ''' </summary>
+            Friend Function TryWrapUncheckedIncrementValue(node As CSS.ExpressionSyntax, operand As CSS.ExpressionSyntax, vbOperand As VBS.ExpressionSyntax, isIncrement As Boolean, isPostfix As Boolean) As VBS.ExpressionSyntax
+                If Not IsInUncheckedContext(node) Then
+                    Return Nothing
+                End If
+                Dim shape As IntegerShape
+                Dim operandType As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
+                If Not GetIntegerShape(operandType, shape) Then
+                    Return Nothing
+                End If
+                Return Me.BuildUncheckedHelperCall(If(isPostfix, "__InlinePostfixHelper", "__InlineCompoundHelper"), vbOperand, operandType, shape, If(isIncrement, CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression), node)
+            End Function
+
+            ''' <summary>
+            ''' a += b, a -= b and a *= b as a statement where a can't be written twice, through a helper.
+            ''' </summary>
+            Friend Function TryWrapUncheckedCompoundByHelper(node As CSS.AssignmentExpressionSyntax) As VBS.StatementSyntax
+                If Not node.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression) OrElse Not IsInUncheckedContext(node) Then
+                    Return Nothing
+                End If
+                Dim shape As IntegerShape
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node.Left).Type, shape) Then
+                    Return Nothing
+                End If
+                Dim helperCall As VBS.ExpressionSyntax = Me.TryConvertCompoundAsValue(node)
+                Return If(helperCall Is Nothing, Nothing, Factory.ExpressionStatement(helperCall))
+            End Function
+
+            ''' <summary>
+            ''' -x of an integer, which overflows for the lowest value.
+            ''' </summary>
+            Friend Function TryWrapUncheckedNegation(node As CSS.PrefixUnaryExpressionSyntax) As VBS.ExpressionSyntax
+                If Not node.IsKind(CS.SyntaxKind.UnaryMinusExpression) OrElse Not IsInUncheckedContext(node) OrElse _semanticModel.GetConstantValue(node).HasValue Then
+                    Return Nothing
+                End If
+                Dim shape As IntegerShape
+                If Not GetIntegerShape(_semanticModel.GetTypeInfo(node).Type, shape) OrElse Not shape.Signed OrElse shape.Bits < 32 Then
+                    Return Nothing
+                End If
+                Dim operandText As String = Operand(Me.IntegerOperandText(node.Operand))
+                Dim text As String
+                If shape.Bits = 64 Then
+                    text = $"System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((-New System.Numerics.BigInteger({operandText})) And &HFFFFFFFFFFFFFFFFUL)), 0)"
+                Else
+                    text = $"CInt(((-CLng({operandText}) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)"
+                End If
+                _lastUncheckedWrapped = node
+                Return Factory.ParseExpression(text)
             End Function
 
             ''' <summary>
