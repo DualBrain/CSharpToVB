@@ -92,7 +92,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 If type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
                     nullable = True
-                    Return GetIntegerShape(DirectCast(type, INamedTypeSymbol).TypeArguments(0), shape)
+                    Dim underlying As ITypeSymbol = DirectCast(type, INamedTypeSymbol).TypeArguments(0)
+                    Return GetIntegerShape(underlying, shape) OrElse GetEnumShape(underlying, shape)
                 End If
                 Return GetIntegerShape(type, shape)
             End Function
@@ -107,10 +108,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return GetIntegerShape(DirectCast(type, INamedTypeSymbol).EnumUnderlyingType, shape)
             End Function
 
+            ''' <summary>
+            ''' The VB name of the enum when a type is a Nullable enum, else Nothing.
+            ''' </summary>
+            Private Shared Function NullableEnumName(type As ITypeSymbol) As String
+                If type Is Nothing OrElse type.OriginalDefinition.SpecialType <> SpecialType.System_Nullable_T Then
+                    Return Nothing
+                End If
+                Dim underlying As ITypeSymbol = DirectCast(type, INamedTypeSymbol).TypeArguments(0)
+                Return If(underlying.TypeKind = TypeKind.Enum, underlying.ConvertToType.WithoutTrivia.ToString, Nothing)
+            End Function
+
+            Private Function IsNullableChar(operand As CSS.ExpressionSyntax) As Boolean
+                Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
+                Return type IsNot Nothing AndAlso type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T AndAlso DirectCast(type, INamedTypeSymbol).TypeArguments(0).SpecialType = SpecialType.System_Char
+            End Function
+
             Private Function IsRepeatableIfNullable(operand As CSS.ExpressionSyntax) As Boolean
                 Dim shape As IntegerShape
                 Dim nullable As Boolean
-                Return Not (GetShapeAndNullability(_semanticModel.GetTypeInfo(operand).Type, shape, nullable) AndAlso nullable) OrElse IsRepeatableCSharp(operand)
+                Return Not Me.IsNullableValue(operand) OrElse IsRepeatableCSharp(operand)
             End Function
 
             Private Shared Function VbTypeName(shape As IntegerShape) As String
@@ -128,9 +145,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' The math with Nullable operands: Nothing when one of them is, else the wrapped result. The operands are written more than once.
             ''' </summary>
-            Private Shared Function WrapNullableArithmeticText(kind As CS.SyntaxKind, shape As IntegerShape, left As String, leftNullable As Boolean, right As String, rightNullable As Boolean) As String
+            Private Shared Function WrapNullableArithmeticText(kind As CS.SyntaxKind, shape As IntegerShape, left As String, leftNullable As Boolean, right As String, rightNullable As Boolean, Optional enumName As String = Nothing, Optional leftChar As Boolean = False, Optional rightChar As Boolean = False) As String
                 Dim leftValue As String = If(leftNullable, $"{Operand(left)}.Value", left)
                 Dim rightValue As String = If(rightNullable, $"{Operand(right)}.Value", right)
+                If leftChar Then
+                    leftValue = $"AscW({leftValue})"
+                End If
+                If rightChar Then
+                    rightValue = $"AscW({rightValue})"
+                End If
                 Dim conditions As New List(Of String)
                 If leftNullable Then
                     conditions.Add($"{Operand(left)}.HasValue")
@@ -139,10 +162,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     conditions.Add($"{Operand(right)}.HasValue")
                 End If
                 Dim value As String = WrapArithmeticText(kind, shape, leftValue, rightValue)
+                If enumName IsNot Nothing Then
+                    value = $"CType({value}, {enumName})"
+                End If
                 If conditions.Count = 0 Then
                     Return value
                 End If
-                Return $"If({String.Join(" AndAlso ", conditions)}, New {VbTypeName(shape)}?({value}), Nothing)"
+                Return $"If({String.Join(" AndAlso ", conditions)}, New {If(enumName, VbTypeName(shape))}?({value}), Nothing)"
             End Function
 
             ''' <summary>
@@ -279,6 +305,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If nullable Then
                     Dim leftNullable As Boolean = Me.IsNullableValue(node.Left)
                     Dim rightNullable As Boolean = Me.IsNullableValue(node.Right)
+                    Dim leftChar As Boolean = Me.IsNullableChar(node.Left)
+                    Dim rightChar As Boolean = Me.IsNullableChar(node.Right)
+                    Dim enumName As String = NullableEnumName(nodeType)
                     If (leftNullable AndAlso Not IsRepeatableCSharp(node.Left)) OrElse (rightNullable AndAlso Not IsRepeatableCSharp(node.Right)) Then
                         ' the operands are worked out once, by a helper
                         Dim leftTypeText As String = Nothing
@@ -288,9 +317,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         _inlineNullableHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())
                         _lastUncheckedWrapped = node
-                        Return Factory.ParseExpression($"__InlineNullableHelper(Of {leftTypeText}, {rightTypeText}, {VbTypeName(shape)})({left}, {right}, Function(__left, __right) {WrapArithmeticText(node.Kind, shape, "__left", "__right")})")
+                        Dim body As String = WrapArithmeticText(node.Kind, shape, If(leftChar, "AscW(__left)", "__left"), If(rightChar, "AscW(__right)", "__right"))
+                        If enumName IsNot Nothing Then
+                            body = $"CType({body}, {enumName})"
+                        End If
+                        Return Factory.ParseExpression($"__InlineNullableHelper(Of {leftTypeText}, {rightTypeText}, {If(enumName, VbTypeName(shape))})({left}, {right}, Function(__left, __right) {body})")
                     End If
-                    text = WrapNullableArithmeticText(node.Kind, shape, left, leftNullable, right, rightNullable)
+                    text = WrapNullableArithmeticText(node.Kind, shape, left, leftNullable, right, rightNullable, enumName, leftChar, rightChar)
                 Else
                     text = WrapArithmeticText(node.Kind, shape, left, right)
                 End If
@@ -303,29 +336,34 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' The VB type names of the integers the operands of a binary expression are, or hold when they are Nullable.
             ''' </summary>
             Private Function TryGetNullableOperandTypes(node As CSS.BinaryExpressionSyntax, ByRef leftTypeText As String, ByRef rightTypeText As String) As Boolean
-                Dim leftType As ITypeSymbol = Me.UnderlyingOperandType(node.Left)
-                Dim rightType As ITypeSymbol = Me.UnderlyingOperandType(node.Right)
+                Return Me.TryDescribeOperand(node.Left, leftTypeText) AndAlso Me.TryDescribeOperand(node.Right, rightTypeText)
+            End Function
+
+            ''' <summary>
+            ''' The VB type of what an operand holds, for the helper: an integer, an enum or a character (a Char that isn't Nullable is a character code already).
+            ''' </summary>
+            Private Function TryDescribeOperand(operand As CSS.ExpressionSyntax, ByRef typeText As String) As Boolean
+                Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
+                Dim nullable As Boolean = type IsNot Nothing AndAlso type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T
+                Dim underlying As ITypeSymbol = If(nullable, DirectCast(type, INamedTypeSymbol).TypeArguments(0), type)
                 Dim shape As IntegerShape
-                If Not GetIntegerShape(leftType, shape) OrElse Not GetIntegerShape(rightType, shape) Then
+                If underlying Is Nothing Then
                     Return False
                 End If
-                leftTypeText = leftType.ConvertToType.WithoutTrivia.ToString
-                rightTypeText = rightType.ConvertToType.WithoutTrivia.ToString
+                If underlying.SpecialType = SpecialType.System_Char Then
+                    typeText = If(nullable, "Char", "Integer")
+                    Return True
+                End If
+                If Not GetIntegerShape(underlying, shape) AndAlso Not GetEnumShape(underlying, shape) Then
+                    Return False
+                End If
+                typeText = underlying.ConvertToType.WithoutTrivia.ToString
                 Return True
             End Function
 
-            Private Function UnderlyingOperandType(operand As CSS.ExpressionSyntax) As ITypeSymbol
-                Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
-                If type IsNot Nothing AndAlso type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
-                    Return DirectCast(type, INamedTypeSymbol).TypeArguments(0)
-                End If
-                Return type
-            End Function
-
             Private Function IsNullableValue(operand As CSS.ExpressionSyntax) As Boolean
-                Dim shape As IntegerShape
-                Dim nullable As Boolean
-                Return GetShapeAndNullability(_semanticModel.GetTypeInfo(operand).Type, shape, nullable) AndAlso nullable
+                Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(operand).Type
+                Return type IsNot Nothing AndAlso type.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T
             End Function
 
             Private Shared Function ToBigInteger(value As Object) As BigInteger
@@ -438,7 +476,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If Not nullable OrElse Not (skipRepeatable OrElse (IsRepeatableCSharp(node.Left) AndAlso (Not rightNullable OrElse IsRepeatableCSharp(node.Right)))) Then
                         Return Nothing
                     End If
-                    valueText = WrapNullableArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, True, right.WithoutTrivia.ToString, rightNullable)
+                    valueText = WrapNullableArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, True, right.WithoutTrivia.ToString, rightNullable, NullableEnumName(leftType), False, Me.IsNullableChar(node.Right))
                 Else
                     valueText = WrapArithmeticText(node.Kind, shape, left.WithoutTrivia.ToString, right.WithoutTrivia.ToString)
                 End If
@@ -471,7 +509,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If isEnum Then
                     stepText = $"CType({WrapArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, "1")}, {operandType.ConvertToType.WithoutTrivia})"
                 ElseIf nullable Then
-                    stepText = WrapNullableArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, True, "1", False)
+                    stepText = WrapNullableArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, True, "1", False, NullableEnumName(operandType))
                 Else
                     stepText = WrapArithmeticText(stepKind, shape, vbOperand.WithoutTrivia.ToString, "1")
                 End If
@@ -486,7 +524,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If targetType.TypeKind = TypeKind.Enum Then
                     update = $"CType({WrapArithmeticText(kind, shape, "__current", "__operand")}, {targetType.ConvertToType.WithoutTrivia})"
                 ElseIf targetType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
-                    update = WrapNullableArithmeticText(kind, shape, "__current", True, "__operand", False)
+                    update = WrapNullableArithmeticText(kind, shape, "__current", True, "__operand", False, NullableEnumName(targetType))
                 Else
                     update = WrapArithmeticText(kind, shape, "__current", "__operand")
                 End If

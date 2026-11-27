@@ -13123,6 +13123,91 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedNullableCharEnum()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    enum Small : byte { A = 250, B = 3 }
+    static int calls;
+    static char? Pick(char? c) { calls++; return c; }
+    static Small? PickS(Small? s) { calls++; return s; }
+
+    public static void Main()
+    {
+        char? c = 'a';
+        char? none = null;
+        char? top = '\uffff';
+        Small? s = Small.A;
+        Small? noneS = null;
+        unchecked
+        {
+            Console.WriteLine(c + 1);
+            Console.WriteLine(none + 1);
+            Console.WriteLine(Pick('b') * 2);
+            Console.WriteLine(top + top);
+            Console.WriteLine(s + 10);
+            Console.WriteLine(noneS + 10);
+            Console.WriteLine(PickS(Small.A) + 20);
+            s += 10;
+            Console.WriteLine(s);
+            s++;
+            Console.WriteLine(s);
+            Console.WriteLine(calls);
+        }
+    }
+}",
+"Public Class Program
+
+    Private Enum Small As Byte
+        A = 250
+        B = 3
+    End Enum
+
+    Shared calls As Integer
+
+    Private Shared Function Pick(c As Char?) As Char?
+        calls += 1
+        Return c
+    End Function
+
+    Private Shared Function PickS(s As Small?) As Small?
+        calls += 1
+        Return s
+    End Function
+
+    Public Shared Sub Main()
+        Dim c As Char? = ""a""c
+        Dim none As Char? = Nothing
+        Dim top As Char? = ChrW(&Hffff)
+        Dim s As Small? = Small.A
+        Dim noneS As Small? = Nothing
+        Console.WriteLine(If(c.HasValue, New Integer?(CInt((((CLng(AscW(c.Value)) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing))
+        Console.WriteLine(If(none.HasValue, New Integer?(CInt((((CLng(AscW(none.Value)) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing))
+        Console.WriteLine(__InlineNullableHelper(Of Char, Integer, Integer)(Pick(""b""c), 2, Function(__left, __right) CInt((((CLng(AscW(__left)) * __right) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)))
+        Console.WriteLine(If(top.HasValue AndAlso top.HasValue, New Integer?(CInt((((CLng(AscW(top.Value)) + AscW(top.Value)) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)), Nothing))
+        Console.WriteLine(If(s.HasValue, New Program.Small?(CType(CByte((CInt(s.Value) + 10) And &HFFL), Program.Small)), Nothing))
+        Console.WriteLine(If(noneS.HasValue, New Program.Small?(CType(CByte((CInt(noneS.Value) + 10) And &HFFL), Program.Small)), Nothing))
+        Console.WriteLine(__InlineNullableHelper(Of Program.Small, Integer, Program.Small)(PickS(Small.A), 20, Function(__left, __right) CType(CByte((CInt(__left) + __right) And &HFFL), Program.Small)))
+        s = If(s.HasValue, New Program.Small?(CType(CByte((CInt(s.Value) + 10) And &HFFL), Program.Small)), Nothing)
+        Console.WriteLine(s)
+        s = If(s.HasValue, New Program.Small?(CType(CByte((CInt(s.Value) + 1) And &HFFL), Program.Small)), Nothing)
+        Console.WriteLine(s)
+        Console.WriteLine(calls)
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to compute with Nullable operands once in VB!"")>
+    Private Shared Function __InlineNullableHelper(Of T As Structure, U As Structure, R As Structure)(left As T?, right As U?, compute As Func(Of T, U, R)) As R?
+        If left.HasValue AndAlso right.HasValue Then
+            Return compute(left.Value, right.Value)
+        End If
+
+        Return Nothing
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
