@@ -270,18 +270,30 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' A field or property of a type of this file, declared or used by its simple name.
             ''' </summary>
+            Private Shared Function IsFieldPropertyOrMethod(symbol As ISymbol) As Boolean
+                Dim method As IMethodSymbol = TryCast(symbol, IMethodSymbol)
+                Return symbol.Kind = SymbolKind.Field OrElse symbol.Kind = SymbolKind.Property OrElse (method IsNot Nothing AndAlso method.MethodKind = MethodKind.Ordinary)
+            End Function
+
             Private Function IsMemberOfSourceType(id As SyntaxToken) As Boolean
                 Dim idParent As SyntaxNode = id.Parent
                 If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
                     Return False
                 End If
                 Dim symbol As ISymbol = Nothing
-                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.PropertyDeclarationSyntax Then
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.PropertyDeclarationSyntax OrElse TypeOf idParent Is CSS.MethodDeclarationSyntax Then
                     symbol = _semanticModel.GetDeclaredSymbol(idParent)
                 ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
                     symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
                 End If
-                Return symbol IsNot Nothing AndAlso (symbol.Kind = SymbolKind.Field OrElse symbol.Kind = SymbolKind.Property) AndAlso Not symbol.IsImplicitlyDeclared AndAlso symbol.DeclaringSyntaxReferences.Any
+                If symbol Is Nothing OrElse Not IsFieldPropertyOrMethod(symbol) OrElse symbol.IsImplicitlyDeclared OrElse Not symbol.DeclaringSyntaxReferences.Any Then
+                    Return False
+                End If
+                If symbol.Kind = SymbolKind.Method Then
+                    ' a method is only left as it is when no other member has its name in another case, that one is renamed
+                    Return Not symbol.ContainingType.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.NamedType AndAlso Not m.IsImplicitlyDeclared AndAlso Not String.Equals(m.Name, symbol.Name, StringComparison.Ordinal) AndAlso String.Equals(m.Name, symbol.Name, StringComparison.OrdinalIgnoreCase))
+                End If
+                Return True
             End Function
 
             ''' <summary>
@@ -308,7 +320,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim clashes As Boolean = containingType.GetMembers.Any(
                     Function(m As ISymbol) As Boolean
-                        If (m.Kind <> SymbolKind.Field AndAlso m.Kind <> SymbolKind.Property) OrElse m.IsImplicitlyDeclared OrElse
+                        If Not IsFieldPropertyOrMethod(m) OrElse m.IsImplicitlyDeclared OrElse
                            Not String.Equals(m.Name, symbol.Name, StringComparison.OrdinalIgnoreCase) OrElse String.Equals(m.Name, symbol.Name, StringComparison.Ordinal) Then
                             Return False
                         End If

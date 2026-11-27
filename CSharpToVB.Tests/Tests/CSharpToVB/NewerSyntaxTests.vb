@@ -16571,6 +16571,248 @@ Class Res
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub MethodParameterCaseClash()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+public class Program
+{
+    static void Other(bool early)
+    {
+        if (early) Console.WriteLine(""early"");
+    }
+
+    static int Early(int n) { return n + 1; }
+
+    static int Both(int early)
+    {
+        return Early(early) + early;
+    }
+
+    static async Task Quiet(bool later)
+    {
+        if (later) Console.WriteLine(""later"");
+        await Task.Delay(1);
+    }
+
+    static async IAsyncEnumerable<int> Later(int stop)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == stop) yield break;
+            yield return i;
+        }
+    }
+
+    public static void Main()
+    {
+        Other(true);
+        Console.WriteLine(Early(5));
+        Console.WriteLine(Both(2));
+        Quiet(true).GetAwaiter().GetResult();
+        Run().GetAwaiter().GetResult();
+    }
+
+    static async Task Run()
+    {
+        await foreach (var i in Later(2)) Console.WriteLine(i);
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class Program
+
+    Private Shared Sub Other(early As Boolean)
+        If early Then
+            Console.WriteLine(""early"")
+        End If
+    End Sub
+
+    Private Shared Function Early(n As Integer) As Integer
+        Return n + 1
+    End Function
+
+    Private Shared Function Both(early1 As Integer) As Integer
+        Return Early(early1) + early1
+    End Function
+
+    Private Shared Async Function Quiet(later As Boolean) As Task
+        If later Then
+            Console.WriteLine(""later"")
+        End If
+
+        Await Task.Delay(1)
+    End Function
+
+    Private Shared Function Later([stop] As Integer) As IAsyncEnumerable(Of Integer)
+        Return New __AsyncStream(Of Integer)(Function(channelToken As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of Integer)
+                                                 Dim channel As New __AsyncStreamEnumerator(Of Integer)()
+                                                 channel.Start(Async Function() As Task
+                                                                   For i As Integer = 0 To 3 - 1
+                                                                       If i = [stop] Then
+                                                                           Return
+                                                                       End If
+
+                                                                       Await channel.YieldAsync(i)
+                                                                   Next
+                                                               End Function)
+                                                 Return channel
+                                             End Function)
+    End Function
+
+    Public Shared Sub Main()
+        Other(True)
+        Console.WriteLine(Early(5))
+        Console.WriteLine(Both(2))
+        Quiet(True).GetAwaiter().GetResult()
+        Run().GetAwaiter().GetResult()
+    End Sub
+
+    Private Shared Async Function Run() As Task
+        Dim messageEnumerator = Later(2).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending As Exception = Nothing
+        Try
+            While Await messageEnumerator.MoveNextAsync
+                Dim i = messageEnumerator.Current
+                Console.WriteLine(i)
+            End While
+        Catch failure As Exception
+            pending = failure
+        End Try
+
+        If messageEnumerator IsNot Nothing Then
+            Await messageEnumerator.DisposeAsync
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+    End Function
+
+    Private NotInheritable Class __AsyncStream(Of T)
+        Implements System.Collections.Generic.IAsyncEnumerable(Of T)
+
+        Private ReadOnly _start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T))
+
+        Public Sub New(start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T)))
+            _start = start
+        End Sub
+
+        Public Function GetAsyncEnumerator(Optional cancellationToken As System.Threading.CancellationToken = Nothing) As System.Collections.Generic.IAsyncEnumerator(Of T) Implements System.Collections.Generic.IAsyncEnumerable(Of T).GetAsyncEnumerator
+            Return _start(cancellationToken)
+        End Function
+    End Class
+
+    Private NotInheritable Class __AsyncStreamEnumerator(Of T)
+        Implements System.Collections.Generic.IAsyncEnumerator(Of T)
+
+        Private NotInheritable Class StopException
+            Inherits Exception
+
+        End Class
+
+        Private _body As Func(Of Task)
+
+        Private _bodyTask As Task
+
+        Private _current As T
+
+        Private _signal As System.Threading.Tasks.TaskCompletionSource(Of Boolean)
+
+        Private _resume As System.Threading.Tasks.TaskCompletionSource(Of Boolean)
+
+        Private _done As Boolean
+
+        Private Disposing As Boolean
+
+        Public Sub Start(body As Func(Of Task))
+            _body = body
+        End Sub
+
+        Public ReadOnly Property Current As T Implements System.Collections.Generic.IAsyncEnumerator(Of T).Current
+            Get
+                Return _current
+            End Get
+        End Property
+
+        Public Function MoveNextAsync() As ValueTask(Of Boolean) Implements System.Collections.Generic.IAsyncEnumerator(Of T).MoveNextAsync
+            Return New ValueTask(Of Boolean)(MoveNextCore())
+        End Function
+
+        Private Async Function MoveNextCore() As Task(Of Boolean)
+            If _done Then
+                Return False
+            End If
+
+            Dim signal As New System.Threading.Tasks.TaskCompletionSource(Of Boolean)(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
+            _signal = signal
+            If _bodyTask Is Nothing Then
+                _bodyTask = Run()
+            Else
+                Dim waiting As System.Threading.Tasks.TaskCompletionSource(Of Boolean) = _resume
+                _resume = Nothing
+                waiting.SetResult(True)
+            End If
+
+            Return Await signal.Task
+        End Function
+
+        Private Async Function Run() As Task
+            Try
+                Await _body()
+            Catch ex As StopException
+            Catch ex As Exception When Not Disposing
+                _done = True
+                _signal.SetException(ex)
+                Return
+            End Try
+
+            _done = True
+            _signal.TrySetResult(False)
+        End Function
+
+        Public Async Function YieldAsync(value As T) As Task
+            _current = value
+            Dim waiting As New System.Threading.Tasks.TaskCompletionSource(Of Boolean)(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
+            _resume = waiting
+            _signal.SetResult(True)
+            Await waiting.Task
+            If Disposing Then
+                Throw New StopException()
+            End If
+        End Function
+
+        Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+            Return New ValueTask(DisposeCore())
+        End Function
+
+        Private Async Function DisposeCore() As Task
+            If _done Then
+                Return
+            End If
+
+            If _bodyTask Is Nothing Then
+                _done = True
+                Return
+            End If
+
+            Disposing = True
+            Dim waiting As System.Threading.Tasks.TaskCompletionSource(Of Boolean) = _resume
+            _resume = Nothing
+            If waiting IsNot Nothing Then
+                waiting.SetResult(True)
+            End If
+
+            Await _bodyTask
+            _done = True
+        End Function
+    End Class
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
