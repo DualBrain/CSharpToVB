@@ -833,6 +833,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Friend _asyncIteratorChannel As String
 
+            ''' <summary>
+            ''' The IAsyncEnumerable or IAsyncEnumerator type an async method yields into, Nothing for any other return type.
+            ''' </summary>
+            Friend Shared Function GetAsyncStreamType(returnType As ITypeSymbol) As INamedTypeSymbol
+                Dim named As INamedTypeSymbol = TryCast(returnType, INamedTypeSymbol)
+                If named IsNot Nothing AndAlso (named.Name = "IAsyncEnumerable" OrElse named.Name = "IAsyncEnumerator") AndAlso named.TypeArguments.Length = 1 Then
+                    Return named
+                End If
+                Return Nothing
+            End Function
+
             Private Function IsAsyncStreamIterator(node As CSS.MethodDeclarationSyntax) As Boolean
                 If Not node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) OrElse node.Body Is Nothing Then
                     Return False
@@ -840,8 +851,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Not node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
                     Return False
                 End If
-                Dim returnType As INamedTypeSymbol = TryCast(TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)?.ReturnType, INamedTypeSymbol)
-                Return returnType IsNot Nothing AndAlso returnType.Name = "IAsyncEnumerable" AndAlso returnType.TypeArguments.Length = 1
+                Return GetAsyncStreamType(TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)?.ReturnType) IsNot Nothing
             End Function
 
             ''' <summary>
@@ -849,10 +859,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' the method returns what the channel reads. Unlike C# the body starts when the method is called and waits when the channel is full.
             ''' </summary>
             Private Function WrapAsyncStreamIterator(node As CSS.MethodDeclarationSyntax, methodBlock As VBS.MethodBlockSyntax, channelName As String) As VBS.MethodBlockSyntax
-                Dim elementType As String = DirectCast(DirectCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol).ReturnType, INamedTypeSymbol).TypeArguments(0).ConvertToType.ToString
+                Dim wrapped As SyntaxList(Of VBS.StatementSyntax) = Me.WrapAsyncStreamBody(node, GetAsyncStreamType(DirectCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol).ReturnType), methodBlock.Statements, channelName)
+                Dim modifiers As SyntaxTokenList = Factory.TokenList(methodBlock.SubOrFunctionStatement.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword)))
+                Return methodBlock.WithSubOrFunctionStatement(methodBlock.SubOrFunctionStatement.WithModifiers(modifiers)).WithStatements(wrapped)
+            End Function
+
+            ''' <summary>
+            ''' The statements of a method or local function that yields asynchronously, run as a producer that feeds the channel the function returns.
+            ''' </summary>
+            Friend Function WrapAsyncStreamBody(node As CS.CSharpSyntaxNode, streamType As INamedTypeSymbol, statements As IEnumerable(Of VBS.StatementSyntax), channelName As String) As SyntaxList(Of VBS.StatementSyntax)
+                Dim elementType As String = streamType.TypeArguments(0).ConvertToType.ToString
                 Dim producerName As String = Me.GetUniqueVariableNameInScope(node, "producer", _usedIdentifiers)
                 Dim failureName As String = Me.GetUniqueVariableNameInScope(node, "failure", _usedIdentifiers)
                 Dim sourceName As String = Me.GetUniqueVariableNameInScope(node, "failureSource", _usedIdentifiers)
+                Dim reader As String = $"{channelName}.Reader.ReadAllAsync(){If(streamType.Name = "IAsyncEnumerator", ".GetAsyncEnumerator()", "")}"
                 Dim template As String = $"Sub T(){vbCrLf}" &
                     $"Dim {channelName} As System.Threading.Channels.Channel(Of {elementType}) = System.Threading.Channels.Channel.CreateBounded(Of {elementType})(1){vbCrLf}" &
                     $"Dim {producerName} As Func(Of Task) = Async Function(){vbCrLf}" &
@@ -861,12 +881,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     $"Catch {sourceName} As Exception{vbCrLf}{failureName} = {sourceName}{vbCrLf}" &
                     $"Finally{vbCrLf}{channelName}.Writer.Complete({failureName}){vbCrLf}End Try{vbCrLf}End Function{vbCrLf}" &
                     $"Call {producerName}(){vbCrLf}" &
-                    $"Return {channelName}.Reader.ReadAllAsync(){vbCrLf}End Sub{vbCrLf}"
+                    $"Return {reader}{vbCrLf}End Sub{vbCrLf}"
                 Dim templateMethod As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit(template).DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
                 Dim placeholder As VBS.StatementSyntax = templateMethod.DescendantNodes().OfType(Of VBS.TryBlockSyntax).First.Statements(0)
-                Dim wrapped As VBS.MethodBlockSyntax = templateMethod.ReplaceNode(placeholder, methodBlock.Statements.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol))
-                Dim modifiers As SyntaxTokenList = Factory.TokenList(methodBlock.SubOrFunctionStatement.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword)))
-                Return methodBlock.WithSubOrFunctionStatement(methodBlock.SubOrFunctionStatement.WithModifiers(modifiers)).WithStatements(wrapped.Statements)
+                Return templateMethod.ReplaceNode(placeholder, statements.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol)).Statements
             End Function
 
             ''' <summary>

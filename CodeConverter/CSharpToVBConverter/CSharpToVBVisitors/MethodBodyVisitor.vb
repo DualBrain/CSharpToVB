@@ -1870,6 +1870,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return ReplaceStatementsWithMarkedStatements(node, stmtList)
             End Function
 
+            ''' <summary>
+            ''' The channel each async local function that yields writes to
+            ''' </summary>
+            Private ReadOnly _localIteratorChannels As New Dictionary(Of CSS.LocalFunctionStatementSyntax, String)
+
             Public Overrides Function VisitLocalFunctionStatement(node As CSS.LocalFunctionStatementSyntax) As SyntaxList(Of StatementSyntax)
                 If node.AncestorsAndSelf().OfType(Of CSS.LocalFunctionStatementSyntax).Count > 1 Then
                     Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement)
@@ -1930,7 +1935,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Next
                 Dim returnType As TypeSyntax = Nothing
                 Dim modifiers As SyntaxTokenList = Factory.TokenList(ConvertModifiers(node.Modifiers, _nodesVisitor.IsModule, TokenContext.LocalFunction))
-                If node.DescendantNodes().OfType(Of CSS.YieldStatementSyntax).Any Then
+                ' an async local function that yields can't be Async and Iterator in VB, its body feeds a channel that it returns
+                Dim streamType As INamedTypeSymbol = Nothing
+                Dim channelName As String = Nothing
+                If node.Body IsNot Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso
+                   node.Body.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
+                    streamType = NodesVisitor.GetAsyncStreamType(localFunctionSymbol.ReturnType)
+                End If
+                If streamType IsNot Nothing Then
+                    channelName = _nodesVisitor.GetUniqueVariableNameInScope(node, "channel", _nodesVisitor._usedIdentifiers)
+                    _localIteratorChannels(node) = channelName
+                    modifiers = Factory.TokenList(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword)))
+                ElseIf node.DescendantNodes().OfType(Of CSS.YieldStatementSyntax).Any Then
                     modifiers = modifiers.Add(IteratorKeyword)
                 End If
 
@@ -1949,6 +1965,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim body As New SyntaxList(Of StatementSyntax)
                 If node.Body IsNot Nothing Then
                     body = ReplaceStatementsWithMarkedStatements(node, node.Body.Accept(Me))
+                    If channelName IsNot Nothing Then
+                        body = _nodesVisitor.WrapAsyncStreamBody(node, streamType, body, channelName)
+                    End If
                 ElseIf node.ExpressionBody IsNot Nothing Then
                     If node.ExpressionBody.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                         body = node.ExpressionBody.WithoutLeadingTrivia.GetExpressionBodyStatements(iSReturnVoid, _nodesVisitor)
@@ -2595,8 +2614,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitYieldStatement(node As CSS.YieldStatementSyntax) As SyntaxList(Of StatementSyntax)
                 ' A yield inside a local function makes that function an iterator, not the method around it
-                Dim ownYield As Boolean = Not node.Ancestors().Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
+                Dim owner As Microsoft.CodeAnalysis.SyntaxNode = node.Ancestors().FirstOrDefault(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax)
+                Dim ownYield As Boolean = owner Is Nothing
                 Dim channelName As String = If(ownYield, _nodesVisitor._asyncIteratorChannel, Nothing)
+                Dim localChannel As String = Nothing
+                If TypeOf owner Is CSS.LocalFunctionStatementSyntax AndAlso _localIteratorChannels.TryGetValue(DirectCast(owner, CSS.LocalFunctionStatementSyntax), localChannel) Then
+                    channelName = localChannel
+                End If
                 If ownYield AndAlso channelName Is Nothing Then
                     Me.IsIterator = True
                 End If

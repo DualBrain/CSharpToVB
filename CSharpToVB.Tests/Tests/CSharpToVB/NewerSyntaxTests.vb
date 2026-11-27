@@ -10144,6 +10144,251 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub AsyncIteratorKinds()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+public class Program
+{
+    public static async IAsyncEnumerable<int> Count(int n, [EnumeratorCancellation] CancellationToken token = default)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            await Task.Delay(1, token);
+            if (i == 7) yield break;
+            yield return i;
+        }
+    }
+
+    public static async IAsyncEnumerator<string> Names()
+    {
+        yield return ""a"";
+        await Task.Yield();
+        yield return ""b"";
+    }
+
+    public async IAsyncEnumerable<string> Items()
+    {
+        async IAsyncEnumerable<int> Local()
+        {
+            yield return 1;
+            await Task.Yield();
+            yield return 2;
+        }
+        await foreach (var x in Local())
+            yield return ""item"" + x;
+    }
+
+    public static void Main() => Run().GetAwaiter().GetResult();
+
+    public static async Task Run()
+    {
+        await foreach (var i in Count(10))
+            Console.WriteLine(i);
+        var e = Names();
+        while (await e.MoveNextAsync())
+            Console.WriteLine(e.Current);
+        await foreach (var s in new Program().Items())
+            Console.WriteLine(s);
+        using var cts = new CancellationTokenSource();
+        try
+        {
+            await foreach (var i in Count(100, cts.Token))
+            {
+                Console.WriteLine(""c"" + i);
+                if (i == 2) cts.Cancel();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine(""cancelled"");
+        }
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Runtime.CompilerServices
+Imports System.Threading
+Imports System.Threading.Tasks
+
+Public Class Program
+
+    Public Shared Function Count(n As Integer, <EnumeratorCancellation> Optional token As CancellationToken = CType(Nothing, CancellationToken)) As IAsyncEnumerable(Of Integer)
+        Dim channel As System.Threading.Channels.Channel(Of Integer) = System.Threading.Channels.Channel.CreateBounded(Of Integer)(1)
+        Dim producer As Func(Of Task) = Async Function()
+                                            Dim failure As Exception = Nothing
+                                            Try
+                                                For i As Integer = 0 To n - 1
+                                                    Await Task.Delay(1, token)
+                                                    If i = 7 Then
+                                                        Return
+                                                    End If
+
+                                                    Await channel.Writer.WriteAsync(i)
+                                                Next
+                                            Catch failureSource As Exception
+                                                failure = failureSource
+                                            Finally
+                                                channel.Writer.Complete(failure)
+                                            End Try
+                                        End Function
+        Call producer()
+        Return channel.Reader.ReadAllAsync()
+    End Function
+
+    Public Shared Function Names() As IAsyncEnumerator(Of String)
+        Dim channel1 As System.Threading.Channels.Channel(Of String) = System.Threading.Channels.Channel.CreateBounded(Of String)(1)
+        Dim producer1 As Func(Of Task) = Async Function()
+                                             Dim failure1 As Exception = Nothing
+                                             Try
+                                                 Await channel1.Writer.WriteAsync(""a"")
+                                                 Await Task.Yield()
+                                                 Await channel1.Writer.WriteAsync(""b"")
+                                             Catch failureSource1 As Exception
+                                                 failure1 = failureSource1
+                                             Finally
+                                                 channel1.Writer.Complete(failure1)
+                                             End Try
+                                         End Function
+        Call producer1()
+        Return channel1.Reader.ReadAllAsync().GetAsyncEnumerator()
+    End Function
+
+    Public Function Items() As IAsyncEnumerable(Of String)
+        Dim channel2 As System.Threading.Channels.Channel(Of String) = System.Threading.Channels.Channel.CreateBounded(Of String)(1)
+        Dim producer3 As Func(Of Task) = Async Function()
+                                             Dim failure4 As Exception = Nothing
+                                             Try
+                                                 ' TODO Check: Local function was replaced with Lambda
+                                                 Dim Local As Func(Of IAsyncEnumerable(Of Integer)) = Function() As IAsyncEnumerable(Of Integer)
+                                                                                                          Dim channel3 As System.Threading.Channels.Channel(Of Integer) = System.Threading.Channels.Channel.CreateBounded(Of Integer)(1)
+                                                                                                          Dim producer2 As Func(Of Task) = Async Function()
+                                                                                                                                               Dim failure2 As Exception = Nothing
+                                                                                                                                               Try
+
+                                                                                                                                                   Await channel3.Writer.WriteAsync(1)
+                                                                                                                                                   Await Task.Yield()
+                                                                                                                                                   Await channel3.Writer.WriteAsync(2)
+                                                                                                                                               Catch failureSource2 As Exception
+                                                                                                                                                   failure2 = failureSource2
+                                                                                                                                               Finally
+                                                                                                                                                   channel3.Writer.Complete(failure2)
+                                                                                                                                               End Try
+                                                                                                                                           End Function
+                                                                                                          Call producer2()
+                                                                                                          Return channel3.Reader.ReadAllAsync()
+                                                                                                      End Function
+                                                 Dim messageEnumerator = Local().GetAsyncEnumerator(Threading.CancellationToken.None)
+                                                 Dim pending As Exception = Nothing
+                                                 Try
+                                                     While Await messageEnumerator.MoveNextAsync
+                                                         Dim x = messageEnumerator.Current
+                                                         Await channel2.Writer.WriteAsync(""item"" & x)
+                                                     End While
+                                                 Catch failure3 As Exception
+                                                     pending = failure3
+                                                 End Try
+
+                                                 If messageEnumerator IsNot Nothing Then
+                                                     Await messageEnumerator.DisposeAsync
+                                                 End If
+
+                                                 If pending IsNot Nothing Then
+                                                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+                                                 End If
+                                             Catch failureSource3 As Exception
+                                                 failure4 = failureSource3
+                                             Finally
+                                                 channel2.Writer.Complete(failure4)
+                                             End Try
+                                         End Function
+        Call producer3()
+        Return channel2.Reader.ReadAllAsync()
+    End Function
+
+    Public Shared Sub Main()
+        Call Run().GetAwaiter().GetResult()
+    End Sub
+
+    Public Shared Async Function Run() As Task
+        Dim messageEnumerator1 = Count(10).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending1 As Exception = Nothing
+        Try
+            While Await messageEnumerator1.MoveNextAsync
+                Dim i = messageEnumerator1.Current
+                Console.WriteLine(i)
+            End While
+        Catch failure5 As Exception
+            pending1 = failure5
+        End Try
+
+        If messageEnumerator1 IsNot Nothing Then
+            Await messageEnumerator1.DisposeAsync
+        End If
+
+        If pending1 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+        End If
+
+        Dim e = Names()
+        While Await e.MoveNextAsync()
+            Console.WriteLine(e.Current)
+        End While
+
+        Dim messageEnumerator2 = New Program().Items().GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending2 As Exception = Nothing
+        Try
+            While Await messageEnumerator2.MoveNextAsync
+                Dim s = messageEnumerator2.Current
+                Console.WriteLine(s)
+            End While
+        Catch failure6 As Exception
+            pending2 = failure6
+        End Try
+
+        If messageEnumerator2 IsNot Nothing Then
+            Await messageEnumerator2.DisposeAsync
+        End If
+
+        If pending2 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        End If
+
+        Using cts As New CancellationTokenSource
+            Try
+                Dim messageEnumerator3 = Count(100, cts.Token).GetAsyncEnumerator(Threading.CancellationToken.None)
+                Dim pending3 As Exception = Nothing
+                Try
+                    While Await messageEnumerator3.MoveNextAsync
+                        Dim i = messageEnumerator3.Current
+                        Console.WriteLine(""c"" & i)
+                        If i = 2 Then
+                            cts.Cancel()
+                        End If
+                    End While
+                Catch failure7 As Exception
+                    pending3 = failure7
+                End Try
+
+                If messageEnumerator3 IsNot Nothing Then
+                    Await messageEnumerator3.DisposeAsync
+                End If
+
+                If pending3 IsNot Nothing Then
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
+                End If
+            Catch __unusedOperationCanceledException1__ As OperationCanceledException
+                Console.WriteLine(""cancelled"")
+            End Try
+
+        End Using
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
