@@ -1,4 +1,4 @@
-﻿' Licensed to the .NET Foundation under one or more agreements.
+' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -34,6 +34,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Public PendingName As String
                 Public FailureName As String
                 Public OutcomeName As String
+                Public HasReturn As Boolean
             End Class
 
             Friend Const AwaitUsingAnnotationKind As String = "awaitUsing"
@@ -56,16 +57,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim guardEnd As String = If(info.IsValueType, "", $"End If{vbCrLf}")
                 Dim statements As IEnumerable(Of VBS.StatementSyntax) = body
                 Dim result As New List(Of VBS.StatementSyntax)
+                Dim jumps As New List(Of String)
                 Dim text As String
                 Select Case info.Mode
                     Case AwaitUsingMode.Blocking
                         text = $"Try{vbCrLf}Placeholder(){vbCrLf}Finally{vbCrLf}{guarded}{info.Name}.DisposeAsync().GetAwaiter().GetResult(){vbCrLf}{guardEnd}End Try{vbCrLf}"
                     Case Else
                         If info.Mode = AwaitUsingMode.Returning Then
-                            Dim outcomeType As String = If(info.ReturnType Is Nothing, "Boolean", $"(Boolean, {info.ReturnType})")
+                            Dim outcomeType As String = If(info.ReturnType Is Nothing, "Integer", $"(Integer, {info.ReturnType})")
                             result.Add(Factory.ParseExecutableStatement($"Dim {info.OutcomeName} As {outcomeType} = Nothing{vbCrLf}"))
-                            statements = {ParseAsyncStatement($"{info.OutcomeName} = Await (Async Function() As Task(Of {outcomeType}){vbCrLf}Placeholder(){vbCrLf}{If(info.ReturnType Is Nothing, "Return False", "Return (False, Nothing)")}{vbCrLf}End Function)(){vbCrLf}")}
-                            statements = Me.ReplaceAwaitUsingBody(statements.First(), body, info)
+                            statements = {ParseAsyncStatement($"{info.OutcomeName} = Await (Async Function() As Task(Of {outcomeType}){vbCrLf}Placeholder(){vbCrLf}{If(info.ReturnType Is Nothing, "Return 0", "Return (0, Nothing)")}{vbCrLf}End Function)(){vbCrLf}")}
+                            statements = Me.ReplaceAwaitUsingBody(statements.First(), body, info, jumps)
                         End If
                         text = $"Dim {info.PendingName} As Exception = Nothing{vbCrLf}Try{vbCrLf}Placeholder(){vbCrLf}Catch {info.FailureName} As Exception{vbCrLf}{info.PendingName} = {info.FailureName}{vbCrLf}End Try{vbCrLf}" &
                                $"{guarded}Await {info.Name}.DisposeAsync(){vbCrLf}{guardEnd}" &
@@ -75,9 +77,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim placeholder As VBS.StatementSyntax = template.DescendantNodes().OfType(Of VBS.ExpressionStatementSyntax).First(Function(st As VBS.ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
                 result.AddRange(template.ReplaceNode(placeholder, statements.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol)).Statements)
                 If info.Mode = AwaitUsingMode.Returning Then
-                    result.Add(Factory.ParseExecutableStatement(If(info.ReturnType Is Nothing,
-                                                                    $"If {info.OutcomeName} Then{vbCrLf}Return{vbCrLf}End If{vbCrLf}",
-                                                                    $"If {info.OutcomeName}.Item1 Then{vbCrLf}Return {info.OutcomeName}.Item2{vbCrLf}End If{vbCrLf}")))
+                    ' what the body did is done again where the body was
+                    Dim code As String = If(info.ReturnType Is Nothing, info.OutcomeName, info.OutcomeName & ".Item1")
+                    If info.HasReturn Then
+                        result.Add(Factory.ParseExecutableStatement(If(info.ReturnType Is Nothing,
+                                                                        $"If {code} = 1 Then{vbCrLf}Return{vbCrLf}End If{vbCrLf}",
+                                                                        $"If {code} = 1 Then{vbCrLf}Return {info.OutcomeName}.Item2{vbCrLf}End If{vbCrLf}")))
+                    End If
+                    For index As Integer = 0 To jumps.Count - 1
+                        result.Add(Factory.ParseExecutableStatement($"If {code} = {index + 2} Then{vbCrLf}{jumps(index)}{vbCrLf}End If{vbCrLf}"))
+                    Next
                 End If
                 Return result
             End Function
@@ -89,18 +98,74 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' The statement that assigns what the body returns, the body takes the place of the placeholder in the async function it holds, its returns tell that the body returned.
             ''' </summary>
-            Private Function ReplaceAwaitUsingBody(assignment As VBS.StatementSyntax, body As IEnumerable(Of VBS.StatementSyntax), info As AwaitUsingInfo) As IEnumerable(Of VBS.StatementSyntax)
+            Private Function ReplaceAwaitUsingBody(assignment As VBS.StatementSyntax, body As IEnumerable(Of VBS.StatementSyntax), info As AwaitUsingInfo, jumps As List(Of String)) As IEnumerable(Of VBS.StatementSyntax)
                 Dim rewritten As List(Of VBS.StatementSyntax) = body.Select(
                     Function(st As VBS.StatementSyntax) DirectCast(st.ReplaceNodes(
-                        st.DescendantNodesAndSelf().OfType(Of VBS.ReturnStatementSyntax).Where(Function(r As VBS.ReturnStatementSyntax) Not r.Ancestors().OfType(Of VBS.LambdaExpressionSyntax).Any()),
-                        Function(r As VBS.ReturnStatementSyntax, unused As VBS.ReturnStatementSyntax) As VBS.ReturnStatementSyntax
-                            If info.ReturnType Is Nothing OrElse r.Expression Is Nothing Then
-                                Return Factory.ReturnStatement(Factory.ParseExpression("True")).WithTriviaFrom(r)
+                        st.DescendantNodesAndSelf().OfType(Of VBS.StatementSyntax).Where(Function(j As VBS.StatementSyntax) LeavesBody(j)),
+                        Function(j As VBS.StatementSyntax, unused As VBS.StatementSyntax) As VBS.StatementSyntax
+                            Dim returned As VBS.ReturnStatementSyntax = TryCast(j, VBS.ReturnStatementSyntax)
+                            Dim code As Integer = 1
+                            If returned Is Nothing Then
+                                Dim key As String = JumpText(j.Kind)
+                                If Not jumps.Contains(key) Then
+                                    jumps.Add(key)
+                                End If
+                                code = jumps.IndexOf(key) + 2
                             End If
-                            Return Factory.ReturnStatement(Factory.ParseExpression($"(True, {r.Expression.WithoutTrivia})")).WithTriviaFrom(r)
+                            If info.ReturnType Is Nothing Then
+                                Return Factory.ReturnStatement(Factory.ParseExpression(code.ToString(Globalization.CultureInfo.InvariantCulture))).WithTriviaFrom(j)
+                            End If
+                            Dim value As String = If(returned?.Expression Is Nothing, "Nothing", returned.Expression.WithoutTrivia.ToString)
+                            Return Factory.ReturnStatement(Factory.ParseExpression($"({code}, {value})")).WithTriviaFrom(j)
                         End Function), VBS.StatementSyntax)).ToList()
+                info.HasReturn = rewritten.Any(Function(st As VBS.StatementSyntax) True) AndAlso body.Any(Function(st As VBS.StatementSyntax) st.DescendantNodesAndSelf().OfType(Of VBS.ReturnStatementSyntax).Any(Function(r As VBS.ReturnStatementSyntax) LeavesBody(r)))
                 Dim placeholder As VBS.StatementSyntax = assignment.DescendantNodes().OfType(Of VBS.ExpressionStatementSyntax).First(Function(st As VBS.ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
                 Return {assignment.ReplaceNode(placeholder, rewritten.Select(Function(st As VBS.StatementSyntax) st.WithTrailingEol))}
+            End Function
+
+            ''' <summary>
+            ''' Whether a statement leaves the body it is in: a return, or an exit or continue of a loop or select that is not in the body.
+            ''' </summary>
+            Private Shared Function JumpText(kind As VB.SyntaxKind) As String
+                Select Case kind
+                    Case VB.SyntaxKind.ExitForStatement
+                        Return "Exit For"
+                    Case VB.SyntaxKind.ContinueForStatement
+                        Return "Continue For"
+                    Case VB.SyntaxKind.ExitWhileStatement
+                        Return "Exit While"
+                    Case VB.SyntaxKind.ContinueWhileStatement
+                        Return "Continue While"
+                    Case VB.SyntaxKind.ExitDoStatement
+                        Return "Exit Do"
+                    Case VB.SyntaxKind.ContinueDoStatement
+                        Return "Continue Do"
+                    Case Else
+                        Return "Exit Select"
+                End Select
+            End Function
+
+            Private Shared Function LeavesBody(statement As VBS.StatementSyntax) As Boolean
+                If statement.Ancestors().OfType(Of VBS.LambdaExpressionSyntax).Any() Then
+                    Return False
+                End If
+                If TypeOf statement Is VBS.ReturnStatementSyntax Then
+                    Return True
+                End If
+                Dim blockType As Type
+                Select Case statement.Kind
+                    Case VB.SyntaxKind.ExitForStatement, VB.SyntaxKind.ContinueForStatement
+                        Return Not statement.Ancestors().Any(Function(a As SyntaxNode) TypeOf a Is VBS.ForBlockSyntax OrElse TypeOf a Is VBS.ForEachBlockSyntax)
+                    Case VB.SyntaxKind.ExitWhileStatement, VB.SyntaxKind.ContinueWhileStatement
+                        blockType = GetType(VBS.WhileBlockSyntax)
+                    Case VB.SyntaxKind.ExitDoStatement, VB.SyntaxKind.ContinueDoStatement
+                        blockType = GetType(VBS.DoLoopBlockSyntax)
+                    Case VB.SyntaxKind.ExitSelectStatement
+                        blockType = GetType(VBS.SelectBlockSyntax)
+                    Case Else
+                        Return False
+                End Select
+                Return Not statement.Ancestors().Any(Function(a As SyntaxNode) blockType.IsInstanceOfType(a))
             End Function
 
             ''' <summary>

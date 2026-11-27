@@ -2568,6 +2568,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 mode = NodesVisitor.AwaitUsingMode.Pending
                 returnType = Nothing
                 Dim hasReturn As Boolean = False
+                Dim hasJump As Boolean = False
                 For Each statement As CSS.StatementSyntax In statements.SelectMany(Function(st As CSS.StatementSyntax) st.DescendantNodesAndSelf(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.StatementSyntax)())
                     If TypeOf statement Is CSS.ReturnStatementSyntax Then
                         hasReturn = True
@@ -2584,13 +2585,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.WhileStatementSyntax OrElse TypeOf a Is CSS.DoStatementSyntax OrElse TypeOf a Is CSS.ForStatementSyntax OrElse
                                     TypeOf a Is CSS.ForEachStatementSyntax OrElse TypeOf a Is CSS.ForEachVariableStatementSyntax OrElse (isBreak AndAlso TypeOf a Is CSS.SwitchStatementSyntax))
                             If owner Is Nothing Then
-                                mode = NodesVisitor.AwaitUsingMode.Blocking
-                                Return
+                                hasJump = True
                             End If
                         End If
                     End If
                 Next
                 If Not hasReturn Then
+                    If hasJump Then
+                        mode = NodesVisitor.AwaitUsingMode.Returning
+                    End If
                     Return
                 End If
                 mode = NodesVisitor.AwaitUsingMode.Blocking

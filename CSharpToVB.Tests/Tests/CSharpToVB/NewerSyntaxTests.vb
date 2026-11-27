@@ -14516,21 +14516,40 @@ Public Class Program
     Private Shared Async Function Early(n As Integer) As Task(Of Integer)
         For i As Integer = 0 To 3 - 1
             Dim r = New Res(""r"" & i)
+            Dim outcome As (Integer, Integer) = Nothing
+            Dim pending As Exception = Nothing
             Try
-                If i = 1 Then
-                    Continue For
-                End If
+                outcome = Await (Async Function() As Task(Of (Integer, Integer))
+                                     If i = 1 Then
+                                         Return (2, Nothing)
+                                     End If
 
-                If i = n Then
-                    Return i
-                End If
+                                     If i = n Then
+                                         Return (1, i)
+                                     End If
 
-                Console.WriteLine(""body "" & i)
-            Finally
-                If r IsNot Nothing Then
-                    r.DisposeAsync().GetAwaiter().GetResult()
-                End If
+                                     Console.WriteLine(""body "" & i)
+                                     Return (0, Nothing)
+                                 End Function)()
+            Catch failure As Exception
+                pending = failure
             End Try
+
+            If r IsNot Nothing Then
+                Await r.DisposeAsync()
+            End If
+
+            If pending IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+            End If
+
+            If outcome.Item1 = 1 Then
+                Return outcome.Item2
+            End If
+
+            If outcome.Item1 = 2 Then
+                Continue For
+            End If
         Next
 
         Return -1
@@ -14539,143 +14558,143 @@ Public Class Program
     Private Shared Async Function Run() As Task
         Console.WriteLine(Await Early(2))
         Dim a = New Res(""a"")
-        Dim pending As Exception = Nothing
+        Dim pending1 As Exception = Nothing
         Try
             Console.WriteLine(""using "" & a.Name)
-        Catch failure As Exception
-            pending = failure
+        Catch failure1 As Exception
+            pending1 = failure1
         End Try
 
         If a IsNot Nothing Then
             Await a.DisposeAsync()
         End If
 
-        If pending IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        If pending1 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
         End If
 
         Dim b = New Res(""b"")
-        Dim pending2 As Exception = Nothing
+        Dim pending3 As Exception = Nothing
         Try
             Dim c = New Res(""c"")
-            Dim pending1 As Exception = Nothing
+            Dim pending2 As Exception = Nothing
             Try
                 Console.WriteLine(""using "" & b.Name & c.Name)
-            Catch failure1 As Exception
-                pending1 = failure1
+            Catch failure2 As Exception
+                pending2 = failure2
             End Try
 
             If c IsNot Nothing Then
                 Await c.DisposeAsync()
             End If
 
-            If pending1 IsNot Nothing Then
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+            If pending2 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
             End If
-        Catch failure2 As Exception
-            pending2 = failure2
+        Catch failure3 As Exception
+            pending3 = failure3
         End Try
 
         If b IsNot Nothing Then
             Await b.DisposeAsync()
         End If
 
-        If pending2 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        If pending3 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
         End If
 
         Dim resource = New Res(""d"")
-        Dim pending3 As Exception = Nothing
+        Dim pending4 As Exception = Nothing
         Try
             Console.WriteLine(""anonymous"")
-        Catch failure3 As Exception
-            pending3 = failure3
+        Catch failure4 As Exception
+            pending4 = failure4
         End Try
 
         If resource IsNot Nothing Then
             Await resource.DisposeAsync()
         End If
 
-        If pending3 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
-        End If
-
-        Dim s = New Slot
-        Dim pending4 As Exception = Nothing
-        Try
-            Console.WriteLine(""struct"")
-        Catch failure4 As Exception
-            pending4 = failure4
-        End Try
-
-        Await s.DisposeAsync()
         If pending4 IsNot Nothing Then
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending4).Throw()
         End If
 
+        Dim s = New Slot
+        Dim pending5 As Exception = Nothing
+        Try
+            Console.WriteLine(""struct"")
+        Catch failure5 As Exception
+            pending5 = failure5
+        End Try
+
+        Await s.DisposeAsync()
+        If pending5 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending5).Throw()
+        End If
+
         Try
             Dim e = New Res(""e"")
-            Dim pending5 As Exception = Nothing
+            Dim pending6 As Exception = Nothing
             Try
                 Throw New InvalidOperationException(""boom"")
-            Catch failure5 As Exception
-                pending5 = failure5
+            Catch failure6 As Exception
+                pending6 = failure6
             End Try
 
             If e IsNot Nothing Then
                 Await e.DisposeAsync()
             End If
 
-            If pending5 IsNot Nothing Then
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending5).Throw()
+            If pending6 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending6).Throw()
             End If
         Catch ex As InvalidOperationException
             Console.WriteLine(""caught "" & ex.Message)
         End Try
 
         Dim f As Res = Nothing
-        Dim pending6 As Exception = Nothing
+        Dim pending7 As Exception = Nothing
         Try
             Console.WriteLine(""null"")
-        Catch failure6 As Exception
-            pending6 = failure6
+        Catch failure7 As Exception
+            pending7 = failure7
         End Try
 
         If f IsNot Nothing Then
             Await f.DisposeAsync()
         End If
 
-        If pending6 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending6).Throw()
+        If pending7 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending7).Throw()
         End If
 
         Dim g As Res = New Res(""g""), h As Res = New Res(""h"")
-        Dim pending8 As Exception = Nothing
+        Dim pending9 As Exception = Nothing
         Try
-            Dim pending7 As Exception = Nothing
+            Dim pending8 As Exception = Nothing
             Try
                 Console.WriteLine(""two"")
-            Catch failure7 As Exception
-                pending7 = failure7
+            Catch failure8 As Exception
+                pending8 = failure8
             End Try
 
             If h IsNot Nothing Then
                 Await h.DisposeAsync()
             End If
 
-            If pending7 IsNot Nothing Then
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending7).Throw()
+            If pending8 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending8).Throw()
             End If
-        Catch failure8 As Exception
-            pending8 = failure8
+        Catch failure9 As Exception
+            pending9 = failure9
         End Try
 
         If g IsNot Nothing Then
             Await g.DisposeAsync()
         End If
 
-        If pending8 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending8).Throw()
+        If pending9 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending9).Throw()
         End If
     End Function
 End Class")
@@ -15128,22 +15147,22 @@ Public Class Program
 
     Private Shared Async Function Declaration() As Task(Of Integer)
         Dim a As New Res(""decl-a"")
-        Dim outcome As (Boolean, Integer) = Nothing
+        Dim outcome As (Integer, Integer) = Nothing
         Dim pending As Exception = Nothing
         Try
-            outcome = Await (Async Function() As Task(Of (Boolean, Integer))
+            outcome = Await (Async Function() As Task(Of (Integer, Integer))
                                  Dim b As New Res(""decl-b"")
-                                 Dim outcome1 As (Boolean, Integer) = Nothing
+                                 Dim outcome1 As (Integer, Integer) = Nothing
                                  Dim pending1 As Exception = Nothing
                                  Try
-                                     outcome1 = Await (Async Function() As Task(Of (Boolean, Integer))
+                                     outcome1 = Await (Async Function() As Task(Of (Integer, Integer))
                                                            Console.WriteLine(""in declaration scope"")
                                                            If a.Name = ""x"" Then
-                                                               Return (True, 1)
+                                                               Return (1, 1)
                                                            End If
 
-                                                           Return (True, 2)
-                                                           Return (False, Nothing)
+                                                           Return (1, 2)
+                                                           Return (0, Nothing)
                                                        End Function)()
                                  Catch failure1 As Exception
                                      pending1 = failure1
@@ -15157,11 +15176,11 @@ Public Class Program
                                      System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
                                  End If
 
-                                 If outcome1.Item1 Then
-                                     Return (True, outcome1.Item2)
+                                 If outcome1.Item1 = 1 Then
+                                     Return (1, outcome1.Item2)
                                  End If
 
-                                 Return (False, Nothing)
+                                 Return (0, Nothing)
                              End Function)()
         Catch failure As Exception
             pending = failure
@@ -15175,7 +15194,7 @@ Public Class Program
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
         End If
 
-        If outcome.Item1 Then
+        If outcome.Item1 = 1 Then
             Return outcome.Item2
         End If
     End Function
@@ -15247,24 +15266,24 @@ Public Class Program
 
     Private Shared Async Function Returns(n As Integer) As Task(Of String)
         Dim r = New Res(""ret"" & n)
-        Dim outcome2 As (Boolean, String) = Nothing
+        Dim outcome2 As (Integer, String) = Nothing
         Dim pending5 As Exception = Nothing
         Try
-            outcome2 = Await (Async Function() As Task(Of (Boolean, String))
+            outcome2 = Await (Async Function() As Task(Of (Integer, String))
                                   If n = 0 Then
-                                      Return (True, ""zero"")
+                                      Return (1, ""zero"")
                                   End If
 
                                   If n = 1 Then
                                       For i As Integer = 0 To 3 - 1
                                           If i = 1 Then
-                                              Return (True, ""loop"" & i)
+                                              Return (1, ""loop"" & i)
                                           End If
                                       Next
                                   End If
 
                                   Console.WriteLine(""body "" & n)
-                                  Return (False, Nothing)
+                                  Return (0, Nothing)
                               End Function)()
         Catch failure5 As Exception
             pending5 = failure5
@@ -15278,7 +15297,7 @@ Public Class Program
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending5).Throw()
         End If
 
-        If outcome2.Item1 Then
+        If outcome2.Item1 = 1 Then
             Return outcome2.Item2
         End If
 
@@ -15287,16 +15306,16 @@ Public Class Program
 
     Private Shared Async Function VoidReturn(skip As Boolean) As Task
         Dim r As New Res(""void"")
-        Dim outcome3 As Boolean = Nothing
+        Dim outcome3 As Integer = Nothing
         Dim pending6 As Exception = Nothing
         Try
-            outcome3 = Await (Async Function() As Task(Of Boolean)
+            outcome3 = Await (Async Function() As Task(Of Integer)
                                   If skip Then
-                                      Return True
+                                      Return 1
                                   End If
 
                                   Console.WriteLine(""late"")
-                                  Return False
+                                  Return 0
                               End Function)()
         Catch failure6 As Exception
             pending6 = failure6
@@ -15310,7 +15329,7 @@ Public Class Program
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending6).Throw()
         End If
 
-        If outcome3 Then
+        If outcome3 = 1 Then
             Return
         End If
     End Function
@@ -15318,19 +15337,39 @@ Public Class Program
     Private Shared Async Function Outer() As Task
         For i As Integer = 0 To 3 - 1
             Dim r = New Res(""outer"" & i)
+            Dim outcome4 As Integer = Nothing
+            Dim pending7 As Exception = Nothing
             Try
-                If i = 0 Then
-                    Continue For
-                End If
+                outcome4 = Await (Async Function() As Task(Of Integer)
+                                      If i = 0 Then
+                                          Return 2
+                                      End If
 
-                If i = 1 Then
-                    Exit For
-                End If
-            Finally
-                If r IsNot Nothing Then
-                    r.DisposeAsync().GetAwaiter().GetResult()
-                End If
+                                      If i = 1 Then
+                                          Return 3
+                                      End If
+
+                                      Return 0
+                                  End Function)()
+            Catch failure7 As Exception
+                pending7 = failure7
             End Try
+
+            If r IsNot Nothing Then
+                Await r.DisposeAsync()
+            End If
+
+            If pending7 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending7).Throw()
+            End If
+
+            If outcome4 = 2 Then
+                Continue For
+            End If
+
+            If outcome4 = 3 Then
+                Exit For
+            End If
         Next
     End Function
 
@@ -15339,33 +15378,33 @@ Public Class Program
                                                  Dim channel1 As New __AsyncStreamEnumerator(Of Integer)()
                                                  channel1.Start(Async Function() As Task
                                                                     Dim r As New Res(""early"")
-                                                                    Dim outcome4 As Boolean = Nothing
-                                                                    Dim pending7 As Exception = Nothing
+                                                                    Dim outcome5 As Integer = Nothing
+                                                                    Dim pending8 As Exception = Nothing
                                                                     Try
-                                                                        outcome4 = Await (Async Function() As Task(Of Boolean)
+                                                                        outcome5 = Await (Async Function() As Task(Of Integer)
                                                                                               For i As Integer = 0 To 5 - 1
                                                                                                   If i = [stop] Then
-                                                                                                      Return True
+                                                                                                      Return 1
                                                                                                   End If
 
                                                                                                   Await channel1.YieldAsync(i)
                                                                                               Next
 
-                                                                                              Return False
+                                                                                              Return 0
                                                                                           End Function)()
-                                                                    Catch failure7 As Exception
-                                                                        pending7 = failure7
+                                                                    Catch failure8 As Exception
+                                                                        pending8 = failure8
                                                                     End Try
 
                                                                     If r IsNot Nothing Then
                                                                         Await r.DisposeAsync()
                                                                     End If
 
-                                                                    If pending7 IsNot Nothing Then
-                                                                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending7).Throw()
+                                                                    If pending8 IsNot Nothing Then
+                                                                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending8).Throw()
                                                                     End If
 
-                                                                    If outcome4 Then
+                                                                    If outcome5 = 1 Then
                                                                         Return
                                                                     End If
                                                                 End Function)
@@ -15377,42 +15416,42 @@ Public Class Program
         Console.WriteLine(Await Declaration())
         Await Both1()
         Dim messageEnumerator = Iter().GetAsyncEnumerator(Threading.CancellationToken.None)
-        Dim pending8 As Exception = Nothing
+        Dim pending9 As Exception = Nothing
         Try
             While Await messageEnumerator.MoveNextAsync
                 Dim i = messageEnumerator.Current
                 Console.WriteLine(i)
             End While
-        Catch failure8 As Exception
-            pending8 = failure8
+        Catch failure9 As Exception
+            pending9 = failure9
         End Try
 
         If messageEnumerator IsNot Nothing Then
             Await messageEnumerator.DisposeAsync
         End If
 
-        If pending8 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending8).Throw()
+        If pending9 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending9).Throw()
         End If
 
         Dim messageEnumerator1 = Iter().GetAsyncEnumerator(Threading.CancellationToken.None)
-        Dim pending9 As Exception = Nothing
+        Dim pending10 As Exception = Nothing
         Try
             While Await messageEnumerator1.MoveNextAsync
                 Dim i = messageEnumerator1.Current
                 Console.WriteLine(i)
                 Exit While
             End While
-        Catch failure9 As Exception
-            pending9 = failure9
+        Catch failure10 As Exception
+            pending10 = failure10
         End Try
 
         If messageEnumerator1 IsNot Nothing Then
             Await messageEnumerator1.DisposeAsync
         End If
 
-        If pending9 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending9).Throw()
+        If pending10 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending10).Throw()
         End If
 
         Await Generic(New Res(""gen""))
@@ -15423,61 +15462,542 @@ Public Class Program
         Await VoidReturn(False)
         Await Outer()
         Dim messageEnumerator2 = Early(2).GetAsyncEnumerator(Threading.CancellationToken.None)
-        Dim pending10 As Exception = Nothing
+        Dim pending11 As Exception = Nothing
         Try
             While Await messageEnumerator2.MoveNextAsync
                 Dim i = messageEnumerator2.Current
-                Console.WriteLine(i)
-            End While
-        Catch failure10 As Exception
-            pending10 = failure10
-        End Try
-
-        If messageEnumerator2 IsNot Nothing Then
-            Await messageEnumerator2.DisposeAsync
-        End If
-
-        If pending10 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending10).Throw()
-        End If
-
-        Dim messageEnumerator3 = Early(9).GetAsyncEnumerator(Threading.CancellationToken.None)
-        Dim pending11 As Exception = Nothing
-        Try
-            While Await messageEnumerator3.MoveNextAsync
-                Dim i = messageEnumerator3.Current
                 Console.WriteLine(i)
             End While
         Catch failure11 As Exception
             pending11 = failure11
         End Try
 
-        If messageEnumerator3 IsNot Nothing Then
-            Await messageEnumerator3.DisposeAsync
+        If messageEnumerator2 IsNot Nothing Then
+            Await messageEnumerator2.DisposeAsync
         End If
 
         If pending11 IsNot Nothing Then
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending11).Throw()
         End If
 
-        Dim messageEnumerator4 = Early(9).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim messageEnumerator3 = Early(9).GetAsyncEnumerator(Threading.CancellationToken.None)
         Dim pending12 As Exception = Nothing
+        Try
+            While Await messageEnumerator3.MoveNextAsync
+                Dim i = messageEnumerator3.Current
+                Console.WriteLine(i)
+            End While
+        Catch failure12 As Exception
+            pending12 = failure12
+        End Try
+
+        If messageEnumerator3 IsNot Nothing Then
+            Await messageEnumerator3.DisposeAsync
+        End If
+
+        If pending12 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending12).Throw()
+        End If
+
+        Dim messageEnumerator4 = Early(9).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending13 As Exception = Nothing
         Try
             While Await messageEnumerator4.MoveNextAsync
                 Dim i = messageEnumerator4.Current
                 Console.WriteLine(i)
                 Exit While
             End While
-        Catch failure12 As Exception
-            pending12 = failure12
+        Catch failure13 As Exception
+            pending13 = failure13
         End Try
 
         If messageEnumerator4 IsNot Nothing Then
             Await messageEnumerator4.DisposeAsync
         End If
 
-        If pending12 IsNot Nothing Then
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending12).Throw()
+        If pending13 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending13).Throw()
+        End If
+    End Function
+
+    Private NotInheritable Class __AsyncStream(Of T)
+        Implements System.Collections.Generic.IAsyncEnumerable(Of T)
+
+        Private ReadOnly _start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T))
+
+        Public Sub New(start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T)))
+            _start = start
+        End Sub
+
+        Public Function GetAsyncEnumerator(Optional cancellationToken As System.Threading.CancellationToken = Nothing) As System.Collections.Generic.IAsyncEnumerator(Of T) Implements System.Collections.Generic.IAsyncEnumerable(Of T).GetAsyncEnumerator
+            Return _start(cancellationToken)
+        End Function
+    End Class
+
+    Private NotInheritable Class __AsyncStreamEnumerator(Of T)
+        Implements System.Collections.Generic.IAsyncEnumerator(Of T)
+
+        Private NotInheritable Class StopException
+            Inherits Exception
+
+        End Class
+
+        Private _body As Func(Of Task)
+
+        Private _bodyTask As Task
+
+        Private _current As T
+
+        Private _signal As System.Threading.Tasks.TaskCompletionSource(Of Boolean)
+
+        Private _resume As System.Threading.Tasks.TaskCompletionSource(Of Boolean)
+
+        Private _done As Boolean
+
+        Private Disposing As Boolean
+
+        Public Sub Start(body As Func(Of Task))
+            _body = body
+        End Sub
+
+        Public ReadOnly Property Current As T Implements System.Collections.Generic.IAsyncEnumerator(Of T).Current
+            Get
+                Return _current
+            End Get
+        End Property
+
+        Public Function MoveNextAsync() As ValueTask(Of Boolean) Implements System.Collections.Generic.IAsyncEnumerator(Of T).MoveNextAsync
+            Return New ValueTask(Of Boolean)(MoveNextCore())
+        End Function
+
+        Private Async Function MoveNextCore() As Task(Of Boolean)
+            If _done Then
+                Return False
+            End If
+
+            Dim signal As New System.Threading.Tasks.TaskCompletionSource(Of Boolean)(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
+            _signal = signal
+            If _bodyTask Is Nothing Then
+                _bodyTask = Run()
+            Else
+                Dim waiting As System.Threading.Tasks.TaskCompletionSource(Of Boolean) = _resume
+                _resume = Nothing
+                waiting.SetResult(True)
+            End If
+
+            Return Await signal.Task
+        End Function
+
+        Private Async Function Run() As Task
+            Try
+                Await _body()
+            Catch ex As StopException
+            Catch ex As Exception When Not Disposing
+                _done = True
+                _signal.SetException(ex)
+                Return
+            End Try
+
+            _done = True
+            _signal.TrySetResult(False)
+        End Function
+
+        Public Async Function YieldAsync(value As T) As Task
+            _current = value
+            Dim waiting As New System.Threading.Tasks.TaskCompletionSource(Of Boolean)(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
+            _resume = waiting
+            _signal.SetResult(True)
+            Await waiting.Task
+            If Disposing Then
+                Throw New StopException()
+            End If
+        End Function
+
+        Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+            Return New ValueTask(DisposeCore())
+        End Function
+
+        Private Async Function DisposeCore() As Task
+            If _done Then
+                Return
+            End If
+
+            If _bodyTask Is Nothing Then
+                _done = True
+                Return
+            End If
+
+            Disposing = True
+            Dim waiting As System.Threading.Tasks.TaskCompletionSource(Of Boolean) = _resume
+            _resume = Nothing
+            If waiting IsNot Nothing Then
+                waiting.SetResult(True)
+            End If
+
+            Await _bodyTask
+            _done = True
+        End Function
+    End Class
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub AwaitUsingLoopJumps()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+public class Res : IAsyncDisposable
+{
+    private readonly string _name;
+    public Res(string name) { _name = name; Console.WriteLine(""open "" + name); }
+    public async ValueTask DisposeAsync()
+    {
+        await Task.Delay(1);
+        Console.WriteLine(""close "" + _name);
+    }
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        Run().GetAwaiter().GetResult();
+    }
+
+    static async Task Loops()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            await using (var r = new Res(""for"" + i))
+            {
+                if (i == 0) continue;
+                if (i == 2) break;
+                Console.WriteLine(""body "" + i);
+            }
+        }
+        int n = 0;
+        while (n < 4)
+        {
+            n++;
+            await using var w = new Res(""while"" + n);
+            if (n == 1) continue;
+            if (n == 3) break;
+            Console.WriteLine(""w body "" + n);
+        }
+        foreach (var item in new[] { ""a"", ""b"", ""c"" })
+        {
+            await using (var f = new Res(item))
+            {
+                switch (item)
+                {
+                    case ""a"": break;
+                    case ""b"": continue;
+                    default: Console.WriteLine(""default""); break;
+                }
+                Console.WriteLine(""after switch "" + item);
+            }
+        }
+    }
+
+    static async Task<int> Mixed(int n)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            await using (var m = new Res(""mixed"" + i))
+            {
+                if (i == n) return i * 10;
+                if (i < 2) continue;
+                if (i == 3) break;
+            }
+        }
+        return -1;
+    }
+
+    static async IAsyncEnumerable<int> Gen()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            await using (var g = new Res(""gen"" + i))
+            {
+                if (i == 1) continue;
+                if (i == 3) break;
+                yield return i;
+            }
+        }
+    }
+
+    static async Task Run()
+    {
+        await Loops();
+        Console.WriteLine(await Mixed(1));
+        Console.WriteLine(await Mixed(2));
+        Console.WriteLine(await Mixed(4));
+        Console.WriteLine(await Mixed(9));
+        await foreach (var x in Gen()) Console.WriteLine(x);
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class Res
+    Implements IAsyncDisposable
+
+    Private Async Function DisposeAsyncCore() As Task
+        Await Task.Delay(1)
+        Console.WriteLine(""close "" & _name)
+    End Function
+
+    Private ReadOnly _name As String
+
+    Public Sub New(name As String)
+        _name = name
+        Console.WriteLine(""open "" & name)
+    End Sub
+
+    Public Function DisposeAsync() As ValueTask Implements System.IAsyncDisposable.DisposeAsync
+        Return New ValueTask(DisposeAsyncCore())
+    End Function
+End Class
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Run().GetAwaiter().GetResult()
+    End Sub
+
+    Private Shared Async Function Loops() As Task
+        For i As Integer = 0 To 4 - 1
+            Dim r = New Res(""for"" & i)
+            Dim outcome As Integer = Nothing
+            Dim pending As Exception = Nothing
+            Try
+                outcome = Await (Async Function() As Task(Of Integer)
+                                     If i = 0 Then
+                                         Return 2
+                                     End If
+
+                                     If i = 2 Then
+                                         Return 3
+                                     End If
+
+                                     Console.WriteLine(""body "" & i)
+                                     Return 0
+                                 End Function)()
+            Catch failure As Exception
+                pending = failure
+            End Try
+
+            If r IsNot Nothing Then
+                Await r.DisposeAsync()
+            End If
+
+            If pending IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+            End If
+
+            If outcome = 2 Then
+                Continue For
+            End If
+
+            If outcome = 3 Then
+                Exit For
+            End If
+        Next
+
+        Dim n = 0
+        While n < 4
+            n += 1
+            Dim w As New Res(""while"" & n)
+            Dim outcome1 As Integer = Nothing
+            Dim pending1 As Exception = Nothing
+            Try
+                outcome1 = Await (Async Function() As Task(Of Integer)
+                                      If n = 1 Then
+                                          Return 2
+                                      End If
+
+                                      If n = 3 Then
+                                          Return 3
+                                      End If
+
+                                      Console.WriteLine(""w body "" & n)
+                                      Return 0
+                                  End Function)()
+            Catch failure1 As Exception
+                pending1 = failure1
+            End Try
+
+            If w IsNot Nothing Then
+                Await w.DisposeAsync()
+            End If
+
+            If pending1 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+            End If
+
+            If outcome1 = 2 Then
+                Continue While
+            End If
+
+            If outcome1 = 3 Then
+                Exit While
+            End If
+        End While
+
+        For Each item In {""a"", ""b"", ""c""}
+            Dim f = New Res(item)
+            Dim outcome2 As Integer = Nothing
+            Dim pending2 As Exception = Nothing
+            Try
+                outcome2 = Await (Async Function() As Task(Of Integer)
+                                      Select Case item
+                                          Case ""a""
+                                          Case ""b""
+                                              Return 2
+                                          Case Else
+                                              Console.WriteLine(""default"")
+                                      End Select
+
+                                      Console.WriteLine(""after switch "" & item)
+                                      Return 0
+                                  End Function)()
+            Catch failure2 As Exception
+                pending2 = failure2
+            End Try
+
+            If f IsNot Nothing Then
+                Await f.DisposeAsync()
+            End If
+
+            If pending2 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+            End If
+
+            If outcome2 = 2 Then
+                Continue For
+            End If
+        Next
+    End Function
+
+    Private Shared Async Function Mixed(n As Integer) As Task(Of Integer)
+        For i As Integer = 0 To 5 - 1
+            Dim m = New Res(""mixed"" & i)
+            Dim outcome3 As (Integer, Integer) = Nothing
+            Dim pending3 As Exception = Nothing
+            Try
+                outcome3 = Await (Async Function() As Task(Of (Integer, Integer))
+                                      If i = n Then
+                                          Return (1, i * 10)
+                                      End If
+
+                                      If i < 2 Then
+                                          Return (2, Nothing)
+                                      End If
+
+                                      If i = 3 Then
+                                          Return (3, Nothing)
+                                      End If
+
+                                      Return (0, Nothing)
+                                  End Function)()
+            Catch failure3 As Exception
+                pending3 = failure3
+            End Try
+
+            If m IsNot Nothing Then
+                Await m.DisposeAsync()
+            End If
+
+            If pending3 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
+            End If
+
+            If outcome3.Item1 = 1 Then
+                Return outcome3.Item2
+            End If
+
+            If outcome3.Item1 = 2 Then
+                Continue For
+            End If
+
+            If outcome3.Item1 = 3 Then
+                Exit For
+            End If
+        Next
+
+        Return -1
+    End Function
+
+    Private Shared Function Gen() As IAsyncEnumerable(Of Integer)
+        Return New __AsyncStream(Of Integer)(Function(channelToken As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of Integer)
+                                                 Dim channel As New __AsyncStreamEnumerator(Of Integer)()
+                                                 channel.Start(Async Function() As Task
+                                                                   For i As Integer = 0 To 4 - 1
+                                                                       Dim g = New Res(""gen"" & i)
+                                                                       Dim outcome4 As Integer = Nothing
+                                                                       Dim pending4 As Exception = Nothing
+                                                                       Try
+                                                                           outcome4 = Await (Async Function() As Task(Of Integer)
+                                                                                                 If i = 1 Then
+                                                                                                     Return 2
+                                                                                                 End If
+
+                                                                                                 If i = 3 Then
+                                                                                                     Return 3
+                                                                                                 End If
+
+                                                                                                 Await channel.YieldAsync(i)
+                                                                                                 Return 0
+                                                                                             End Function)()
+                                                                       Catch failure4 As Exception
+                                                                           pending4 = failure4
+                                                                       End Try
+
+                                                                       If g IsNot Nothing Then
+                                                                           Await g.DisposeAsync()
+                                                                       End If
+
+                                                                       If pending4 IsNot Nothing Then
+                                                                           System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending4).Throw()
+                                                                       End If
+
+                                                                       If outcome4 = 2 Then
+                                                                           Continue For
+                                                                       End If
+
+                                                                       If outcome4 = 3 Then
+                                                                           Exit For
+                                                                       End If
+                                                                   Next
+                                                               End Function)
+                                                 Return channel
+                                             End Function)
+    End Function
+
+    Private Shared Async Function Run() As Task
+        Await Loops()
+        Console.WriteLine(Await Mixed(1))
+        Console.WriteLine(Await Mixed(2))
+        Console.WriteLine(Await Mixed(4))
+        Console.WriteLine(Await Mixed(9))
+        Dim messageEnumerator = Gen().GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending5 As Exception = Nothing
+        Try
+            While Await messageEnumerator.MoveNextAsync
+                Dim x = messageEnumerator.Current
+                Console.WriteLine(x)
+            End While
+        Catch failure5 As Exception
+            pending5 = failure5
+        End Try
+
+        If messageEnumerator IsNot Nothing Then
+            Await messageEnumerator.DisposeAsync
+        End If
+
+        If pending5 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending5).Throw()
         End If
     End Function
 
