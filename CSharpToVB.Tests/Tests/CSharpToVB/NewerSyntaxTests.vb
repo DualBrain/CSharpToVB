@@ -11715,6 +11715,152 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub IteratorAccessors()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections;
+using System.Collections.Generic;
+
+public class Program
+{
+    private readonly int[] _data = { 3, 1, 2 };
+
+    public IEnumerable<int> Sorted
+    {
+        get
+        {
+            var copy = (int[])_data.Clone();
+            Array.Sort(copy);
+            foreach (var x in copy)
+                yield return x;
+        }
+    }
+
+    public IEnumerable<string> Labels
+    {
+        get
+        {
+            yield return ""a"";
+            yield return ""b"";
+        }
+    }
+
+    public IEnumerator<int> Counter
+    {
+        get
+        {
+            for (int i = 0; i < 3; i++)
+                yield return i * 10;
+        }
+    }
+
+    public int this[int n]
+    {
+        get { return _data[n]; }
+    }
+
+    public IEnumerable<int> this[string kind]
+    {
+        get
+        {
+            if (kind == ""all"")
+            {
+                foreach (var x in _data) yield return x;
+                yield break;
+            }
+            yield return -1;
+        }
+    }
+
+    public static void Main()
+    {
+        var p = new Program();
+        foreach (var x in p.Sorted) Console.WriteLine(x);
+        foreach (var s in p.Labels) Console.WriteLine(s);
+        var e = p.Counter;
+        while (e.MoveNext()) Console.WriteLine(e.Current);
+        foreach (var x in p[""all""]) Console.WriteLine(""all"" + x);
+        foreach (var x in p[""none""]) Console.WriteLine(""none"" + x);
+    }
+}",
+"Imports System.Collections
+Imports System.Collections.Generic
+
+Public Class Program
+
+    Private ReadOnly _data As Integer() = {3, 1, 2}
+
+    Public ReadOnly Iterator Property Sorted As IEnumerable(Of Integer)
+        Get
+            Dim copy = CType(_data.Clone(), Integer())
+            Array.Sort(copy)
+            For Each x In copy
+                Yield x
+            Next
+        End Get
+    End Property
+
+    Public ReadOnly Iterator Property Labels As IEnumerable(Of String)
+        Get
+            Yield ""a""
+            Yield ""b""
+        End Get
+    End Property
+
+    Public ReadOnly Iterator Property Counter As IEnumerator(Of Integer)
+        Get
+            For i As Integer = 0 To 3 - 1
+                Yield i * 10
+            Next
+        End Get
+    End Property
+
+    Default Public ReadOnly Property item(n As Integer) As Integer
+        Get
+            Return _data(n)
+        End Get
+    End Property
+
+    Default Public ReadOnly Iterator Property item(kind As String) As IEnumerable(Of Integer)
+        Get
+            If kind = ""all"" Then
+                For Each x In _data
+                    Yield x
+                Next
+
+                Return
+            End If
+
+            Yield -1
+        End Get
+    End Property
+
+    Public Shared Sub Main()
+        Dim p As New Program
+        For Each x In p.Sorted
+            Console.WriteLine(x)
+        Next
+
+        For Each s In p.Labels
+            Console.WriteLine(s)
+        Next
+
+        Dim e = p.Counter
+        While e.MoveNext()
+            Console.WriteLine(e.Current)
+        End While
+
+        For Each x In p(""all"")
+            Console.WriteLine(""all"" & x)
+        Next
+
+        For Each x In p(""none"")
+            Console.WriteLine(""none"" & x)
+        Next
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
