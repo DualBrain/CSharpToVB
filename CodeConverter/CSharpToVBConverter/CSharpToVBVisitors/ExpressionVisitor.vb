@@ -416,13 +416,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim parameter As ExpressionSyntax = Factory.IdentifierName(parameterName).WithTrailingTrivia(SpaceTrivia)
                 ' the right side goes in as an argument, so that the lambda doesn't capture anything (VB can't capture ByRef parameters)
                 Dim right As ExpressionSyntax = DirectCast(node.Right.Accept(Me), ExpressionSyntax)
+                If IsAscWCall(right.WithoutTrivia) Then
+                    ' h ^= c with an unsigned left side: the character code has to be unsigned too
+                    Select Case leftType.SpecialType
+                        Case SpecialType.System_UInt64
+                            right = Factory.ParseExpression($"CULng({right.WithoutTrivia})")
+                        Case SpecialType.System_UInt32
+                            right = Factory.ParseExpression($"CUInt({right.WithoutTrivia})")
+                        Case SpecialType.System_Int64
+                            right = Factory.ParseExpression($"CLng({right.WithoutTrivia})")
+                    End Select
+                End If
                 Dim operand As ExpressionSyntax = Factory.IdentifierName("__operand")
                 Dim update As StatementSyntax = If(Me.TryWrapUncheckedCompound(node, parameter, operand, skipRepeatable:=True), Me.MakeAssignmentStatement(node, parameter, operand))
                 If TypeOf update IsNot AssignmentStatementSyntax Then
                     Return Nothing
                 End If
                 _inlineCompoundHelperMarkers.Add(node.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault())
-                Dim lambda As ExpressionSyntax = Factory.ParseExpression($"Function({parameterName}, __operand)" & vbCrLf & update.WithoutTrivia.ToString.Replace(parameterName & "&=", parameterName & " &=", StringComparison.Ordinal) & vbCrLf & $"Return {parameterName}" & vbCrLf & "End Function")
+                Dim lambda As ExpressionSyntax = Factory.ParseExpression($"Function({parameterName}, __operand)" & vbCrLf & update.NormalizeWhitespace().ToString().Replace(parameterName & "&=", parameterName & " &=", StringComparison.Ordinal) & vbCrLf & $"Return {parameterName}" & vbCrLf & "End Function")
                 Return Factory.InvocationExpression(Factory.IdentifierName("__InlineCompoundHelper"),
                                                     Factory.ArgumentList(Factory.SeparatedList(New ArgumentSyntax() {
                                                         Factory.SimpleArgument(DirectCast(node.Left.Accept(Me), ExpressionSyntax).WithoutTrivia),
@@ -567,7 +578,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Dim charKind As VB.SyntaxKind = If(kind = VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.AddExpression, VB.SyntaxKind.SubtractExpression)
                     Dim charCode As ExpressionSyntax = Factory.BinaryExpression(charKind, FactoryAscW(leftNode.WithoutTrivia), charKind.GetOperatorToken(isReferenceType:=False), charRight)
-                    Return Factory.SimpleAssignmentStatement(leftNode, Factory.ParseExpression($"ChrW({charCode})"))
+                    Return Factory.SimpleAssignmentStatement(leftNode, Factory.ParseExpression(Me.ChrWText(node, charCode.ToString)))
                 End If
                 If kind = VB.SyntaxKind.AddAssignmentStatement Then
                     If rightNode.IsKind(VB.SyntaxKind.ObjectCreationExpression) Then
@@ -3354,7 +3365,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             kind = If(kind = VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.AddExpression, VB.SyntaxKind.SubtractExpression)
                             ' the next character is ChrW(AscW(c) + 1)
                             Dim codePoint As ExpressionSyntax = Factory.BinaryExpression(kind, FactoryAscW(leftExpr.WithoutTrivia), kind.GetOperatorToken(isReferenceType:=False), OneExpression)
-                            Dim mathExpression As ExpressionSyntax = Factory.ParseExpression($"ChrW({codePoint})").WithTriviaFrom(leftExpr)
+                            Dim mathExpression As ExpressionSyntax = Factory.ParseExpression(Me.ChrWText(node, codePoint.ToString)).WithTriviaFrom(leftExpr)
                             Return Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
                                                                leftExpr,
                                                                EqualsToken,
@@ -3455,7 +3466,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim codePoint As ExpressionSyntax = Factory.BinaryExpression(stepKind, FactoryAscW(vbOperandExpression.WithoutTrivia), stepKind.GetOperatorToken(isReferenceType:=False), OneExpression)
                     Return Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
                                                        vbOperandExpression.WithoutTrivia, EqualsToken,
-                                                       Factory.ParseExpression($"ChrW({codePoint})")).WithConvertedTriviaFrom(node)
+                                                       Factory.ParseExpression(Me.ChrWText(node, codePoint.ToString))).WithConvertedTriviaFrom(node)
                 End If
                 If TypeOf node.Parent Is CSS.ExpressionStatementSyntax Then
                     Return Factory.AssignmentStatement(kind,

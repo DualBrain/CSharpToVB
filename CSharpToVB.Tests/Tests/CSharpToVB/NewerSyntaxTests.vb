@@ -13002,6 +13002,127 @@ public class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub UncheckedCharIncrement()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    static char[] marks = { 'a', '\uffff' };
+    static int Idx() { return 1; }
+
+    public static void Main()
+    {
+        char top = '\uffff';
+        char bottom = '\0';
+        ulong hash = 14695981039346656037UL;
+        uint small = 17;
+        unchecked
+        {
+            top++;
+            bottom--;
+            Console.WriteLine((int)top + "" "" + (int)bottom);
+            top = '\uffff';
+            top += (char)2;
+            Console.WriteLine((int)top);
+            marks[1]++;
+            Console.WriteLine((int)marks[1]);
+            char c = 'x';
+            ulong h2 = (hash ^= c);
+            uint h3 = (small |= c);
+            Console.WriteLine(h2 + "" "" + h3);
+            Console.WriteLine(hash == h2);
+        }
+        char normal = 'a';
+        normal++;
+        Console.WriteLine(normal);
+    }
+}",
+"Public Class Program
+
+    Shared marks As Char() = {""a""c, ChrW(&Hffff)}
+
+    Private Shared Function Idx() As Integer
+        Return 1
+    End Function
+
+    Public Shared Sub Main()
+        Dim top = ChrW(&Hffff)
+        Dim bottom = Microsoft.VisualBasic.ControlChars.NullChar
+        Dim hash = 14695981039346656037UL
+        Dim small As UInteger = 17UI
+        top = ChrW((AscW(top) + 1) And &HFFFFI)
+        bottom = ChrW((AscW(bottom) - 1) And &HFFFFI)
+        Console.WriteLine(AscW(top) & "" "" & AscW(bottom))
+        top = ChrW(&Hffff)
+        top = ChrW((AscW(top) + 2) And &HFFFFI)
+        Console.WriteLine(AscW(top))
+        marks(1) = ChrW((AscW(marks(1)) + 1) And &HFFFFI)
+        Console.WriteLine(AscW(marks(1)))
+        Dim c = ""x""c
+        hash = hash Xor CULng(AscW(c))
+        Dim h2 As ULong = hash
+        small = small Or CUInt(AscW(c))
+        Dim h3 As UInteger = small
+        Console.WriteLine(h2 & "" "" & h3)
+        Console.WriteLine(hash = h2)
+        Dim normal = ""a""c
+        normal = ChrW(AscW(normal) + 1)
+        Console.WriteLine(normal)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CompoundAssignmentCharOperand()
+            TestConversionCSharpToVisualBasic("using System;
+
+public class Program
+{
+    public static void Main()
+    {
+        ulong hash = 1469598103934665603UL;
+        uint small = 17;
+        long signed = 5;
+        char c = 'x';
+        bool flag = hash > 0;
+        ulong a = flag ? (hash ^= c) : 0UL;
+        uint b = flag ? (small |= c) : 0u;
+        long d = flag ? (signed &= c) : 0L;
+        Console.WriteLine(a + "" "" + b + "" "" + d);
+    }
+}",
+"Public Class Program
+
+    Public Shared Sub Main()
+        Dim hash = 1469598103934665603UL
+        Dim small As UInteger = 17UI
+        Dim signed As Long = 5
+        Dim c = ""x""c
+        Dim flag = hash > 0UL
+        Dim a As ULong = If(flag, __InlineCompoundHelper(hash, CULng(AscW(c)), Function(__current, __operand)
+                                                                                   __current = __current Xor __operand
+                                                                                   Return __current
+                                                                               End Function), 0UL)
+        Dim b As UInteger = If(flag, __InlineCompoundHelper(small, CUInt(AscW(c)), Function(__current, __operand)
+                                                                                       __current = __current Or __operand
+                                                                                       Return __current
+                                                                                   End Function), 0UI)
+        Dim d As Long = If(flag, __InlineCompoundHelper(signed, CLng(AscW(c)), Function(__current, __operand)
+                                                                                   __current = __current And __operand
+                                                                                   Return __current
+                                                                               End Function), 0L)
+        Console.WriteLine(a & "" "" & b & "" "" & d)
+    End Sub
+
+    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate an inline compound assignment in VB!"")>
+    Private Shared Function __InlineCompoundHelper(Of T, U)(ByRef target As T, operand As U, update As Func(Of T, U, T)) As T
+        target = update(target, operand)
+        Return target
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

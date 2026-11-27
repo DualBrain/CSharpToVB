@@ -145,6 +145,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return $"If({String.Join(" AndAlso ", conditions)}, New {VbTypeName(shape)}?({value}), Nothing)"
             End Function
 
+            ''' <summary>
+            ''' ChrW of a code point, which wraps around inside unchecked code (ChrW(65536) throws).
+            ''' </summary>
+            Friend Function ChrWText(node As SyntaxNode, codePoint As String) As String
+                Return If(IsInUncheckedContext(node), $"ChrW(({codePoint}) And &HFFFFI)", $"ChrW({codePoint})")
+            End Function
+
             Private Shared Function MaskText(bits As Integer, unsigned As Boolean) As String
                 Dim digits As String = New String("F"c, bits \ 4)
                 Return $"&H{digits}{If(unsigned, "UL", "L")}"
