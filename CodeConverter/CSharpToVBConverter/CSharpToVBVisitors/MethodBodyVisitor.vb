@@ -2549,7 +2549,81 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Unsafe statement", commentOutOriginalStatements:=True))
             End Function
 
+            ''' <summary>
+            ''' Whether the body of a using statement can be left by a jump: return, goto, or a break or continue that belongs to a statement around the using.
+            ''' </summary>
+            Private Shared Function JumpsOutOfUsing(node As CSS.UsingStatementSyntax) As Boolean
+                For Each statement As CSS.StatementSyntax In node.Statement.DescendantNodesAndSelf(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.StatementSyntax)()
+                    If TypeOf statement Is CSS.ReturnStatementSyntax OrElse TypeOf statement Is CSS.GotoStatementSyntax OrElse TypeOf statement Is CSS.YieldStatementSyntax Then
+                        Return True
+                    End If
+                    Dim isBreak As Boolean = TypeOf statement Is CSS.BreakStatementSyntax
+                    If isBreak OrElse TypeOf statement Is CSS.ContinueStatementSyntax Then
+                        Dim owner As Microsoft.CodeAnalysis.SyntaxNode = statement.Ancestors().TakeWhile(Function(a As Microsoft.CodeAnalysis.SyntaxNode) a IsNot node).FirstOrDefault(
+                            Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.WhileStatementSyntax OrElse TypeOf a Is CSS.DoStatementSyntax OrElse TypeOf a Is CSS.ForStatementSyntax OrElse
+                                TypeOf a Is CSS.ForEachStatementSyntax OrElse TypeOf a Is CSS.ForEachVariableStatementSyntax OrElse (isBreak AndAlso TypeOf a Is CSS.SwitchStatementSyntax))
+                        If owner Is Nothing Then
+                            Return True
+                        End If
+                    End If
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' VB has no Await Using. The resources are declared and their DisposeAsync is awaited after a Try block that holds the body.
+            ''' </summary>
+            Private Function ConvertAwaitUsing(node As CSS.UsingStatementSyntax) As SyntaxList(Of StatementSyntax)
+                Dim result As New List(Of StatementSyntax)
+                Dim resources As New List(Of (name As String, isValueType As Boolean))
+                Dim leadingTrivia As SyntaxTriviaList = node.GetLeadingTrivia.ConvertTriviaList()
+                If node.Declaration IsNot Nothing Then
+                    result.AddRange(Me.VisitVariableDeclaration(node.Declaration))
+                    For Each variable As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
+                        Dim variableType As ITypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)?.Type
+                        resources.Add((_nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText, variableType IsNot Nothing AndAlso variableType.IsValueType))
+                    Next
+                Else
+                    Dim resourceName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "resource", _nodesVisitor._usedIdentifiers)
+                    Dim resourceType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                    result.Add(Factory.ParseExecutableStatement($"Dim {resourceName} = {DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia}").WithTrailingEol)
+                    resources.Add((resourceName, resourceType IsNot Nothing AndAlso resourceType.IsValueType))
+                End If
+                Dim openBraceLeadingTrivia As New SyntaxTriviaList
+                Dim closingBraceTrailingTrivia As New SyntaxTriviaList
+                Dim inner As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
+                ' Await isn't allowed in a Finally block. A body that can't leave by a jump takes the exception out of the Try, disposes, and throws it again,
+                ' one that can leaves the disposing to the Finally block, that has to wait for it
+                Dim jumpsOut As Boolean = Me.JumpsOutOfUsing(node)
+                For index As Integer = resources.Count - 1 To 0 Step -1
+                    Dim resource As (name As String, isValueType As Boolean) = resources(index)
+                    Dim guarded As String = If(resource.isValueType, "", $"If {resource.name} IsNot Nothing Then{vbCrLf}")
+                    Dim guardEnd As String = If(resource.isValueType, "", $"End If{vbCrLf}")
+                    Dim text As String
+                    If jumpsOut Then
+                        text = $"Try{vbCrLf}Placeholder(){vbCrLf}Finally{vbCrLf}{guarded}{resource.name}.DisposeAsync().GetAwaiter().GetResult(){vbCrLf}{guardEnd}End Try{vbCrLf}"
+                    Else
+                        Dim pendingName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "pending", _nodesVisitor._usedIdentifiers)
+                        Dim failureName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "failure", _nodesVisitor._usedIdentifiers)
+                        text = $"Dim {pendingName} As Exception = Nothing{vbCrLf}Try{vbCrLf}Placeholder(){vbCrLf}Catch {failureName} As Exception{vbCrLf}{pendingName} = {failureName}{vbCrLf}End Try{vbCrLf}" &
+                               $"{guarded}Await {resource.name}.DisposeAsync(){vbCrLf}{guardEnd}" &
+                               $"If {pendingName} IsNot Nothing Then{vbCrLf}System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture({pendingName}).Throw(){vbCrLf}End If{vbCrLf}"
+                    End If
+                    Dim template As VBS.MethodBlockSyntax = DirectCast(Factory.ParseCompilationUnit($"Async Sub T(){vbCrLf}{text}End Sub{vbCrLf}").DescendantNodes().First(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is VBS.MethodBlockSyntax), VBS.MethodBlockSyntax)
+                    Dim placeholder As StatementSyntax = template.DescendantNodes().OfType(Of ExpressionStatementSyntax).First(Function(st As ExpressionStatementSyntax) st.ToString.Trim = "Placeholder()")
+                    inner = template.ReplaceNode(placeholder, inner.Select(Function(st As StatementSyntax) st.WithTrailingEol)).Statements
+                Next
+                result.AddRange(inner)
+                If result.Count > 0 Then
+                    result(0) = result(0).WithPrependedLeadingTrivia(leadingTrivia)
+                End If
+                Return Factory.List(result)
+            End Function
+
             Public Overrides Function VisitUsingStatement(node As CSS.UsingStatementSyntax) As SyntaxList(Of StatementSyntax)
+                If node.AwaitKeyword.IsKind(CS.SyntaxKind.AwaitKeyword) Then
+                    Return Me.ConvertAwaitUsing(node)
+                End If
                 Dim usingStmt As UsingStatementSyntax
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList

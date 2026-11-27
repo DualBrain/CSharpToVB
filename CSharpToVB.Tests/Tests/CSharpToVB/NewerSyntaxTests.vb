@@ -14381,6 +14381,306 @@ Module Program
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub AwaitUsingConversion()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+
+public class Res : IAsyncDisposable
+{
+    private readonly string _name;
+    public Res(string name) { _name = name; Console.WriteLine(""open "" + name); }
+    public string Name => _name;
+    public async ValueTask DisposeAsync()
+    {
+        await Task.Delay(1);
+        Console.WriteLine(""close "" + _name);
+    }
+}
+
+public struct Slot : IAsyncDisposable
+{
+    public ValueTask DisposeAsync()
+    {
+        Console.WriteLine(""close slot"");
+        return default;
+    }
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        Run().GetAwaiter().GetResult();
+    }
+
+    static async Task<int> Early(int n)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            await using (var r = new Res(""r"" + i))
+            {
+                if (i == 1) continue;
+                if (i == n) return i;
+                Console.WriteLine(""body "" + i);
+            }
+        }
+        return -1;
+    }
+
+    static async Task Run()
+    {
+        Console.WriteLine(await Early(2));
+        await using (var a = new Res(""a""))
+        {
+            Console.WriteLine(""using "" + a.Name);
+        }
+        await using (var b = new Res(""b""))
+        await using (var c = new Res(""c""))
+        {
+            Console.WriteLine(""using "" + b.Name + c.Name);
+        }
+        await using (new Res(""d""))
+        {
+            Console.WriteLine(""anonymous"");
+        }
+        await using (var s = new Slot())
+        {
+            Console.WriteLine(""struct"");
+        }
+        try
+        {
+            await using (var e = new Res(""e""))
+            {
+                throw new InvalidOperationException(""boom"");
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.WriteLine(""caught "" + ex.Message);
+        }
+        await using (Res f = null)
+        {
+            Console.WriteLine(""null"");
+        }
+        await using (Res g = new Res(""g""), h = new Res(""h""))
+        {
+            Console.WriteLine(""two"");
+        }
+    }
+}",
+"Imports System.Threading.Tasks
+
+Public Class Res
+    Implements IAsyncDisposable
+
+    Private Async Function DisposeAsyncCore() As Task
+        Await Task.Delay(1)
+        Console.WriteLine(""close "" & _name)
+    End Function
+
+    Private ReadOnly _name As String
+
+    Public Sub New(name As String)
+        _name = name
+        Console.WriteLine(""open "" & name)
+    End Sub
+
+    Public ReadOnly Property Name As String
+        Get
+            Return _name
+        End Get
+    End Property
+
+    Public Function DisposeAsync() As ValueTask Implements System.IAsyncDisposable.DisposeAsync
+        Return New ValueTask(DisposeAsyncCore())
+    End Function
+End Class
+
+Public Structure Slot
+    Implements IAsyncDisposable
+
+    Public Function DisposeAsync() As ValueTask Implements System.IAsyncDisposable.DisposeAsync
+        Console.WriteLine(""close slot"")
+        Return CType(Nothing, ValueTask)
+    End Function
+
+End Structure
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Run().GetAwaiter().GetResult()
+    End Sub
+
+    Private Shared Async Function Early(n As Integer) As Task(Of Integer)
+        For i As Integer = 0 To 3 - 1
+            Dim r = New Res(""r"" & i)
+            Try
+                If i = 1 Then
+                    Continue For
+                End If
+
+                If i = n Then
+                    Return i
+                End If
+
+                Console.WriteLine(""body "" & i)
+            Finally
+                If r IsNot Nothing Then
+                    r.DisposeAsync().GetAwaiter().GetResult()
+                End If
+            End Try
+        Next
+
+        Return -1
+    End Function
+
+    Private Shared Async Function Run() As Task
+        Console.WriteLine(Await Early(2))
+        Dim a = New Res(""a"")
+        Dim pending As Exception = Nothing
+        Try
+            Console.WriteLine(""using "" & a.Name)
+        Catch failure As Exception
+            pending = failure
+        End Try
+
+        If a IsNot Nothing Then
+            Await a.DisposeAsync()
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        Dim b = New Res(""b"")
+        Dim pending2 As Exception = Nothing
+        Try
+            Dim c = New Res(""c"")
+            Dim pending1 As Exception = Nothing
+            Try
+                Console.WriteLine(""using "" & b.Name & c.Name)
+            Catch failure1 As Exception
+                pending1 = failure1
+            End Try
+
+            If c IsNot Nothing Then
+                Await c.DisposeAsync()
+            End If
+
+            If pending1 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+            End If
+        Catch failure2 As Exception
+            pending2 = failure2
+        End Try
+
+        If b IsNot Nothing Then
+            Await b.DisposeAsync()
+        End If
+
+        If pending2 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending2).Throw()
+        End If
+
+        Dim resource = New Res(""d"")
+        Dim pending3 As Exception = Nothing
+        Try
+            Console.WriteLine(""anonymous"")
+        Catch failure3 As Exception
+            pending3 = failure3
+        End Try
+
+        If resource IsNot Nothing Then
+            Await resource.DisposeAsync()
+        End If
+
+        If pending3 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending3).Throw()
+        End If
+
+        Dim s = New Slot
+        Dim pending4 As Exception = Nothing
+        Try
+            Console.WriteLine(""struct"")
+        Catch failure4 As Exception
+            pending4 = failure4
+        End Try
+
+        Await s.DisposeAsync()
+        If pending4 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending4).Throw()
+        End If
+
+        Try
+            Dim e = New Res(""e"")
+            Dim pending5 As Exception = Nothing
+            Try
+                Throw New InvalidOperationException(""boom"")
+            Catch failure5 As Exception
+                pending5 = failure5
+            End Try
+
+            If e IsNot Nothing Then
+                Await e.DisposeAsync()
+            End If
+
+            If pending5 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending5).Throw()
+            End If
+        Catch ex As InvalidOperationException
+            Console.WriteLine(""caught "" & ex.Message)
+        End Try
+
+        Dim f As Res = Nothing
+        Dim pending6 As Exception = Nothing
+        Try
+            Console.WriteLine(""null"")
+        Catch failure6 As Exception
+            pending6 = failure6
+        End Try
+
+        If f IsNot Nothing Then
+            Await f.DisposeAsync()
+        End If
+
+        If pending6 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending6).Throw()
+        End If
+
+        Dim g As Res = New Res(""g""), h As Res = New Res(""h"")
+        Dim pending8 As Exception = Nothing
+        Try
+            Dim pending7 As Exception = Nothing
+            Try
+                Console.WriteLine(""two"")
+            Catch failure7 As Exception
+                pending7 = failure7
+            End Try
+
+            If h IsNot Nothing Then
+                Await h.DisposeAsync()
+            End If
+
+            If pending7 IsNot Nothing Then
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending7).Throw()
+            End If
+        Catch failure8 As Exception
+            pending8 = failure8
+        End Try
+
+        If g IsNot Nothing Then
+            Await g.DisposeAsync()
+        End If
+
+        If pending8 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending8).Throw()
+        End If
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

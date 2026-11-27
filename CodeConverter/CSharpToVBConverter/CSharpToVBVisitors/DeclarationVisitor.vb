@@ -988,6 +988,45 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 node.GetAncestor(Of CSS.TypeDeclarationSyntax)().AddMarker(block, StatementHandlingOption.AddMethod, True)
             End Sub
 
+            ''' <summary>
+            ''' An async method that overrides or implements a member has to keep its ValueTask return type.
+            ''' </summary>
+            Private Function MustKeepValueTask(node As CSS.MethodDeclarationSyntax) As Boolean
+                Dim symbol As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
+                If symbol Is Nothing Then
+                    Return False
+                End If
+                If symbol.IsOverride OrElse symbol.ExplicitInterfaceImplementations.Any Then
+                    Return True
+                End If
+                Return symbol.ContainingType.AllInterfaces.SelectMany(Function(i As INamedTypeSymbol) i.GetMembers()).Any(
+                    Function(m As ISymbol) SymbolEqualityComparer.Default.Equals(symbol.ContainingType.FindImplementationForInterfaceMember(m), symbol))
+            End Function
+
+            ''' <summary>
+            ''' VB can't make a method that returns a ValueTask Async. The method hands out the ValueTask of a private Async function that holds the body.
+            ''' </summary>
+            Private Function WrapValueTaskMethod(node As CSS.MethodDeclarationSyntax, methodBlock As VBS.MethodBlockSyntax) As VBS.MethodBlockSyntax
+                Dim header As VBS.MethodStatementSyntax = DirectCast(methodBlock.SubOrFunctionStatement, VBS.MethodStatementSyntax)
+                Dim asClause As VBS.SimpleAsClauseSyntax = DirectCast(header.AsClause, VBS.SimpleAsClauseSyntax)
+                Dim returnTypeText As String = asClause.Type.WithoutTrivia.ToString
+                Dim coreName As String = header.Identifier.ValueText & "Core"
+                Dim kept As SyntaxTokenList = Factory.TokenList(header.Modifiers.Where(Function(m As SyntaxToken) m.IsKind(VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.AsyncKeyword)))
+                kept = kept.Insert(0, Factory.Token(VB.SyntaxKind.PrivateKeyword).WithTrailingTrivia(SpaceTrivia))
+                Dim coreType As VBS.TypeSyntax = Factory.ParseTypeName(Regex.Replace(returnTypeText, "(^|\.)ValueTask(\(|$)", "$1Task$2")).WithTriviaFrom(asClause.Type)
+                Dim coreHeader As VBS.MethodStatementSyntax = header.WithModifiers(kept).WithIdentifier(Factory.Identifier(coreName)).WithAsClause(asClause.WithType(coreType)).
+                    WithImplementsClause(Nothing).WithHandlesClause(Nothing).WithAttributeLists(Nothing).WithoutLeadingTrivia
+                Dim coreBlock As VBS.MethodBlockSyntax = methodBlock.WithSubOrFunctionStatement(coreHeader)
+                Dim typeArguments As String = If(header.TypeParameterList Is Nothing, "", "(Of " & String.Join(", ", header.TypeParameterList.Parameters.Select(Function(t As VBS.TypeParameterSyntax) t.Identifier.ValueText)) & ")")
+                Dim arguments As String = String.Join(", ", header.ParameterList.Parameters.Select(Function(pr As VBS.ParameterSyntax) pr.Identifier.Identifier.ValueText))
+                Dim wrapperType As String = If(returnTypeText.Contains("(Of "), "New " & returnTypeText.Substring(returnTypeText.IndexOf("ValueTask", StringComparison.Ordinal)), "New ValueTask")
+                Dim wrapperHeader As VBS.MethodStatementSyntax = header.WithModifiers(Factory.TokenList(header.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.AsyncKeyword))))
+                Dim wrapper As VBS.MethodBlockSyntax = methodBlock.WithSubOrFunctionStatement(wrapperHeader).WithStatements(
+                    Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ParseExecutableStatement($"Return {wrapperType}({coreName}{typeArguments}({arguments})){vbCrLf}")))
+                node.GetAncestor(Of CSS.TypeDeclarationSyntax)().AddMarker(coreBlock.WithLeadingTrivia(Factory.TriviaList(VbEolTrivia)), StatementHandlingOption.AddMethod, True)
+                Return wrapper
+            End Function
+
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim savedChannel As String = _asyncIteratorChannel
                 Dim channelName As String = If(Me.IsAsyncStreamIterator(node), Me.GetUniqueVariableNameInScope(node, "channel", _usedIdentifiers), Nothing)
@@ -1010,7 +1049,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If methodBlock IsNot Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) Then
                     Dim asClause As VBS.SimpleAsClauseSyntax = TryCast(methodBlock.SubOrFunctionStatement.AsClause, VBS.SimpleAsClauseSyntax)
                     Dim returnTypeText As String = asClause?.Type.ToString
-                    If returnTypeText IsNot Nothing AndAlso Regex.IsMatch(returnTypeText, "(^|\.)ValueTask(\(|$)") Then
+                    If returnTypeText IsNot Nothing AndAlso Regex.IsMatch(returnTypeText, "(^|\.)ValueTask(\(|$)") AndAlso Me.MustKeepValueTask(node) Then
+                        convertedMethod = Me.WrapValueTaskMethod(node, methodBlock)
+                        methodBlock = DirectCast(convertedMethod, VBS.MethodBlockSyntax)
+                    ElseIf returnTypeText IsNot Nothing AndAlso Regex.IsMatch(returnTypeText, "(^|\.)ValueTask(\(|$)") Then
                         Dim newType As VBS.TypeSyntax = Factory.ParseTypeName(Regex.Replace(returnTypeText, "(^|\.)ValueTask(\(|$)", "$1Task$2")).WithTriviaFrom(asClause.Type)
                         methodBlock = methodBlock.ReplaceNode(asClause, asClause.WithType(newType))
                         convertedMethod = methodBlock.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic can't make a ValueTask method Async, the return type was changed to Task."), VbEolTrivia))
