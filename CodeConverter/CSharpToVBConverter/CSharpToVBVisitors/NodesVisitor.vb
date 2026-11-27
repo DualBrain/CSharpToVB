@@ -100,7 +100,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If expressionType.SpecialType <> SpecialType.None OrElse expressionType.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
                     Return False
                 End If
-                Return expressionType.TypeKind = TypeKind.Struct OrElse expressionType.TypeKind = TypeKind.Class OrElse expressionType.TypeKind = TypeKind.Enum OrElse expressionType.TypeKind = TypeKind.Interface
+                Return expressionType.TypeKind = TypeKind.Struct OrElse expressionType.TypeKind = TypeKind.Class OrElse expressionType.TypeKind = TypeKind.Enum OrElse expressionType.TypeKind = TypeKind.Interface OrElse expressionType.TypeKind = TypeKind.TypeParameter
             End Function
 
             Friend Function IsStringExpression(expression As CSS.ExpressionSyntax) As Boolean

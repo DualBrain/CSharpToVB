@@ -1,0 +1,180 @@
+﻿' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports Microsoft.CodeAnalysis
+Imports CS = Microsoft.CodeAnalysis.CSharp
+Imports CSS = Microsoft.CodeAnalysis.CSharp.Syntax
+Imports Factory = Microsoft.CodeAnalysis.VisualBasic.SyntaxFactory
+Imports VB = Microsoft.CodeAnalysis.VisualBasic
+Imports VBS = Microsoft.CodeAnalysis.VisualBasic.Syntax
+
+Namespace CSharpToVBConverter.CSharpToVBVisitors
+
+    Partial Public Class CSharpConverter
+
+        Partial Friend Class NodesVisitor
+
+            ''' <summary>
+            ''' A variable of the method around a generic local function, the method it becomes gets it as a parameter.
+            ''' </summary>
+            Friend NotInheritable Class HoistedCapture
+                Friend ReadOnly Name As String
+                Friend ReadOnly VbType As String
+
+                Friend Sub New(name As String, vbType As String)
+                    Me.Name = name
+                    Me.VbType = vbType
+                End Sub
+            End Class
+
+            Private ReadOnly _hoistedLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, List(Of HoistedCapture))
+
+            ''' <summary>
+            ''' A generic local function can't be a lambda, so it becomes a method of the type. That works when it only reads the variables
+            ''' of the method around it (they become parameters, every call passes them) and doesn't use that method's type parameters.
+            ''' Returns False when it can't be done, the captures are empty when it needs none.
+            ''' </summary>
+            Friend Function TryGetHoistedLocalFunction(node As CSS.LocalFunctionStatementSyntax, ByRef captures As List(Of HoistedCapture)) As Boolean
+                If _hoistedLocalFunctions.TryGetValue(node, captures) Then
+                    Return captures IsNot Nothing
+                End If
+                captures = Me.FindHoistedCaptures(node)
+                _hoistedLocalFunctions(node) = captures
+                Return captures IsNot Nothing
+            End Function
+
+            ''' <summary>
+            ''' The captures to pass at a call of the local function when it was moved to a method, Nothing when it is not a method now.
+            ''' </summary>
+            Friend Function GetHoistedCapturesForCall(symbol As IMethodSymbol) As List(Of HoistedCapture)
+                If symbol Is Nothing OrElse symbol.MethodKind <> MethodKind.LocalFunction Then
+                    Return Nothing
+                End If
+                Dim declaration As CSS.LocalFunctionStatementSyntax = TryCast(symbol.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
+                Dim captures As List(Of HoistedCapture) = Nothing
+                If declaration Is Nothing OrElse declaration.TypeParameterList Is Nothing OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
+                    Return Nothing
+                End If
+                Return captures
+            End Function
+
+            Private Function FindHoistedCaptures(node As CSS.LocalFunctionStatementSyntax) As List(Of HoistedCapture)
+                Dim member As CSS.MemberDeclarationSyntax = node.GetAncestor(Of CSS.MemberDeclarationSyntax)()
+                If TypeOf node.Parent Is CSS.GlobalStatementSyntax OrElse node.GetAncestor(Of CSS.TypeDeclarationSyntax)() Is Nothing OrElse member Is Nothing Then
+                    Return Nothing
+                End If
+                Dim ownSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node)
+                If ownSymbol Is Nothing Then
+                    Return Nothing
+                End If
+
+                ' a type parameter or another local function of the method around it
+                For Each name As CSS.IdentifierNameSyntax In node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)
+                    Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
+                    Dim typeParameter As ITypeParameterSymbol = TryCast(used, ITypeParameterSymbol)
+                    If typeParameter IsNot Nothing AndAlso typeParameter.TypeParameterKind = TypeParameterKind.Method AndAlso Not SymbolEqualityComparer.Default.Equals(typeParameter.DeclaringMethod, ownSymbol) Then
+                        Return Nothing
+                    End If
+                    Dim usedMethod As IMethodSymbol = TryCast(used, IMethodSymbol)
+                    If usedMethod IsNot Nothing AndAlso usedMethod.MethodKind = MethodKind.LocalFunction AndAlso Not SymbolEqualityComparer.Default.Equals(usedMethod.OriginalDefinition, ownSymbol) Then
+                        Return Nothing
+                    End If
+                Next
+
+                ' it can only be called, a method group or a delegate would have to carry the captured values
+                For Each simpleName As CSS.SimpleNameSyntax In member.DescendantNodes().OfType(Of CSS.SimpleNameSyntax)
+                    Dim used As ISymbol = _semanticModel.GetSymbolInfo(simpleName).Symbol
+                    If used IsNot Nothing AndAlso SymbolEqualityComparer.Default.Equals(used.OriginalDefinition, ownSymbol) Then
+                        Dim invocation As CSS.InvocationExpressionSyntax = TryCast(simpleName.Parent, CSS.InvocationExpressionSyntax)
+                        If invocation Is Nothing OrElse invocation.Expression IsNot simpleName Then
+                            Return Nothing
+                        End If
+                    End If
+                Next
+
+                Dim captures As New List(Of HoistedCapture)
+                ' the variables and parameters of the method around it that the function uses, in the order it uses them
+                Dim capturedSymbols As New List(Of ISymbol)
+                For Each name As CSS.IdentifierNameSyntax In node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)
+                    Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
+                    If (TypeOf used Is ILocalSymbol OrElse TypeOf used Is IParameterSymbol) AndAlso Not capturedSymbols.Contains(used, SymbolEqualityComparer.Default) AndAlso
+                       Not used.Locations.Any(Function(l As Location) l.IsInSource AndAlso l.SourceTree Is node.SyntaxTree AndAlso node.Span.Contains(l.SourceSpan)) Then
+                        capturedSymbols.Add(used)
+                    End If
+                Next
+                For Each captured As ISymbol In capturedSymbols
+                    Dim parameter As IParameterSymbol = TryCast(captured, IParameterSymbol)
+                    If parameter IsNot Nothing AndAlso parameter.IsThis Then
+                        Continue For
+                    End If
+                    Dim variableType As ITypeSymbol
+                    If parameter IsNot Nothing Then
+                        If parameter.RefKind <> RefKind.None Then
+                            Return Nothing
+                        End If
+                        variableType = parameter.Type
+                    ElseIf TypeOf captured Is ILocalSymbol AndAlso Not DirectCast(captured, ILocalSymbol).IsRef Then
+                        variableType = DirectCast(captured, ILocalSymbol).Type
+                    Else
+                        Return Nothing
+                    End If
+                    If variableType.IsErrorType OrElse variableType.IsAnonymousType OrElse variableType.TypeKind = TypeKind.Dynamic Then
+                        Return Nothing
+                    End If
+                    ' a value that can change would be read when the function is called instead of when it runs
+                    If Me.IsAssignedIn(member, captured) Then
+                        Return Nothing
+                    End If
+                    Dim use As CSS.IdentifierNameSyntax = node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).FirstOrDefault(
+                        Function(i As CSS.IdentifierNameSyntax) SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(i).Symbol, captured))
+                    If use Is Nothing Then
+                        Return Nothing
+                    End If
+                    If variableType.IsReferenceType Then
+                        variableType = variableType.WithNullableAnnotation(NullableAnnotation.None)
+                    End If
+                    Dim typeText As String = If(variableType.IsTupleType, variableType.ToString.ConvertCsStringToName.ToString, variableType.ConvertToType.ToString)
+                    captures.Add(New HoistedCapture(Me.ConvertIdentifierName(use).WithoutTrivia.ToString, typeText.Trim))
+                Next
+                Return captures
+            End Function
+
+            ''' <summary>
+            ''' True when the variable is given a value anywhere in the member after it was declared
+            ''' </summary>
+            Private Function IsAssignedIn(member As CSS.MemberDeclarationSyntax, variable As ISymbol) As Boolean
+                Dim refersToVariable As Func(Of Microsoft.CodeAnalysis.SyntaxNode, Boolean) =
+                    Function(target As Microsoft.CodeAnalysis.SyntaxNode) target.DescendantNodesAndSelf().OfType(Of CSS.IdentifierNameSyntax).Any(
+                        Function(i As CSS.IdentifierNameSyntax) SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(i).Symbol, variable))
+                For Each descendant As Microsoft.CodeAnalysis.SyntaxNode In member.DescendantNodes()
+                    Select Case True
+                        Case TypeOf descendant Is CSS.AssignmentExpressionSyntax
+                            If refersToVariable(DirectCast(descendant, CSS.AssignmentExpressionSyntax).Left) Then
+                                Return True
+                            End If
+                        Case TypeOf descendant Is CSS.PrefixUnaryExpressionSyntax
+                            Dim prefix As CSS.PrefixUnaryExpressionSyntax = DirectCast(descendant, CSS.PrefixUnaryExpressionSyntax)
+                            If (prefix.IsKind(CS.SyntaxKind.PreIncrementExpression) OrElse prefix.IsKind(CS.SyntaxKind.PreDecrementExpression)) AndAlso refersToVariable(prefix.Operand) Then
+                                Return True
+                            End If
+                        Case TypeOf descendant Is CSS.PostfixUnaryExpressionSyntax
+                            Dim postfix As CSS.PostfixUnaryExpressionSyntax = DirectCast(descendant, CSS.PostfixUnaryExpressionSyntax)
+                            If (postfix.IsKind(CS.SyntaxKind.PostIncrementExpression) OrElse postfix.IsKind(CS.SyntaxKind.PostDecrementExpression)) AndAlso refersToVariable(postfix.Operand) Then
+                                Return True
+                            End If
+                        Case TypeOf descendant Is CSS.ArgumentSyntax
+                            Dim argument As CSS.ArgumentSyntax = DirectCast(descendant, CSS.ArgumentSyntax)
+                            If Not argument.RefKindKeyword.IsKind(CS.SyntaxKind.None) AndAlso refersToVariable(argument.Expression) Then
+                                Return True
+                            End If
+                    End Select
+                Next
+                Return False
+            End Function
+
+        End Class
+
+    End Class
+
+End Namespace

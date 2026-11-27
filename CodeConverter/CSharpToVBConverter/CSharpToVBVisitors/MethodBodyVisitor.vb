@@ -1883,37 +1883,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private ReadOnly _localIteratorChannels As New Dictionary(Of CSS.LocalFunctionStatementSyntax, String)
 
-            ''' <summary>
-            ''' A generic local function can only become a method of the type when it doesn't use the variables or type parameters of the method around it.
-            ''' </summary>
-            Private Function CanMoveLocalFunctionToMethod(node As CSS.LocalFunctionStatementSyntax) As Boolean
-                If TypeOf node.Parent Is CSS.GlobalStatementSyntax OrElse node.GetAncestor(Of CSS.TypeDeclarationSyntax)() Is Nothing Then
-                    Return False
-                End If
-                Dim ownSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node)
-                Dim flow As DataFlowAnalysis = _semanticModel.AnalyzeDataFlow(node)
-                If flow Is Nothing OrElse Not flow.Succeeded Then
-                    Return False
-                End If
-                If flow.Captured.Any(Function(c As ISymbol) Not (TypeOf c Is IParameterSymbol AndAlso DirectCast(c, IParameterSymbol).IsThis)) Then
-                    Return False
-                End If
-                ' a type parameter of the method around it
-                Return Not node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(
-                    Function(i As CSS.IdentifierNameSyntax)
-                        Dim typeParameter As ITypeParameterSymbol = TryCast(_semanticModel.GetSymbolInfo(i).Symbol, ITypeParameterSymbol)
-                        Return typeParameter IsNot Nothing AndAlso typeParameter.TypeParameterKind = TypeParameterKind.Method AndAlso Not SymbolEqualityComparer.Default.Equals(typeParameter.DeclaringMethod, ownSymbol)
-                    End Function)
-            End Function
-
             Public Overrides Function VisitLocalFunctionStatement(node As CSS.LocalFunctionStatementSyntax) As SyntaxList(Of StatementSyntax)
                 If node.AncestorsAndSelf().OfType(Of CSS.LocalFunctionStatementSyntax).Count > 1 Then
                     Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement)
                 End If
                 Dim hoistGeneric As Boolean = False
+                Dim hoistedCaptures As List(Of NodesVisitor.HoistedCapture) = Nothing
                 If node.TypeParameterList IsNot Nothing Then
                     ' a lambda can't have type parameters, a method can
-                    If Not Me.CanMoveLocalFunctionToMethod(node) Then
+                    If Not _nodesVisitor.TryGetHoistedLocalFunction(node, hoistedCaptures) Then
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Generic local function", commentOutOriginalStatements:=True))
                     End If
                     hoistGeneric = True
@@ -2032,6 +2010,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)))
                     Dim typeParameters As TypeParameterListSyntax = DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax)
+                    ' the variables it reads are passed by every call
+                    For Each capture As NodesVisitor.HoistedCapture In hoistedCaptures
+                        parameterList = parameterList.AddParameters(Factory.Parameter(Factory.ModifiedIdentifier(capture.Name)).WithAsClause(Factory.SimpleAsClause(Factory.ParseTypeName(capture.VbType).WithLeadingTrivia(SpaceTrivia))))
+                    Next
                     Dim hoistedBody As SyntaxList(Of StatementSyntax) = Factory.List(body.Where(Function(st As StatementSyntax) Not (TypeOf st Is EmptyStatementSyntax AndAlso Not st.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia AndAlso Not st.GetTrailingTrivia.ContainsCommentOrDirectiveTrivia)))
                     Dim hoisted As MethodBlockSyntax
                     If iSReturnVoid Then

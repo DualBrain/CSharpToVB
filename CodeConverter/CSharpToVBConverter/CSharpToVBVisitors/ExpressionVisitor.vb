@@ -2433,6 +2433,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     vbEventExpression = Factory.ParenthesizedExpression(vbEventExpression.WithoutTrivia)
                 End If
                 Dim argList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
+                ' a generic local function that became a method gets the variables it reads as arguments
+                Dim hoistedCaptures As List(Of HoistedCapture) = Me.GetHoistedCapturesForCall(TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol))
+                If hoistedCaptures IsNot Nothing AndAlso hoistedCaptures.Any Then
+                    argList = argList.AddArguments(hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(Factory.SimpleArgument(Factory.IdentifierName(c.Name)).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray)
+                End If
                 Dim invocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(vbEventExpression.AdjustExpressionTrivia(adjustLeading:=False, directiveNotAllowed:=False), argList)
                 Dim hiddenExtension As InvocationExpressionSyntax = Me.CallExtensionMethodHiddenByProperty(node, vbEventExpression, argList)
                 If hiddenExtension IsNot Nothing Then

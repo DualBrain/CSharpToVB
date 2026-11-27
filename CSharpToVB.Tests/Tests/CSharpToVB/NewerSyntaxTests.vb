@@ -10990,6 +10990,14 @@ public class Holder
         return Wrap(0);
     }
 
+    public int Writes()
+    {
+        int counter = 0;
+        T Next<T>(T value) { counter++; return value; }
+        Next(""a"");
+        return counter;
+    }
+
     public int UsesThis()
     {
         int Add<T>(T value) where T : struct => Offset + 1;
@@ -11000,6 +11008,10 @@ public class Holder
 
 Public Class Holder
 
+    Private Function Pick(Of T)(list As IList(Of T), baseValue As Integer) As T
+        Return list(baseValue)
+    End Function
+
     Private Function Add(Of T As Structure)(_value As T) As Integer
         Return Offset + 1
     End Function
@@ -11007,11 +11019,8 @@ Public Class Holder
     Public Offset As Integer = 1
 
     Public Function Captures(baseValue As Integer) As Integer
-        ' TODO: Visual Basic does not support Generic local function.
-        ' Original statement:
-        ' T Pick<T>(IList<T> list) => list[baseValue];
-
-        Return Pick(New List(Of Integer) From {1, 2, 3})
+        ' The generic local function Pick was moved to a method
+        Return Pick(New List(Of Integer) From {1, 2, 3}, baseValue)
     End Function
 
     Public Function Outer(Of T)(item As T) As IList(Of T)
@@ -11020,6 +11029,16 @@ Public Class Holder
         ' IList<T> Wrap<U>(U unused) => new List<T> { item };
 
         Return Wrap(0)
+    End Function
+
+    Public Function Writes() As Integer
+        ' TODO: Visual Basic does not support Generic local function.
+        ' Original statement:
+        ' T Next<T>(T value) { counter++; return value; }
+
+        Dim counter = 0
+        [Next](""a"")
+        Return counter
     End Function
 
     Public Function UsesThis() As Integer
@@ -11199,6 +11218,176 @@ Public Class Program
 
         Console.WriteLine(""done"")
     End Function
+
+    Private NotInheritable Class __AsyncStream(Of T)
+        Implements System.Collections.Generic.IAsyncEnumerable(Of T)
+
+        Private ReadOnly _start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T))
+
+        Public Sub New(start As Func(Of System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerator(Of T)))
+            _start = start
+        End Sub
+
+        Public Function GetAsyncEnumerator(Optional cancellationToken As System.Threading.CancellationToken = Nothing) As System.Collections.Generic.IAsyncEnumerator(Of T) Implements System.Collections.Generic.IAsyncEnumerable(Of T).GetAsyncEnumerator
+            Return _start(cancellationToken)
+        End Function
+    End Class
+
+    Private NotInheritable Class __AsyncStreamEnumerator(Of T)
+        Implements System.Collections.Generic.IAsyncEnumerator(Of T)
+
+        Private ReadOnly _inner As System.Collections.Generic.IAsyncEnumerator(Of T)
+
+        Private ReadOnly _producer As Task
+
+        Private ReadOnly _stop As System.Threading.CancellationTokenSource
+
+        Public Sub New(inner As System.Collections.Generic.IAsyncEnumerator(Of T), producer As Task, [stop] As System.Threading.CancellationTokenSource)
+            _inner = inner
+            _producer = producer
+            _stop = [stop]
+        End Sub
+
+        Public ReadOnly Property Current As T Implements System.Collections.Generic.IAsyncEnumerator(Of T).Current
+            Get
+                Return _inner.Current
+            End Get
+        End Property
+
+        Public Function MoveNextAsync() As ValueTask(Of Boolean) Implements System.Collections.Generic.IAsyncEnumerator(Of T).MoveNextAsync
+            Return _inner.MoveNextAsync()
+        End Function
+
+        Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+            Return New ValueTask(StopProducer())
+        End Function
+
+        Private Async Function StopProducer() As Task
+            _stop.Cancel()
+            Await _producer
+            Await _inner.DisposeAsync()
+            _stop.Dispose()
+        End Function
+    End Class
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub GenericLocalFunctionCaptures()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+public class Program
+{
+    public static async Task Run(string prefix, int times)
+    {
+        var separator = ""-"";
+        async IAsyncEnumerable<string> Repeat<T>(T value)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                await Task.Yield();
+                yield return prefix + separator + value + i;
+            }
+        }
+
+        T Pick<T>(IList<T> list) => list[times - 1];
+
+        await foreach (var s in Repeat(""x""))
+            Console.WriteLine(s);
+        await foreach (var s in Repeat(5))
+            Console.WriteLine(s);
+        Console.WriteLine(Pick(new List<string> { ""a"", ""b"", ""c"" }));
+        Console.WriteLine(Pick(new[] { 1, 2, 3 }));
+    }
+
+    public static void Main()
+    {
+        Run(""p"", 2).GetAwaiter().GetResult();
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Threading.Tasks
+
+Public Class Program
+
+    Private Shared Function Repeat(Of T)(_value As T, times As Integer, prefix As String, separator As String) As IAsyncEnumerable(Of String)
+        Return New __AsyncStream(Of String)(Function(enumeratorToken As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of String)
+                                                Dim channelStop As New System.Threading.CancellationTokenSource()
+                                                Dim channel As System.Threading.Channels.Channel(Of String) = System.Threading.Channels.Channel.CreateBounded(Of String)(1)
+                                                Dim producer As Func(Of Task) = Async Function()
+                                                                                    Dim failure As Exception = Nothing
+                                                                                    Try
+
+                                                                                        For i As Integer = 0 To times - 1
+                                                                                            Await Task.Yield()
+                                                                                            Await channel.Writer.WriteAsync(prefix & separator & Convert.ToString(_value) & i, channelStop.Token)
+                                                                                        Next
+                                                                                    Catch failureSource As Exception
+                                                                                        failure = failureSource
+                                                                                    Finally
+                                                                                        channel.Writer.Complete(failure)
+                                                                                    End Try
+                                                                                End Function
+                                                Return New __AsyncStreamEnumerator(Of String)(channel.Reader.ReadAllAsync().GetAsyncEnumerator(), producer(), channelStop)
+                                            End Function)
+    End Function
+
+    Private Shared Function Pick(Of T)(list As IList(Of T), times As Integer) As T
+        Return list(times - 1)
+    End Function
+
+    Public Shared Async Function Run(prefix As String, times As Integer) As Task
+        ' The generic local function Repeat was moved to a method
+        ' The generic local function Pick was moved to a method
+        Dim separator = ""-""
+        Dim messageEnumerator = Repeat(""x"", times, prefix, separator).GetAsyncEnumerator(Threading.CancellationToken.None)
+
+        Dim pending As Exception = Nothing
+        Try
+            While Await messageEnumerator.MoveNextAsync
+                Dim s = messageEnumerator.Current
+                Console.WriteLine(s)
+            End While
+        Catch failure1 As Exception
+            pending = failure1
+        End Try
+
+        If messageEnumerator IsNot Nothing Then
+            Await messageEnumerator.DisposeAsync
+        End If
+
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        Dim messageEnumerator1 = Repeat(5, times, prefix, separator).GetAsyncEnumerator(Threading.CancellationToken.None)
+        Dim pending1 As Exception = Nothing
+        Try
+            While Await messageEnumerator1.MoveNextAsync
+                Dim s = messageEnumerator1.Current
+                Console.WriteLine(s)
+            End While
+        Catch failure2 As Exception
+            pending1 = failure2
+        End Try
+
+        If messageEnumerator1 IsNot Nothing Then
+            Await messageEnumerator1.DisposeAsync
+        End If
+
+        If pending1 IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending1).Throw()
+        End If
+
+        Console.WriteLine(Pick(New List(Of String) From {""a"", ""b"", ""c""}, times))
+        Console.WriteLine(Pick({1, 2, 3}, times))
+    End Function
+
+    Public Shared Sub Main()
+        Run(""p"", 2).GetAwaiter().GetResult()
+    End Sub
 
     Private NotInheritable Class __AsyncStream(Of T)
         Implements System.Collections.Generic.IAsyncEnumerable(Of T)
