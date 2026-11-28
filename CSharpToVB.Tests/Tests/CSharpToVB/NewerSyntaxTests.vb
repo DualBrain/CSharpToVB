@@ -20841,6 +20841,38 @@ Public Class Fold
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub LocalOfALambdaWithTheNameOfAParameterAround()
+            TestConversionCSharpToVisualBasic("using System;
+public class Shadow
+{
+    public int Use(int tree, Func<int, int> f) { return f(tree); }
+    public int Run(int tree)
+    {
+        Func<int, int> g = use =>
+        {
+            var tree = use + 1;
+            return tree * 2;
+        };
+        return Use(tree, g);
+    }
+}",
+"Public Class Shadow
+
+    Public Function Use(tree As Integer, f As Func(Of Integer, Integer)) As Integer
+        Return f(tree)
+    End Function
+
+    Public Function Run(tree As Integer) As Integer
+        Dim g As Func(Of Integer, Integer) = Function(use1) As Integer
+                                                 Dim tree1 = use1 + 1
+                                                 Return tree1 * 2
+                                             End Function
+        Return Use(tree, g)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

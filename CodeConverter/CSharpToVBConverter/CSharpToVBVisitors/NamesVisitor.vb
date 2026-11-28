@@ -357,6 +357,43 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return TypeOf _semanticModel.GetSymbolInfo(id.Parent).Symbol Is INamedTypeSymbol
             End Function
 
+            ''' <summary>
+            ''' True if a lambda or local function has the declaration inside, and a parameter or a local of the same name is declared in what is around it.
+            ''' </summary>
+            Private Shared Function IsHidingNameAround(declaration As SyntaxNode, name As String) As Boolean
+                Dim insideFunction As Boolean = False
+                Dim child As SyntaxNode = declaration
+                For Each ancestor As SyntaxNode In declaration.Ancestors()
+                    Dim parameters As IEnumerable(Of CSS.ParameterSyntax) = Nothing
+                    If TypeOf ancestor Is CSS.ParenthesizedLambdaExpressionSyntax Then
+                        parameters = DirectCast(ancestor, CSS.ParenthesizedLambdaExpressionSyntax).ParameterList.Parameters
+                    ElseIf TypeOf ancestor Is CSS.SimpleLambdaExpressionSyntax Then
+                        parameters = {DirectCast(ancestor, CSS.SimpleLambdaExpressionSyntax).Parameter}
+                    ElseIf TypeOf ancestor Is CSS.LocalFunctionStatementSyntax Then
+                        parameters = DirectCast(ancestor, CSS.LocalFunctionStatementSyntax).ParameterList.Parameters
+                    ElseIf TypeOf ancestor Is CSS.BaseMethodDeclarationSyntax Then
+                        parameters = DirectCast(ancestor, CSS.BaseMethodDeclarationSyntax).ParameterList.Parameters
+                    End If
+                    If insideFunction Then
+                        If parameters IsNot Nothing AndAlso parameters.Any(Function(p As CSS.ParameterSyntax) p.Identifier.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase)) Then
+                            Return True
+                        End If
+                        Dim block As CSS.BlockSyntax = TryCast(ancestor, CSS.BlockSyntax)
+                        If block IsNot Nothing AndAlso block.Statements.OfType(Of CSS.LocalDeclarationStatementSyntax).Any(
+                            Function(d As CSS.LocalDeclarationStatementSyntax) d.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) v.Identifier.ValueText.Equals(name, StringComparison.OrdinalIgnoreCase) AndAlso Not v.Equals(child) AndAlso Not v.Equals(declaration))) Then
+                            Return True
+                        End If
+                    ElseIf parameters IsNot Nothing Then
+                        insideFunction = True
+                        If TypeOf ancestor Is CSS.BaseMethodDeclarationSyntax Then
+                            Exit For
+                        End If
+                    End If
+                    child = ancestor
+                Next
+                Return False
+            End Function
+
             Private Function GetNameClashingWithMember(id As SyntaxToken) As String
                 Dim idParent As SyntaxNode = id.Parent
                 If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
@@ -388,6 +425,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             End If
                             Return otherName.ValueText.Equals(symbol.Name, StringComparison.OrdinalIgnoreCase) AndAlso Not SymbolEqualityComparer.Default.Equals(_semanticModel.GetDeclaredSymbol(n), symbol)
                         End Function) Then
+                        Return symbol.Name & "1"
+                    End If
+                End If
+                ' a local of a lambda or local function that has the name of a parameter or local around it, which C# allows and VB does not
+                If symbol.Kind = SymbolKind.Local Then
+                    Dim localSyntax As SyntaxNode = symbol.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax
+                    If localSyntax IsNot Nothing AndAlso localSyntax.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Me.IsHidingNameAround(localSyntax, symbol.Name) Then
                         Return symbol.Name & "1"
                     End If
                 End If
