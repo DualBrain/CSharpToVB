@@ -376,7 +376,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                             parameterList
                                            ).WithTrailingEol _
                                             .RestructureAttributesAndModifiers(attrs.Any, modifiers.Any)
-                If Not node.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) Then
+                ' the static constructor of a module is a Sub New of its own, it takes no access modifier
+                If Not node.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword, CS.SyntaxKind.StaticKeyword)) Then
                     subNewStatement = subNewStatement.WithAdditionalAnnotations(NestedTypeAccessRewriter.PrivateByDefault)
                 End If
 

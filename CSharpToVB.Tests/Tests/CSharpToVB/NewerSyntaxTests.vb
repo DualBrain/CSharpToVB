@@ -21360,7 +21360,7 @@ End Class
 Public Module [Mod]
 
     Private ReadOnly Table As String() = New String(3) {}
-    Private Sub New()
+    Sub New()
         For i As Integer = 0 To Table.Length - 1
             Table(i) = ""x""
         Next
@@ -21383,6 +21383,31 @@ Public Class Rw
         Return If(_next Is Nothing, """", _next)
     End Function
 End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub ConditionalDirectiveInTheMiddleOfAStatement()
+            TestConversionCSharpToVisualBasic("#define NET
+using System;
+public static class Helper
+{
+    public static void Copy(string s, char[] dest)
+    {
+        s
+#if !NET
+            .Trim()
+#endif
+            .CopyTo(0, dest, 0, 1);
+    }
+}",
+"Public Module Helper
+
+    Public Sub Copy(s As String, dest As Char())
+        s _
+        .CopyTo(0, dest, 0, 1)
+    End Sub
+
+End Module")
         End Sub
 
     End Class

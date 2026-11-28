@@ -177,6 +177,10 @@ Friend Module SyntaxTriviaListExtensions
         CS.SyntaxKind.UnsafeKeyword, CS.SyntaxKind.ExternKeyword, CS.SyntaxKind.NewKeyword, CS.SyntaxKind.PartialKeyword, CS.SyntaxKind.AsyncKeyword,
         CS.SyntaxKind.VolatileKeyword, CS.SyntaxKind.ConstKeyword}
 
+    Private Function StatementOf(token As SyntaxToken) As SyntaxNode
+        Return token.Parent?.AncestorsAndSelf().FirstOrDefault(Function(n As SyntaxNode) TypeOf n Is CSS.StatementSyntax)
+    End Function
+
     Private Function MemberOf(token As SyntaxToken) As SyntaxNode
         Return token.Parent?.AncestorsAndSelf().FirstOrDefault(Function(n As SyntaxNode) TypeOf n Is CSS.MemberDeclarationSyntax)
     End Function
@@ -216,7 +220,8 @@ Friend Module SyntaxTriviaListExtensions
             Return False
         End If
         Dim token As SyntaxToken = trivia.Token
-        If Not IsModifierOrTypeOfMember(token) Then
+        Dim insideStatement As Boolean = StatementOf(token) IsNot Nothing
+        If Not insideStatement AndAlso Not IsModifierOrTypeOfMember(token) Then
             Return False
         End If
         Dim anyDirective As Boolean = False
@@ -227,7 +232,12 @@ Friend Module SyntaxTriviaListExtensions
             End If
             anyDirective = True
             For Each related As CSS.DirectiveTriviaSyntax In directive.GetRelatedDirectives()
-                If Not IsModifierOrTypeOfMember(related.ParentTrivia.Token) OrElse Not MemberOf(related.ParentTrivia.Token).Equals(MemberOf(token)) Then
+                If insideStatement Then
+                    ' the whole group is in one statement, VB has no directives in the middle of a statement
+                    If StatementOf(related.ParentTrivia.Token) Is Nothing OrElse Not StatementOf(related.ParentTrivia.Token).Equals(StatementOf(token)) Then
+                        Return False
+                    End If
+                ElseIf Not IsModifierOrTypeOfMember(related.ParentTrivia.Token) OrElse Not MemberOf(related.ParentTrivia.Token).Equals(MemberOf(token)) Then
                     Return False
                 End If
             Next
