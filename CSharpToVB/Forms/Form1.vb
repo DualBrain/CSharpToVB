@@ -184,7 +184,7 @@ Partial Public Class Form1
     End Function
 
     ''' <summary>
-    ''' Ctrl+S converts the snippet and Ctrl+T converts top-level statements, wherever the focus is.
+    ''' Ctrl+S converts the snippet and Ctrl+T converts top-level statements, both copy the result, wherever the focus is.
     ''' </summary>
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
         If keyData = (Keys.Control Or Keys.S) Then
@@ -408,8 +408,15 @@ Partial Public Class Form1
         Compile_Colorize(Me, Me.ConversionOutput.Text, preprocessorSymbols)
     End Sub
 
+    ''' <summary>
+    ''' Converts the snippet and, when that worked, copies the Visual Basic result as Ctrl+C would.
+    ''' </summary>
     Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertSnippet.Click
         Await Me.ConvertSnippetAsync()
+        If _requestToConvert.CancelToken.IsCancellationRequested Then
+            Exit Sub
+        End If
+        Me.CopyConversionResult()
     End Sub
 
     ''' <summary>
@@ -469,30 +476,41 @@ Partial Public Class Form1
         If _requestToConvert.CancelToken.IsCancellationRequested Then
             Exit Function
         End If
+        Me.CopyConversionResult()
+    End Function
+
+    ''' <summary>
+    ''' Puts the Visual Basic result on the clipboard when the conversion succeeded, and says in the status bar what happened.
+    ''' </summary>
+    Private Sub CopyConversionResult()
         If _resultOfConversion Is Nothing OrElse
            _resultOfConversion.ResultStatus = ConversionResult.ResultTriState.Failure OrElse
            String.IsNullOrWhiteSpace(Me.ConversionOutput.Text) Then
             Me.StatusStripCurrentFileName.Text = "Conversion failed, nothing was copied to the clipboard"
-            Exit Function
+            Exit Sub
         End If
         Try
             Clipboard.SetText(Me.ConversionOutput.Text)
         Catch ex As System.Runtime.InteropServices.ExternalException
             ' the clipboard is in use by another process; the result is still shown in the output pane
             Me.StatusStripCurrentFileName.Text = "The clipboard is in use by another program, nothing was copied"
-            Exit Function
+            Exit Sub
         End Try
         Dim errorCount As Integer = _resultOfConversion.GetFilteredListOfFailures().Count
         Me.StatusStripCurrentFileName.Text = If(errorCount = 0,
                                                 "Copied to clipboard, compiled with no errors",
                                                 $"Copied to clipboard, {errorCount} compile {If(errorCount = 1, "error", "errors")}")
-    End Function
+    End Sub
 
     Private Async Sub MenuConvertConvertTopLevelStmts_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertTopLevel.Click
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
         ' A top level program: the statements are placed in Module Program / Sub Main
         Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=True)
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+        If _requestToConvert.CancelToken.IsCancellationRequested Then
+            Exit Sub
+        End If
+        Me.CopyConversionResult()
     End Sub
 
     ''' <summary>
