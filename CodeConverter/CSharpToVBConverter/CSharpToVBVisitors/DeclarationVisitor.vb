@@ -1232,6 +1232,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         modifiers.Add(OverloadsKeyword)
                     End If
                 End If
+                ' A method hides the methods of the base type that have its name in VB, unless it says Overloads, which C# does not do
+                If containingTypeDeclaration IsNot Nothing AndAlso Not Me.IsModule AndAlso Not node.Modifiers.Any(CS.SyntaxKind.OverrideKeyword) AndAlso Not node.Modifiers.Any(CS.SyntaxKind.NewKeyword) AndAlso
+                   Not modifiers.Any(Function(t As SyntaxToken) t.IsKind(VB.SyntaxKind.OverloadsKeyword, VB.SyntaxKind.ShadowsKeyword)) AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso node.ExplicitInterfaceSpecifier Is Nothing Then
+                    Dim declared As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
+                    Dim baseType As INamedTypeSymbol = declared?.ContainingType?.BaseType
+                    While baseType IsNot Nothing AndAlso declared IsNot Nothing
+                        If baseType.GetMembers(declared.Name).OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.MethodKind = MethodKind.Ordinary AndAlso m.DeclaredAccessibility <> Accessibility.Private) Then
+                            modifiers.Add(OverloadsKeyword)
+                            Exit While
+                        End If
+                        baseType = baseType.BaseType
+                    End While
+                End If
                 If node.ParameterList.Parameters.Any AndAlso node.ParameterList.Parameters(0).Modifiers.Any(CS.SyntaxKind.ThisKeyword) Then
                     Dim newLeadingTrivia As SyntaxTriviaList
                     If attributeLists.Any AndAlso attributeLists(0).HasLeadingTrivia Then

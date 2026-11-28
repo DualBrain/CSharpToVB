@@ -20684,6 +20684,47 @@ Public Class Walker
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub MethodNamedLikeAnInheritedOverload()
+            TestConversionCSharpToVisualBasic("public class Pile<T> { public void Push(T item) { } public void Push(T a, T b) { } }
+public class IntPile : Pile<int>
+{
+    public void Push(string kind, int value) { Push(value); }
+    public new void Push(int a, int b) { }
+}
+public class Other : IntPile
+{
+    public void Push(long x) { Push(1); }
+}",
+"Public Class Pile(Of T)
+
+    Public Sub Push(item As T)
+    End Sub
+
+    Public Sub Push(a As T, b As T)
+    End Sub
+End Class
+
+Public Class IntPile
+    Inherits Pile(Of Integer)
+
+    Public Overloads Sub Push(kind As String, _value As Integer)
+        Push(_value)
+    End Sub
+
+    Public Shadows Sub Push(a As Integer, b As Integer)
+    End Sub
+End Class
+
+Public Class Other
+    Inherits IntPile
+
+    Public Overloads Sub Push(x As Long)
+        Push(1)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
