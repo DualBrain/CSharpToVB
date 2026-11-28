@@ -57,6 +57,68 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.ParameterList(openParenTokenWithTrivia, Factory.SeparatedList(items, separators), CloseParenToken).WithConvertedTriviaFrom(node)
             End Function
 
+            ''' <summary>
+            ''' C# lets the parameter of a lambda or local function have the name of a local or parameter around it, in VB the name is taken for the whole block.
+            ''' Gives the name the parameter is declared with in that case, and has the uses of it follow, or Nothing when the name is free.
+            ''' </summary>
+            Private Function GetShadowingParameterName(node As CSS.ParameterSyntax) As String
+                Dim owner As SyntaxNode = node.Parent
+                If TypeOf owner Is CSS.ParameterListSyntax Then
+                    owner = owner.Parent
+                End If
+                If Not (TypeOf owner Is CSS.AnonymousFunctionExpressionSyntax OrElse TypeOf owner Is CSS.LocalFunctionStatementSyntax) Then
+                    Return Nothing
+                End If
+                Dim name As String = node.Identifier.ValueText
+                Dim member As SyntaxNode = owner.Ancestors().FirstOrDefault(Function(a As SyntaxNode) TypeOf a Is CSS.BaseMethodDeclarationSyntax OrElse TypeOf a Is CSS.AccessorDeclarationSyntax OrElse TypeOf a Is CSS.GlobalStatementSyntax OrElse TypeOf a Is CSS.BaseFieldDeclarationSyntax OrElse TypeOf a Is CSS.PropertyDeclarationSyntax)
+                If member Is Nothing Then
+                    Return Nothing
+                End If
+                Dim clash As Boolean = False
+                For Each candidate As SyntaxNode In member.DescendantNodes()
+                    If candidate.Span.Start >= owner.Span.Start AndAlso candidate.Span.End <= owner.Span.End Then
+                        Continue For
+                    End If
+                    Dim declaredName As String = Nothing
+                    Select Case True
+                        Case TypeOf candidate Is CSS.VariableDeclaratorSyntax
+                            declaredName = DirectCast(candidate, CSS.VariableDeclaratorSyntax).Identifier.ValueText
+                        Case TypeOf candidate Is CSS.ParameterSyntax
+                            declaredName = DirectCast(candidate, CSS.ParameterSyntax).Identifier.ValueText
+                        Case TypeOf candidate Is CSS.SingleVariableDesignationSyntax
+                            declaredName = DirectCast(candidate, CSS.SingleVariableDesignationSyntax).Identifier.ValueText
+                        Case TypeOf candidate Is CSS.ForEachStatementSyntax
+                            declaredName = DirectCast(candidate, CSS.ForEachStatementSyntax).Identifier.ValueText
+                    End Select
+                    If declaredName Is Nothing OrElse Not String.Equals(declaredName, name, StringComparison.OrdinalIgnoreCase) Then
+                        Continue For
+                    End If
+                    ' only a name whose scope takes in the lambda hides the parameter
+                    Dim scope As SyntaxNode = If(TypeOf candidate Is CSS.ParameterSyntax,
+                                                 candidate.Parent?.Parent,
+                                                 candidate.Ancestors().FirstOrDefault(Function(a As SyntaxNode) TypeOf a Is CSS.BlockSyntax OrElse TypeOf a Is CSS.ForStatementSyntax OrElse TypeOf a Is CSS.ForEachStatementSyntax OrElse TypeOf a Is CSS.SwitchSectionSyntax OrElse TypeOf a Is CSS.GlobalStatementSyntax OrElse TypeOf a Is CSS.AnonymousFunctionExpressionSyntax OrElse TypeOf a Is CSS.LocalFunctionStatementSyntax))
+                    If TypeOf candidate Is CSS.ForEachStatementSyntax Then
+                        scope = candidate
+                    End If
+                    If scope IsNot Nothing AndAlso scope.Span.Start <= owner.Span.Start AndAlso scope.Span.End >= owner.Span.End Then
+                        clash = True
+                        Exit For
+                    End If
+                Next
+                If Not clash Then
+                    Return Nothing
+                End If
+                Dim newName As String = Me.GetUniqueVariableNameInScope(node, name, _usedIdentifiers)
+                If String.Equals(newName, name, StringComparison.OrdinalIgnoreCase) Then
+                    newName = name & "1"
+                End If
+                Dim parameterSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node)
+                If parameterSymbol IsNot Nothing Then
+                    _parameterRenames(parameterSymbol) = newName
+                End If
+                Return newName
+            End Function
+
             Public Overrides Function VisitParameter(node As CSS.ParameterSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
@@ -123,6 +185,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim id As SyntaxToken = Me.GenerateSafeVbToken(node.Identifier, node).
                     WithTrailingTrivia(SpaceTrivia)
+                Dim shadowedName As String = Me.GetShadowingParameterName(node)
+                If shadowedName IsNot Nothing Then
+                    id = Factory.Identifier(shadowedName).WithTrailingTrivia(SpaceTrivia)
+                End If
 
                 Dim typeLeadingTrivia As New SyntaxTriviaList
                 If node.Type IsNot Nothing Then

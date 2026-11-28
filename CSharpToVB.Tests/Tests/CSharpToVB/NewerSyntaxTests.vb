@@ -17111,8 +17111,8 @@ Public Class Program
         Next
 
         ' TODO Check: Local function was replaced with Lambda
-        Dim Local As Func(Of Integer, Integer, Integer) = Function(total1 As Integer, size2 As Integer) As Integer
-                                                              Return total1 + size2
+        Dim Local As Func(Of Integer, Integer, Integer) = Function(total3 As Integer, size2 As Integer) As Integer
+                                                              Return total3 + size2
                                                           End Function
         sum += Local(1, 2)
         Dim g As Func(Of Integer, Integer, Integer) = Function(width2, label2) width2 + label2
@@ -18141,6 +18141,416 @@ Public Class Program
     End Function
 
     Public Shared Sub Main()
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub GenericsNullablesAndShadowingLocalFunctions()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public interface IShape { double Area { get; } }
+public class Sq : IShape { public double S; public double Area => S * S; }
+public struct Pt : IComparable<Pt> { public int X; public int CompareTo(Pt o) => X.CompareTo(o.X); }
+
+public class Box<T> where T : class, new()
+{
+    public T Make() => new T();
+}
+
+public class Program
+{
+    static T Max<T>(IEnumerable<T> items) where T : IComparable<T>
+    {
+        T best = default;
+        bool first = true;
+        foreach (var i in items) { if (first || i.CompareTo(best) > 0) { best = i; first = false; } }
+        return best;
+    }
+    static double Total<T>(IList<T> shapes) where T : IShape
+    {
+        double t = 0;
+        foreach (var s in shapes) t += s.Area;
+        return t;
+    }
+    static T Create<T>() where T : struct => default;
+    static int? Parse(string s) => int.TryParse(s, out var n) ? n : null;
+
+    public static void Main()
+    {
+        Console.WriteLine(Max(new[] { 3, 9, 2 }));
+        Console.WriteLine(Max(new[] { new Pt { X = 2 }, new Pt { X = 5 } }).X);
+        Console.WriteLine(Total(new List<Sq> { new Sq { S = 2 }, new Sq { S = 3 } }));
+        Console.WriteLine(new Box<List<int>>().Make().Count);
+        Console.WriteLine(Create<int>());
+
+        int counter = 0;
+        Func<int> next = () => ++counter;
+        next(); next();
+        Console.WriteLine(counter);
+        int Local(int a) { counter += a; return counter; }
+        Console.WriteLine(Local(5));
+        var fs = new List<Func<int>>();
+        for (int i = 0; i < 3; i++) { int j = i; fs.Add(() => j * 10); }
+        Console.WriteLine(string.Join("","", fs.Select(f => f())));
+        static int Fact(int n) => n <= 1 ? 1 : n * Fact(n - 1);
+        Console.WriteLine(Fact(5));
+
+        int? a = 5, b = null;
+        Console.WriteLine(a + b);
+        Console.WriteLine(a > b);
+        Console.WriteLine(a < b);
+        Console.WriteLine(a == b);
+        Console.WriteLine(a ?? 0);
+        Console.WriteLine(b ?? -1);
+        Console.WriteLine(a.HasValue + "" "" + b.HasValue);
+        Console.WriteLine(Parse(""12"") + "" "" + Parse(""x""));
+        Console.WriteLine(Parse(""7"")?.ToString() ?? ""none"");
+        Console.WriteLine(Parse(""z"")?.ToString() ?? ""none"");
+        bool? flag = null;
+        Console.WriteLine(flag == true);
+        Console.WriteLine(flag ?? false);
+        if (a is int v) Console.WriteLine(v);
+        string s = null;
+        Console.WriteLine(s?.Length);
+        Console.WriteLine(s?.Length ?? 0);
+        s ??= ""dflt"";
+        Console.WriteLine(s);
+        int? c = a; c += 1; c++;
+        Console.WriteLine(c);
+        double? d = a;
+        Console.WriteLine(d / 2);
+        Console.WriteLine(a.GetValueOrDefault() + b.GetValueOrDefault());
+        var arr = new int?[] { 1, null, 3 };
+        Console.WriteLine(arr.Sum());
+        Console.WriteLine(arr.Count(x => x == null));
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Public Interface IShape
+
+    ReadOnly Property Area As Double
+
+End Interface
+
+Public Class Sq
+    Implements IShape
+
+    Public S As Double
+
+    Public ReadOnly Property Area As Double Implements IShape.Area
+        Get
+            Return S * S
+        End Get
+    End Property
+End Class
+
+Public Structure Pt
+    Implements IComparable(Of Pt)
+
+    Public X As Integer
+    Public Function CompareTo(o As Pt) As Integer Implements IComparable(Of Pt).CompareTo
+        Return X.CompareTo(o.X)
+    End Function
+
+End Structure
+
+Public Class Box(Of T As {Class, New})
+
+    Public Function Make() As T
+        Return New T
+    End Function
+End Class
+
+Public Class Program
+
+    Private Shared Function Max(Of T As IComparable(Of T)
+    )(items As IEnumerable(Of T)) As T
+        Dim best As T = CType(Nothing, T)
+        Dim first = True
+        For Each i In items
+            If first OrElse i.CompareTo(best) > 0 Then
+                best = i
+                first = False
+            End If
+        Next
+
+        Return best
+    End Function
+
+    Private Shared Function Total(Of T As IShape)(shapes As IList(Of T)) As Double
+        Dim t1 As Double = 0
+        For Each s In shapes
+            t1 += s.Area
+        Next
+
+        Return t1
+    End Function
+
+    Private Shared Function Create(Of T As Structure)() As T
+        Return Nothing
+    End Function
+
+    Private Shared Function Parse(s As String) As Integer?
+        Dim n As Integer = Nothing
+        Return If(Integer.TryParse(s, n), n, CType(Nothing, Integer?))
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Max({3, 9, 2}))
+        Console.WriteLine(Max({New Pt With
+            {.X = 2}, New Pt With
+            {.X = 5}}).X)
+        Console.WriteLine(Total(New List(Of Sq) From {New Sq With
+            {.S = 2}, New Sq With
+            {.S = 3}}))
+        Console.WriteLine(New Box(Of List(Of Integer))().Make().Count)
+        Console.WriteLine(Create(Of Integer)())
+
+        Dim counter = 0
+        Dim [next] As Func(Of Integer) = Function() Threading.Interlocked.Increment(counter)
+        [next]()
+        [next]()
+        Console.WriteLine(counter)
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Local As Func(Of Integer, Integer) = Function(a1 As Integer) As Integer
+                                                     counter += a1
+                                                     Return counter
+                                                 End Function
+        Console.WriteLine(Local(5))
+        Dim fs As New List(Of Func(Of Integer))
+        For i As Integer = 0 To 3 - 1
+            Dim j = i
+            fs.Add(Function() j * 10)
+        Next
+
+        Console.WriteLine(String.Join("","", fs.[Select](Function(f) f())))
+        Dim Fact As Func(Of Integer, Integer) = Function(n As Integer) As Integer
+                                                    Return If(n <= 1, 1, n * Fact(n - 1))
+                                                End Function
+        Console.WriteLine(Fact(5))
+
+        Dim a As Integer? = 5, b As Integer? = Nothing
+        Console.WriteLine(a + b)
+        Console.WriteLine((a > b).GetValueOrDefault())
+        Console.WriteLine((a < b).GetValueOrDefault())
+        Console.WriteLine(Nullable.Equals(Of Integer)(a, b))
+        Console.WriteLine(If(a, 0))
+        Console.WriteLine(If(b, -1))
+        Console.WriteLine(a.HasValue & "" "" & b.HasValue)
+        Console.WriteLine(Parse(""12"") & "" "" & Parse(""x""))
+        Console.WriteLine(If(Parse(""7"")?.ToString(), ""none""))
+        Console.WriteLine(If(Parse(""z"")?.ToString(), ""none""))
+        Dim flag As Boolean? = Nothing
+        Console.WriteLine(Nullable.Equals(Of Boolean)(flag, True))
+        Console.WriteLine(If(flag, False))
+        Dim v As Integer = If(a.HasValue, a.Value, Nothing)
+        If a.HasValue Then
+            Console.WriteLine(v)
+        End If
+
+        Dim s As String = Nothing
+        Console.WriteLine(s?.Length)
+        Console.WriteLine(If(s?.Length, 0))
+        s = If(s, ""dflt"")
+        Console.WriteLine(s)
+        Dim c = a
+        c += 1
+        c += 1
+        Console.WriteLine(c)
+        Dim d As Double? = a
+        Console.WriteLine(d / 2)
+        Console.WriteLine(a.GetValueOrDefault() + b.GetValueOrDefault())
+        Dim arr As Integer?() = New Integer?() {1, Nothing, 3}
+        Console.WriteLine(arr.Sum())
+        Console.WriteLine(arr.Count(Function(x1) x1 Is Nothing))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub StructsRefsRangesAndFormatting()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public readonly struct Money
+{
+    public readonly decimal Amount;
+    public Money(decimal a) { Amount = a; }
+    public static Money operator +(Money a, Money b) => new Money(a.Amount + b.Amount);
+    public static implicit operator Money(decimal d) => new Money(d);
+    public static explicit operator decimal(Money m) => m.Amount;
+    public override string ToString() => Amount.ToString(""F2"");
+}
+
+public class Program
+{
+    static int Sum(int[] s) { int t = 0; foreach (var x in s) t += x; return t; }
+    static void Swap<T>(ref T a, ref T b) { var t = a; a = b; b = t; }
+    static ref int Pick(int[] arr, int i) => ref arr[i];
+    static void Fill(out int a, out string b) { a = 4; b = ""four""; }
+    static int Inc(in int v) => v + 1;
+    static (int Min, int Max) Bounds(int[] a) { var mn = a[0]; var mx = a[0]; foreach (var x in a) { if (x < mn) mn = x; if (x > mx) mx = x; } return (mn, mx); }
+
+    public static void Main()
+    {
+        int[] data = { 1, 2, 3, 4, 5 };
+        Console.WriteLine(Sum(data));
+        string text = ""hello world"";
+        int p = 1, q = 2;
+        Swap(ref p, ref q);
+        Console.WriteLine(p + """" + q);
+        Pick(data, 2) = 99;
+        Console.WriteLine(data[2]);
+        Fill(out var n, out var str);
+        Console.WriteLine(n + str);
+        Console.WriteLine(Inc(in p));
+        var (lo, hi) = Bounds(data);
+        Console.WriteLine(lo + "".."" + hi);
+        var r = Bounds(data);
+        Console.WriteLine(r.Min + r.Max);
+        Money m = 1.5m;
+        m += 2.25m;
+        Console.WriteLine(m + "" "" + (decimal)m);
+        Console.WriteLine(data[^1] + data[^2]);
+        Console.WriteLine(string.Join("","", data[1..3]));
+        Console.WriteLine(text[2..5] + text[^3..]);
+        var idx = new Dictionary<string, int> { [""a""] = 1, [""b""] = 2 };
+        foreach (var (k, v) in idx) Console.Write(k + v);
+        Console.WriteLine();
+        Console.WriteLine($""{p,5}|{q,-5}|{3.14159:F2}|{255:X}"");
+        char cc = 'a'; cc++; cc += (char)1;
+        Console.WriteLine(cc);
+        uint u = 4000000000; Console.WriteLine(u + 1);
+        long l = 1L << 40; Console.WriteLine(l >> 38);
+        Console.WriteLine(7 >>> 1);
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Runtime.InteropServices
+
+Public Structure Money
+
+    Public ReadOnly Amount As Decimal
+    Public Sub New(a As Decimal)
+        Amount = a
+    End Sub
+    Public Shared Operator +(a As Money, b As Money) As Money
+        Return New Money(a.Amount + b.Amount)
+    End Operator
+    Public Shared Widening Operator CType(d As Decimal) As Money
+        Return New Money(d)
+    End Operator
+    Public Shared Narrowing Operator CType(m As Money) As Decimal
+        Return m.Amount
+    End Operator
+    Public Overrides Function ToString() As String
+        Return Amount.ToString(""F2"")
+    End Function
+
+End Structure
+
+Public Class Program
+
+    Private Shared Sub Pick_Set(arr As Integer(), i As Integer, value As Integer)
+        arr(i) = value
+    End Sub
+
+    Private Shared Function Sum(s As Integer()) As Integer
+        Dim t = 0
+        For Each x In s
+            t += x
+        Next
+
+        Return t
+    End Function
+
+    Private Shared Sub Swap(Of T)(ByRef a As T, ByRef b As T)
+        Dim t1 = a
+        a = b
+        b = t1
+    End Sub
+
+    Private Shared Function Pick(arr As Integer(), i As Integer) As Integer
+        Return arr(i)
+    End Function
+
+    Private Shared Sub Fill(<Out> ByRef a As Integer, <Out> ByRef b As String)
+        a = 4
+        b = ""four""
+    End Sub
+
+    Private Shared Function Inc(v As Integer) As Integer
+        Return v + 1
+    End Function
+
+    Private Shared Function Bounds(a As Integer()) As (Min As Integer, Max As Integer)
+        Dim mn = a(0)
+        Dim mx = a(0)
+        For Each x In a
+            If x < mn Then
+                mn = x
+            End If
+
+            If x > mx Then
+                mx = x
+            End If
+        Next
+
+        Return (mn, mx)
+    End Function
+
+    Public Shared Sub Main()
+        Dim data As Integer() = {1, 2, 3, 4, 5}
+        Console.WriteLine(Sum(data))
+        Dim text = ""hello world""
+        Dim p = 1, q = 2
+        Swap(p, q)
+        Console.WriteLine(p & """" & q)
+        Pick_Set(data, 2, 99)
+        Console.WriteLine(data(2))
+        Dim n As Integer = Nothing
+        Dim str As String = Nothing
+        Fill(n, str)
+        Console.WriteLine(n & str)
+        Console.WriteLine(Inc(p))
+
+        Dim TupleTempVar = Bounds(data)
+        Dim lo = TupleTempVar.item1
+        Dim hi = TupleTempVar.item2
+        Console.WriteLine(lo & "".."" & hi)
+        Dim r = Bounds(data)
+        Console.WriteLine(r.Min + r.Max)
+        Dim m As Money = 1.5D
+        m += 2.25D
+        Console.WriteLine(Convert.ToString(m) & "" "" & CDec(m))
+        Console.WriteLine(data(data.Length - 1) + data(data.Length - 2))
+        Console.WriteLine(String.Join("","", System.Runtime.CompilerServices.RuntimeHelpers.GetSubArray(data, New Range(1, 3))))
+        Console.WriteLine(text.Substring(2, 3) & text.Substring(text.Length - 3))
+        Dim idx As New Dictionary(Of String, Integer) From {{""a"", 1}, {""b"", 2}
+        }
+        For Each tempTuple In idx
+            Dim k As String
+            Dim v As Integer
+            Call tempTuple.Deconstruct(k, v)
+            Console.Write(k & v)
+        Next
+
+        Console.WriteLine()
+        Console.WriteLine($""{p,5}|{q,-5}|{3.14159:F2}|{255:X}"")
+        Dim cc = ""a""c
+        cc = ChrW(AscW(cc) + 1)
+        cc = ChrW(AscW(cc) + 1)
+        Console.WriteLine(cc)
+        Dim u = 4000000000UI
+        Console.WriteLine(u + 1UI)
+        Dim l = 1L << 40
+        Console.WriteLine(l >> 38)
+        Console.WriteLine(CInt((CLng(7) And &HFFFFFFFFL) >> 1))
     End Sub
 End Class")
         End Sub
