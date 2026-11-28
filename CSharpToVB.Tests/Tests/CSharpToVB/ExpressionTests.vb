@@ -1566,7 +1566,7 @@ public class InheritanceExample
         End Function
 
         Public Overrides Function ToString() As String
-            Return $""Point = {{ X = {Me.X}, Y = {Me.Y} }}""
+            Return $""Point {{ X = {Me.X}, Y = {Me.Y} }}""
         End Function
     End Class
 
@@ -1603,7 +1603,7 @@ public class InheritanceExample
         End Function
 
         Public Overrides Function ToString() As String
-            Return $""NamedPoint = {{ Name = {Me.Name}, X = {Me.X}, Y = {Me.Y} }}""
+            Return $""NamedPoint {{ Name = {Me.Name}, X = {Me.X}, Y = {Me.Y} }}""
         End Function
     End Class
 

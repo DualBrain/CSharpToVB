@@ -52,6 +52,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private _patternBindings As List(Of PatternBinding)
             Private _patternGuard As String = ""
+            ' the pattern of a switch expression arm whose variable the arm declares itself
+            Private _designatedPattern As CSS.RecursivePatternSyntax
 
             Private Shared Function JoinGuard(first As String, second As String) As String
                 Return If(first = "", second, $"{first} AndAlso {second}")
@@ -285,7 +287,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         armVariables.Add(arm, Me.GenerateSafeVbToken(varDesignation.Identifier, node))
                     Else
                         Dim bindings As New List(Of PatternBinding)
-                        If Not Me.TryGetCaseCondition(subject, arm.Pattern, condition, bindings) Then
+                        Dim recursiveArm As CSS.RecursivePatternSyntax = TryCast(arm.Pattern, CSS.RecursivePatternSyntax)
+                        If TypeOf recursiveArm?.Designation Is CSS.SingleVariableDesignationSyntax Then
+                            _designatedPattern = recursiveArm
+                        End If
+                        Dim matched As Boolean = Me.TryGetCaseCondition(subject, arm.Pattern, condition, bindings)
+                        _designatedPattern = Nothing
+                        If Not matched Then
                             Return Nothing
                         End If
                         armBindings.Add(arm, bindings)
@@ -296,6 +304,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If declaredDesignation IsNot Nothing Then
                         armVariables.Add(arm, Me.GenerateSafeVbToken(declaredDesignation.Identifier, node))
                         armTypes.Add(arm, DirectCast(declarationPattern.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia)
+                    Else
+                        ' { Length: 2 } list, the variable has the type that was matched
+                        Dim recursivePattern As CSS.RecursivePatternSyntax = TryCast(arm.Pattern, CSS.RecursivePatternSyntax)
+                        declaredDesignation = TryCast(recursivePattern?.Designation, CSS.SingleVariableDesignationSyntax)
+                        If declaredDesignation IsNot Nothing Then
+                            armVariables.Add(arm, Me.GenerateSafeVbToken(declaredDesignation.Identifier, node))
+                            If recursivePattern.Type IsNot Nothing Then
+                                armTypes.Add(arm, DirectCast(recursivePattern.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia)
+                            Else
+                                Dim matchedType As ITypeSymbol = TryCast(_semanticModel.GetOperation(recursivePattern), IRecursivePatternOperation)?.MatchedType
+                                If matchedType IsNot Nothing Then
+                                    armTypes.Add(arm, matchedType.ConvertToType.WithoutTrivia)
+                                End If
+                            End If
+                        End If
                     End If
                     If arm.WhenClause IsNot Nothing Then
                         Dim whenText As String = arm.WhenClause.Accept(Me).WithoutTrivia.ToString
@@ -528,7 +551,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Private Function TryGetRecursivePatternCondition(subject As String, pattern As CSS.RecursivePatternSyntax, ByRef condition As String) As Boolean
                 ' { X: 1 } p declares a variable, leave that to the caller
-                If pattern.Designation IsNot Nothing Then
+                If pattern.Designation IsNot Nothing AndAlso pattern IsNot _designatedPattern Then
                     Return False
                 End If
                 Dim patternOperation As IRecursivePatternOperation = TryCast(_semanticModel.GetOperation(pattern), IRecursivePatternOperation)

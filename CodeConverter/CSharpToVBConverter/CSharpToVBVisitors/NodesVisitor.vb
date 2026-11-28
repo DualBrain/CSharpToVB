@@ -239,9 +239,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If e.Index < separatorList.Count Then
                         FilterLeadingTrivia(separatorList(e.Index).LeadingTrivia.ConvertTriviaList(), movedFinalTrivia)
                     End If
-                    For Each name As VBS.ArgumentSyntax In CType(CType(e.Value, CSS.PrimaryConstructorBaseTypeSyntax).ArgumentList.Accept(Me), VBS.ArgumentListSyntax).Arguments
-                        argumentNames.Add(name.ToString)
-                    Next
+                    ' a base record or interface listed without arguments has none to pass on
+                    Dim primaryBase As CSS.PrimaryConstructorBaseTypeSyntax = TryCast(e.Value, CSS.PrimaryConstructorBaseTypeSyntax)
+                    If primaryBase IsNot Nothing Then
+                        For Each name As VBS.ArgumentSyntax In CType(primaryBase.ArgumentList.Accept(Me), VBS.ArgumentListSyntax).Arguments
+                            argumentNames.Add(name.ToString)
+                        Next
+                    End If
                     implementedMembers.Add((DirectCast(e.Value.Type.Accept(Me), VBS.TypeSyntax), argumentNames))
                 Next
                 If [inherits].Any Then
@@ -808,7 +812,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                           )
 
                 Dim contents As New SyntaxList(Of VBS.InterpolatedStringContentSyntax)
-                Dim nameOfRecordText As String = $"{recordTypeName} = {{{{ "
+                Dim nameOfRecordText As String = If(fullElementList.Any, $"{recordTypeName} {{{{ ", $"{recordTypeName} {{{{ }}}}")
                 contents = contents.Add(Factory.InterpolatedStringText(Factory.InterpolatedStringTextToken(nameOfRecordText, nameOfRecordText)))
                 For Each e As IndexClass(Of VBS.SimpleNameSyntax) In fullElementList.WithIndex
                     contents = contents.Add(Factory.InterpolatedStringText(Factory.InterpolatedStringTextToken($"{e.Value} = ", $"{e.Value} = ")))

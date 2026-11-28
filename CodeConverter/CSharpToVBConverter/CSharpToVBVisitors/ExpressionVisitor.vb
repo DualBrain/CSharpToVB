@@ -1395,6 +1395,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim tupleEquals As String = $"({tupleLeft}).Equals({tupleRight})"
                         Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {tupleEquals}", tupleEquals)).WithConvertedTriviaFrom(node)
                     End If
+                    If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) Then
+                        Dim operatorMethod As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                        If operatorMethod IsNot Nothing AndAlso operatorMethod.IsImplicitlyDeclared AndAlso operatorMethod.MethodKind = MethodKind.UserDefinedOperator AndAlso operatorMethod.ContainingType.IsRecord Then
+                            ' the == of a record compares the values, the class the converted record is written as has no such operator
+                            Dim recordLeft As String = node.Left.Accept(Me).WithoutTrivia.ToString
+                            Dim recordRight As String = node.Right.Accept(Me).WithoutTrivia.ToString
+                            Dim recordEquals As String = $"Object.Equals({recordLeft}, {recordRight})"
+                            Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {recordEquals}", recordEquals)).WithConvertedTriviaFrom(node)
+                        End If
+                    End If
                     If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso _defaultVbOptions.OptionCompare = "Text" AndAlso
                        _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_String AndAlso _semanticModel.GetTypeInfo(node.Right).Type?.SpecialType = SpecialType.System_String Then
                         ' With Option Compare Text = and <> ignore case, C# compares the characters exactly

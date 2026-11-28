@@ -593,7 +593,7 @@ Public Class Person
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""Person = {{ First = {Me.First}, Last = {Me.Last} }}""
+        Return $""Person {{ First = {Me.First}, Last = {Me.Last} }}""
     End Function
 End Class")
         End Sub
@@ -967,7 +967,7 @@ Public Class P
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""P = {{ X = {Me.X}, Y = {Me.Y} }}""
+        Return $""P {{ X = {Me.X}, Y = {Me.Y} }}""
     End Function
 End Class
 
@@ -1036,7 +1036,7 @@ Public Class P
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""P = {{ X = {Me.X}, Y = {Me.Y} }}""
+        Return $""P {{ X = {Me.X}, Y = {Me.Y} }}""
     End Function
 End Class
 
@@ -2504,7 +2504,7 @@ Public Structure Point
         Return HashCode.Combine(Me.X, Me.Y)
     End Function
     Public Overrides Function ToString() As String
-        Return $""Point = {{ X = {Me.X}, Y = {Me.Y} }}""
+        Return $""Point {{ X = {Me.X}, Y = {Me.Y} }}""
     End Function
 
 End Structure")
@@ -3718,7 +3718,7 @@ public class RecInh2
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""ShapeRec = {{ Name = {Me.Name} }}""
+        Return $""ShapeRec {{ Name = {Me.Name} }}""
     End Function
 End Class
 
@@ -3753,7 +3753,7 @@ Public NotInheritable Class CircleRec
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""CircleRec = {{ Radius = {Me.Radius} }}""
+        Return $""CircleRec {{ Radius = {Me.Radius} }}""
     End Function
 End Class
 
@@ -4276,7 +4276,7 @@ public record User78(string Name, int Age)
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""User78 = {{ Name = {Me.Name}, Age = {Me.Age} }}""
+        Return $""User78 {{ Name = {Me.Name}, Age = {Me.Age} }}""
     End Function
 End Class")
         End Sub
@@ -4510,7 +4510,7 @@ Public Structure MutableRS
         Return HashCode.Combine(Me.A, Me.B)
     End Function
     Public Overrides Function ToString() As String
-        Return $""MutableRS = {{ A = {Me.A}, B = {Me.B} }}""
+        Return $""MutableRS {{ A = {Me.A}, B = {Me.B} }}""
     End Function
 
 End Structure")
@@ -4566,7 +4566,7 @@ Public Class Email78
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""Email78 = {{ Value = {Me.Value} }}""
+        Return $""Email78 {{ Value = {Me.Value} }}""
     End Function
 End Class")
         End Sub
@@ -4673,7 +4673,7 @@ Public Class PersonRec
     End Function
 
     Public Overrides Function ToString() As String
-        Return $""PersonRec = {{ First = {Me.First}, Last = {Me.Last} }}""
+        Return $""PersonRec {{ First = {Me.First}, Last = {Me.Last} }}""
     End Function
 End Class
 
@@ -9519,7 +9519,7 @@ Public Structure Pt
         Return HashCode.Combine(Me.X, Me.Y)
     End Function
     Public Overrides Function ToString() As String
-        Return $""Pt = {{ X = {Me.X}, Y = {Me.Y} }}""
+        Return $""Pt {{ X = {Me.X}, Y = {Me.Y} }}""
     End Function
 
 End Structure
@@ -17444,6 +17444,703 @@ Public Class Program
         Show(CObj(c))
         Show(CInt(c))
         Console.WriteLine(c.ToString())
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub OverloadResolutionNumericKinds()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public class Program
+{
+    static void F(long v) { Console.WriteLine(""long "" + v); }
+    static void F(double v) { Console.WriteLine(""double "" + v); }
+    static void G(object o) { Console.WriteLine(""obj "" + o); }
+    static void G(string s) { Console.WriteLine(""str "" + s); }
+    static void H(char c) { Console.WriteLine(""char "" + c); }
+    static void H(int i) { Console.WriteLine(""int "" + i); }
+    static void K(byte b) { Console.WriteLine(""byte "" + b); }
+    static void K(int i) { Console.WriteLine(""int "" + i); }
+
+    public static void Main()
+    {
+        int i = 3; short s = 2; float f = 1.5f; char c = 'x'; byte b = 7; uint u = 5;
+        F(i); F(s); F(f); F(u); F(c);
+        G(null); G(""a""); G((object)""a""); G(i);
+        H(c); H('y'); H(c + 1); H((char)(c + 1));
+        K(b); K(1); K((byte)1); K(b + 1);
+        Console.WriteLine(c);
+        Console.WriteLine(c + 1);
+        Console.WriteLine((char)(c + 1));
+        Console.WriteLine('a' + 'b');
+        Console.WriteLine("""" + c + 1);
+        object o = c;
+        Console.WriteLine(o);
+        Console.WriteLine(i / 2 + "" "" + i / 2.0 + "" "" + (double)i / 2 + "" "" + 7 % 3 + "" "" + -7 / 2 + "" "" + -7 % 3);
+        var list = new List<int> { 3, 1, 2 };
+        list.Remove(1); list.RemoveAt(0);
+        Console.WriteLine(string.Join("","", list));
+        Console.WriteLine(1 + 2 + ""x"" + 1 + 2);
+        Console.WriteLine(i == 3 ? 1 : 2.5);
+        long big = int.MaxValue; big++;
+        Console.WriteLine(big);
+        Console.WriteLine(5 / 2 * 2.0);
+        Console.WriteLine((int)3.7 + "" "" + (int)-3.7 + "" "" + Math.Round(2.5) + "" "" + (int)Math.Round(3.5));
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Program
+
+    Private Shared Sub F(v As Long)
+        Console.WriteLine(""long "" & v)
+    End Sub
+
+    Private Shared Sub F(v As Double)
+        Console.WriteLine(""double "" & v)
+    End Sub
+
+    Private Shared Sub G(o As Object)
+        Console.WriteLine(""obj "" & Convert.ToString(o))
+    End Sub
+
+    Private Shared Sub G(s As String)
+        Console.WriteLine(""str "" & s)
+    End Sub
+
+    Private Shared Sub H(c As Char)
+        Console.WriteLine(""char "" & c)
+    End Sub
+
+    Private Shared Sub H(i As Integer)
+        Console.WriteLine(""int "" & i)
+    End Sub
+
+    Private Shared Sub K(b As Byte)
+        Console.WriteLine(""byte "" & b)
+    End Sub
+
+    Private Shared Sub K(i As Integer)
+        Console.WriteLine(""int "" & i)
+    End Sub
+
+    Public Shared Sub Main()
+        Dim i = 3
+        Dim s As Short = 2
+        Dim f1 = 1.5F
+        Dim c = ""x""c
+        Dim b As Byte = 7
+        Dim u As UInteger = 5UI
+        F(i)
+        F(s)
+        F(f1)
+        F(u)
+        F(AscW(c))
+        G(Nothing)
+        G(""a"")
+        G(CObj(""a""))
+        G(i)
+        H(c)
+        H(""y""c)
+        H(AscW(c) + 1)
+        H(ChrW((AscW(c) + 1)))
+        K(b)
+        K(1)
+        K(CByte(1))
+        K(b + 1)
+        Console.WriteLine(c)
+        Console.WriteLine(AscW(c) + 1)
+        Console.WriteLine(ChrW((AscW(c) + 1)))
+        Console.WriteLine(AscW(""a""c) + AscW(""b""c))
+        Console.WriteLine("""" & c & 1)
+        Dim o As Object = c
+        Console.WriteLine(o)
+        Console.WriteLine(i \ 2 & "" "" & i / 2.0 & "" "" & CDbl(i) / 2 & "" "" & 7 Mod 3 & "" "" & -7 \ 2 & "" "" & -7 Mod 3)
+        Dim list1 As New List(Of Integer) From {3, 1, 2}
+        list1.Remove(1)
+        list1.RemoveAt(0)
+        Console.WriteLine(String.Join("","", list1))
+        Console.WriteLine(1 + 2 & ""x"" & 1 & 2)
+        Console.WriteLine(If(i = 3, 1, 2.5))
+        Dim big As Long = Integer.MaxValue
+        big += 1
+        Console.WriteLine(big)
+        Console.WriteLine((5 \ 2) * 2.0)
+        Console.WriteLine(CInt(Fix(3.7)) & "" "" & CInt(Fix(-3.7)) & "" "" & Math.Round(2.5) & "" "" & CInt(Fix(Math.Round(3.5))))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub RecordHierarchyEqualityAndPatterns()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public record Point(int X, int Y);
+public abstract record Shape;
+public record Circle(double R) : Shape;
+public record Rect(double W, double H) : Shape;
+
+public class Program
+{
+    static string Describe(object o) => o switch
+    {
+        null => ""null"",
+        int n when n < 0 => ""neg "" + n,
+        int n => ""int "" + n,
+        string { Length: 0 } => ""empty"",
+        string s => ""str "" + s,
+        Point { X: 0, Y: 0 } => ""origin"",
+        Point(var x, var y) when x == y => ""diag "" + x,
+        Point p => ""pt "" + p.X + "","" + p.Y,
+        Circle { R: > 10 } => ""big circle"",
+        Circle c => ""circle "" + c.R,
+        Rect r => ""rect "" + r.W * r.H,
+        int[] { Length: > 2 } arr => ""arr "" + arr[0],
+        IList<int> l => ""list "" + l.Count,
+        _ => ""other""
+    };
+
+    static string Range(int n) => n switch { < 0 => ""neg"", >= 0 and < 10 => ""small"", 10 or 11 => ""ten"", _ => ""big"" };
+
+    public static void Main()
+    {
+        foreach (var o in new object[] { null, -1, 5, """", ""hi"", new Point(0, 0), new Point(2, 2), new Point(1, 2), new Circle(11), new Circle(2), new Rect(2, 3), new int[] { 1, 2, 3 }, new List<int> { 1 }, 3.5 })
+            Console.WriteLine(Describe(o));
+        foreach (var n in new[] { -5, 0, 9, 10, 11, 50 })
+            Console.WriteLine(Range(n));
+        object x = 42;
+        if (x is int i && i > 40) Console.WriteLine(""big "" + i);
+        if (x is not string) Console.WriteLine(""not string"");
+        if (x is int or long) Console.WriteLine(""integral"");
+        var p = new Point(1, 2);
+        var q = p with { Y = 5 };
+        Console.WriteLine(p + "" "" + q + "" "" + (p == q) + "" "" + p.Equals(new Point(1, 2)));
+        var (a, b) = p;
+        Console.WriteLine(a + b);
+        Shape sh = new Rect(1, 2);
+        switch (sh)
+        {
+            case Circle { R: var r }: Console.WriteLine(""c"" + r); break;
+            case Rect { W: var w, H: var h } when w < h: Console.WriteLine(""tall""); break;
+            default: Console.WriteLine(""d""); break;
+        }
+        (int, string) tup = (1, ""a"");
+        var msg = tup switch { (1, ""a"") => ""match"", (_, _) => ""no"" };
+        Console.WriteLine(msg);
+    }
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Imports System.Collections.Generic
+
+Public Class Point
+
+    Public Property X As Integer
+
+    Public Property Y As Integer
+
+    Sub New(X As Integer, Y As Integer)
+        Me.X = X
+        Me.Y = Y
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Point
+        Return DirectCast(Me.MemberwiseClone, Point)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Point = TryCast(anotherObject, Point)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Point) As Boolean
+        If Not Me.X.Equals(anotherRecord.X) Then Return False
+        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Point {{ X = {Me.X}, Y = {Me.Y} }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public MustInherit Class Shape
+
+    Sub New
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Shape
+        Return DirectCast(Me.MemberwiseClone, Shape)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Shape = TryCast(anotherObject, Shape)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Shape) As Boolean
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Shape {{ }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Circle
+    Inherits Shape
+
+    Public Property R As Double
+
+    Sub New(R As Double)
+        MyBase.New()
+        Me.R = R
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Circle = TryCast(anotherObject, Circle)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Circle) As Boolean
+        If Not Me.R.Equals(anotherRecord.R) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Circle {{ R = {Me.R} }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Rect
+    Inherits Shape
+
+    Public Property W As Double
+
+    Public Property H As Double
+
+    Sub New(W As Double, H As Double)
+        MyBase.New()
+        Me.W = W
+        Me.H = H
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Rect = TryCast(anotherObject, Rect)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Rect) As Boolean
+        If Not Me.W.Equals(anotherRecord.W) Then Return False
+        If Not Me.H.Equals(anotherRecord.H) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Rect {{ W = {Me.W}, H = {Me.H} }}""
+    End Function
+End Class
+
+Public Class Program
+
+    Private Shared Function Describe(o As Object) As String
+        Dim tempVar As String
+        Select Case True
+            Case o Is Nothing
+                tempVar = ""null""
+            Case TypeOf o Is Integer AndAlso DirectCast(o, Integer) < 0
+                Dim n As Integer = DirectCast(o, Integer)
+                tempVar = ""neg "" & n
+            Case TypeOf o Is Integer
+                Dim n As Integer = DirectCast(o, Integer)
+                tempVar = ""int "" & n
+            Case TypeOf o Is String AndAlso DirectCast(o, String).Length = 0
+                tempVar = ""empty""
+            Case TypeOf o Is String
+                Dim s As String = DirectCast(o, String)
+                tempVar = ""str "" & s
+            Case TypeOf o Is Point AndAlso DirectCast(o, Point).X = 0 AndAlso DirectCast(o, Point).Y = 0
+                tempVar = ""origin""
+            Case TypeOf o Is Point AndAlso (DirectCast(o, Point).X) = (DirectCast(o, Point).Y)
+                Dim x As Integer = DirectCast(o, Point).X
+                Dim y As Integer = DirectCast(o, Point).Y
+                tempVar = ""diag "" & x
+            Case TypeOf o Is Point
+                Dim p As Point = DirectCast(o, Point)
+                tempVar = ""pt "" & p.X & "","" & p.Y
+            Case TypeOf o Is Circle AndAlso DirectCast(o, Circle).R > 10
+                tempVar = ""big circle""
+            Case TypeOf o Is Circle
+                Dim c As Circle = DirectCast(o, Circle)
+                tempVar = ""circle "" & c.R
+            Case TypeOf o Is Rect
+                Dim r As Rect = DirectCast(o, Rect)
+                tempVar = ""rect "" & r.W * r.H
+            Case TypeOf o Is Integer() AndAlso DirectCast(o, Integer()).Length > 2
+                Dim arr As Integer() = DirectCast(o, Integer())
+                tempVar = ""arr "" & arr(0)
+            Case TypeOf o Is IList(Of Integer)
+                Dim l As IList(Of Integer) = DirectCast(o, IList(Of Integer))
+                tempVar = ""list "" & l.Count
+            Case Else
+                tempVar = ""other""
+        End Select
+
+        Return tempVar
+    End Function
+
+    Private Shared Function Range(n As Integer) As String
+        Dim tempVar1 As String
+        Select Case True
+            Case n < 0
+                tempVar1 = ""neg""
+            Case n >= 0 AndAlso n < 10
+                tempVar1 = ""small""
+            Case n = 10 OrElse n = 11
+                tempVar1 = ""ten""
+            Case Else
+                tempVar1 = ""big""
+        End Select
+
+        Return tempVar1
+    End Function
+
+    Public Shared Sub Main()
+        For Each o In New Object() {Nothing, -1, 5, """", ""hi"", New Point(0, 0), New Point(2, 2), New Point(1, 2), New Circle(11), New Circle(2), New Rect(2, 3), New Integer() {1, 2, 3}, New List(Of Integer) From {1}, 3.5}
+            Console.WriteLine(Describe(o))
+        Next
+
+        For Each n In {-5, 0, 9, 10, 11, 50}
+            Console.WriteLine(Range(n))
+        Next
+
+        Dim x As Object = 42
+        Dim i As Integer = If(TypeOf x Is Integer, DirectCast(x, Integer), Nothing)
+        If TypeOf x Is Integer AndAlso i > 40 Then
+            Console.WriteLine(""big "" & i)
+        End If
+
+        If Not TypeOf x Is String Then
+            Console.WriteLine(""not string"")
+        End If
+
+        If TypeOf x Is Integer OrElse TypeOf x Is Long Then
+            Console.WriteLine(""integral"")
+        End If
+
+        Dim p As New Point(1, 2)
+        Dim q As Point = Function(_p1 As Point) As Point
+                             Dim temp As Point = _p1.Clone
+                             With temp
+                                 .Y = 5
+                             End With
+                             Return temp
+                         End Function(p)
+        Console.WriteLine(Convert.ToString(p) & "" "" & Convert.ToString(q) & "" "" & Object.Equals(p, q) & "" "" & p.Equals(New Point(1, 2)))
+
+        Dim TempVar2 As Point = p
+        Dim a = TempVar2.X
+        Dim b = TempVar2.Y
+        Console.WriteLine(a + b)
+        Dim sh As Shape = New Rect(1, 2)
+        Select Case True
+            Case TypeOf sh Is Circle
+                Dim r As Double = DirectCast(sh, Circle).R
+                Console.WriteLine(""c"" & r)
+            Case TypeOf sh Is Rect AndAlso (DirectCast(sh, Rect).W) < (DirectCast(sh, Rect).H)
+                Dim w1 As Double = DirectCast(sh, Rect).W
+                Dim h1 As Double = DirectCast(sh, Rect).H
+                Console.WriteLine(""tall"")
+            Case Else
+                Console.WriteLine(""d"")
+        End Select
+
+        Dim tup As (Integer, String) = (1, ""a"")
+        Dim tempVar3 As String
+        Select Case True
+            Case tup.Item1 = 1 AndAlso tup.Item2 = ""a""
+                tempVar3 = ""match""
+            Case Else
+                tempVar3 = ""no""
+        End Select
+
+        Dim msg As String = tempVar3
+        Console.WriteLine(msg)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub SwitchExpressionDesignatedRecursivePatterns()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public record Point(int X, int Y);
+public record Circle(double R);
+public class Program
+{
+    static string M0(object o) => o switch { int n when n < 0 => ""a"", _ => ""z"" };
+    static string M1(object o) => o switch { string { Length: 0 } => ""a"", _ => ""z"" };
+    static string M2(object o) => o switch { Point { X: 0, Y: 0 } => ""a"", _ => ""z"" };
+    static string M3(object o) => o switch { Point(var x, var y) when x == y => ""a"" + x, _ => ""z"" };
+    static string M4(object o) => o switch { Point p => ""a"" + p.X, _ => ""z"" };
+    static string M5(object o) => o switch { Circle { R: > 10 } => ""a"", _ => ""z"" };
+    static string M6(object o) => o switch { Circle c => ""a"" + c.R, _ => ""z"" };
+    static string M7(object o) => o switch { int[] { Length: > 2 } arr => ""a"" + arr[0], _ => ""z"" };
+    static string M8(object o) => o switch { IList<int> l => ""a"" + l.Count, _ => ""z"" };
+    static string M9(object o) => o switch { null => ""a"", _ => ""z"" };
+    public static void Main() { }
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Imports System.Collections.Generic
+
+Public Class Point
+
+    Public Property X As Integer
+
+    Public Property Y As Integer
+
+    Sub New(X As Integer, Y As Integer)
+        Me.X = X
+        Me.Y = Y
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Point
+        Return DirectCast(Me.MemberwiseClone, Point)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Point = TryCast(anotherObject, Point)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Point) As Boolean
+        If Not Me.X.Equals(anotherRecord.X) Then Return False
+        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Point {{ X = {Me.X}, Y = {Me.Y} }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Circle
+
+    Public Property R As Double
+
+    Sub New(R As Double)
+        Me.R = R
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Circle
+        Return DirectCast(Me.MemberwiseClone, Circle)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Circle = TryCast(anotherObject, Circle)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Circle) As Boolean
+        If Not Me.R.Equals(anotherRecord.R) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Circle {{ R = {Me.R} }}""
+    End Function
+End Class
+
+Public Class Program
+
+    Private Shared Function M0(o As Object) As String
+        Dim tempVar As String
+        Select Case True
+            Case TypeOf o Is Integer AndAlso DirectCast(o, Integer) < 0
+                Dim n As Integer = DirectCast(o, Integer)
+                tempVar = ""a""
+            Case Else
+                tempVar = ""z""
+        End Select
+
+        Return tempVar
+    End Function
+
+    Private Shared Function M1(o As Object) As String
+        Dim tempVar1 As String
+        Select Case True
+            Case TypeOf o Is String AndAlso DirectCast(o, String).Length = 0
+                tempVar1 = ""a""
+            Case Else
+                tempVar1 = ""z""
+        End Select
+
+        Return tempVar1
+    End Function
+
+    Private Shared Function M2(o As Object) As String
+        Dim tempVar2 As String
+        Select Case True
+            Case TypeOf o Is Point AndAlso DirectCast(o, Point).X = 0 AndAlso DirectCast(o, Point).Y = 0
+                tempVar2 = ""a""
+            Case Else
+                tempVar2 = ""z""
+        End Select
+
+        Return tempVar2
+    End Function
+
+    Private Shared Function M3(o As Object) As String
+        Dim tempVar3 As String
+        Select Case True
+            Case TypeOf o Is Point AndAlso (DirectCast(o, Point).X) = (DirectCast(o, Point).Y)
+                Dim x As Integer = DirectCast(o, Point).X
+                Dim y As Integer = DirectCast(o, Point).Y
+                tempVar3 = ""a"" & x
+            Case Else
+                tempVar3 = ""z""
+        End Select
+
+        Return tempVar3
+    End Function
+
+    Private Shared Function M4(o As Object) As String
+        Dim tempVar4 As String
+        Select True
+            Case TypeOf o Is Point
+                Dim p As Point = DirectCast(o, Point)
+                tempVar4 = ""a"" & p.X
+            Case Else
+                tempVar4 = ""z""
+        End Select
+
+        Return tempVar4
+    End Function
+
+    Private Shared Function M5(o As Object) As String
+        Dim tempVar5 As String
+        Select Case True
+            Case TypeOf o Is Circle AndAlso DirectCast(o, Circle).R > 10
+                tempVar5 = ""a""
+            Case Else
+                tempVar5 = ""z""
+        End Select
+
+        Return tempVar5
+    End Function
+
+    Private Shared Function M6(o As Object) As String
+        Dim tempVar6 As String
+        Select True
+            Case TypeOf o Is Circle
+                Dim c As Circle = DirectCast(o, Circle)
+                tempVar6 = ""a"" & c.R
+            Case Else
+                tempVar6 = ""z""
+        End Select
+
+        Return tempVar6
+    End Function
+
+    Private Shared Function M7(o As Object) As String
+        Dim tempVar7 As String
+        Select Case True
+            Case TypeOf o Is Integer() AndAlso DirectCast(o, Integer()).Length > 2
+                Dim arr As Integer() = DirectCast(o, Integer())
+                tempVar7 = ""a"" & arr(0)
+            Case Else
+                tempVar7 = ""z""
+        End Select
+
+        Return tempVar7
+    End Function
+
+    Private Shared Function M8(o As Object) As String
+        Dim tempVar8 As String
+        Select True
+            Case TypeOf o Is IList(Of Integer)
+                Dim l As IList(Of Integer) = DirectCast(o, IList(Of Integer))
+                tempVar8 = ""a"" & l.Count
+            Case Else
+                tempVar8 = ""z""
+        End Select
+
+        Return tempVar8
+    End Function
+
+    Private Shared Function M9(o As Object) As String
+        Dim tempVar9 As String
+        Select True
+            Case o Is Nothing
+                tempVar9 = ""a""
+            Case Else
+                tempVar9 = ""z""
+        End Select
+
+        Return tempVar9
+    End Function
+
+    Public Shared Sub Main()
     End Sub
 End Class")
         End Sub
