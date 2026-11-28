@@ -518,6 +518,13 @@ Public Module StatementMarker
                     newNodesList.RemoveAt(0)
                     statements = statements.Replace(statements(0), statements(0).WithPrependedLeadingTrivia(tempStmt.GetLeadingTrivia))
                 Else
+                    ' The directives before the statement (an #endif, say) have to stay in front of what is put above it,
+                    ' dropping one leaves an #If without its #End If
+                    Dim originalTrivia As SyntaxTriviaList = statements(0).GetLeadingTrivia
+                    If originalTrivia.Any(Function(t As SyntaxTrivia) t.IsDirective) AndAlso
+                       Not newNodesList(0).GetLeadingTrivia.Any(Function(t As SyntaxTrivia) t.IsDirective) Then
+                        newNodesList(0) = newNodesList(0).WithPrependedLeadingTrivia(originalTrivia)
+                    End If
                     statements = statements.Replace(statements(0), statements(0).WithoutLeadingTrivia)
                 End If
             End If

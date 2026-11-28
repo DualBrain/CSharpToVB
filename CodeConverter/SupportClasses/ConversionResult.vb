@@ -63,6 +63,56 @@ Public Class ConversionResult
     End Function
 
     Private Sub Build(convertedTree As SyntaxNode, inputLanguage As String, outputLanguage As String, vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)))
+        Me.BuildCore(convertedTree, inputLanguage, outputLanguage, vbPreprocessorSymbols)
+        If Me.ConvertedCode IsNot Nothing Then
+            Me.ConvertedCode = RemoveUnbalancedDirectives(Me.ConvertedCode)
+        End If
+    End Sub
+
+    ''' <summary>
+    ''' A directive of the C# whose other half was dropped with the code it was attached to (the #if of the body
+    ''' of an interface member, for one) leaves #End If, #Else or #If on their own, which VB does not compile.
+    ''' </summary>
+    Friend Shared Function RemoveUnbalancedDirectives(code As String) As String
+        If code.IndexOf("#"c) < 0 Then
+            Return code
+        End If
+        Dim lines As String() = code.Split({vbCrLf, vbLf}, StringSplitOptions.None)
+        Dim separator As String = If(code.Contains(vbCrLf, StringComparison.Ordinal), vbCrLf, vbLf)
+        Dim drop As New HashSet(Of Integer)
+        Dim open As New Stack(Of Integer)
+        For index As Integer = 0 To lines.Length - 1
+            Dim text As String = lines(index).TrimStart()
+            If Not text.StartsWith("#", StringComparison.Ordinal) Then
+                Continue For
+            End If
+            If text.StartsWith("#If ", StringComparison.OrdinalIgnoreCase) Then
+                open.Push(index)
+            ElseIf text.StartsWith("#ElseIf ", StringComparison.OrdinalIgnoreCase) OrElse
+                   text.Equals("#Else", StringComparison.OrdinalIgnoreCase) OrElse
+                   text.StartsWith("#Else ", StringComparison.OrdinalIgnoreCase) OrElse
+                   text.StartsWith("#Else'", StringComparison.OrdinalIgnoreCase) Then
+                If open.Count = 0 Then
+                    drop.Add(index)
+                End If
+            ElseIf text.StartsWith("#End If", StringComparison.OrdinalIgnoreCase) Then
+                If open.Count = 0 Then
+                    drop.Add(index)
+                Else
+                    open.Pop()
+                End If
+            End If
+        Next
+        For Each unclosed As Integer In open
+            drop.Add(unclosed)
+        Next
+        If drop.Count = 0 Then
+            Return code
+        End If
+        Return String.Join(separator, lines.Where(Function(__ As String, index As Integer) Not drop.Contains(index)))
+    End Function
+
+    Private Sub BuildCore(convertedTree As SyntaxNode, inputLanguage As String, outputLanguage As String, vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)))
         Me.Exceptions = New List(Of Exception)
         Me.SourceLanguage = inputLanguage
         Me.ResultStatus = ResultTriState.Success

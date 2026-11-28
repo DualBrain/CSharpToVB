@@ -1238,6 +1238,14 @@ End Function
                 Dim listOfAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim typeParameterList As VBS.TypeParameterListSyntax = DirectCast(node.TypeParameterList?.Accept(Me), VBS.TypeParameterListSyntax)
                 Dim modifiers As SyntaxTokenList = Factory.TokenList(ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Struct))
+                ' a modifier that has no VB equivalent (readonly) leaves its trivia on an empty token: it belongs before the whole declaration
+                Dim droppedModifierTrivia As New List(Of SyntaxTrivia)
+                For Each emptyToken As SyntaxToken In modifiers.Where(Function(t As SyntaxToken) t.IsKind(VB.SyntaxKind.EmptyToken))
+                    droppedModifierTrivia.AddRange(emptyToken.LeadingTrivia)
+                Next
+                If droppedModifierTrivia.Count > 0 Then
+                    modifiers = Factory.TokenList(modifiers.Where(Function(t As SyntaxToken) Not t.IsKind(VB.SyntaxKind.EmptyToken)))
+                End If
                 Dim structureStmt As VBS.StructureStatementSyntax
                 structureStmt = DirectCast(Factory.StructureStatement(listOfAttributes,
                                                                             Factory.TokenList(modifiers),
@@ -1245,6 +1253,9 @@ End Function
                                                                             Me.GenerateSafeVbToken(node.Identifier, node),
                                                                             typeParameterList
                                                                             ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.StructureStatementSyntax).WithTrailingEol
+                If droppedModifierTrivia.Count > 0 Then
+                    structureStmt = structureStmt.WithPrependedLeadingTrivia(Factory.TriviaList(droppedModifierTrivia))
+                End If
 
                 Dim structureBlock As VBS.StructureBlockSyntax = Factory.StructureBlock(
                                                     structureStmt,

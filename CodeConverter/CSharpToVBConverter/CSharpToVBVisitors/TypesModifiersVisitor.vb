@@ -42,7 +42,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitArrayType(node As CSS.ArrayTypeSyntax) As VB.VisualBasicSyntaxNode
-                Return Factory.ArrayType(DirectCast(node.ElementType.Accept(Me), VBS.TypeSyntax), Factory.List(node.RankSpecifiers.Select(Function(rs As CSS.ArrayRankSpecifierSyntax) DirectCast(rs.Accept(Me), VBS.ArrayRankSpecifierSyntax)))).WithConvertedTriviaFrom(node)
+                Dim elementType As VBS.TypeSyntax = DirectCast(node.ElementType.Accept(Me), VBS.TypeSyntax)
+                Dim rankSpecifiers As New List(Of VBS.ArrayRankSpecifierSyntax)
+                ' an element that is itself an array (T[]?[] has a nullable annotation in between) is folded in: VB has T()()
+                Dim innerArray As VBS.ArrayTypeSyntax = TryCast(elementType, VBS.ArrayTypeSyntax)
+                If innerArray IsNot Nothing Then
+                    elementType = innerArray.ElementType
+                    rankSpecifiers.AddRange(innerArray.RankSpecifiers)
+                End If
+                rankSpecifiers.AddRange(node.RankSpecifiers.Select(Function(rs As CSS.ArrayRankSpecifierSyntax) DirectCast(rs.Accept(Me), VBS.ArrayRankSpecifierSyntax)))
+                Return Factory.ArrayType(elementType, Factory.List(rankSpecifiers)).WithConvertedTriviaFrom(node)
             End Function
 
             Public Overrides Function VisitClassOrStructConstraint(node As CSS.ClassOrStructConstraintSyntax) As VB.VisualBasicSyntaxNode

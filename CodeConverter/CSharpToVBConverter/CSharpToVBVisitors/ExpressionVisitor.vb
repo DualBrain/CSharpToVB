@@ -816,6 +816,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim arrayBounds As ArgumentListSyntax = If(upperBoundArguments.Any(), Factory.ArgumentList(arguments:=Factory.SeparatedList(upperBoundArguments)), Nothing)
                 Dim rankSpecifiersList As SyntaxList(Of ArrayRankSpecifierSyntax) = If(upperBoundArguments.Any(), Factory.List(rankSpecifiers.Skip(1)), Factory.List(rankSpecifiers))
+                ' new T[]?[n]: the element is an array, its ranks follow the ones of the creation
+                Dim elementArray As ArrayTypeSyntax = TryCast(arrayType, ArrayTypeSyntax)
+                If elementArray IsNot Nothing Then
+                    arrayType = elementArray.ElementType
+                    rankSpecifiersList = rankSpecifiersList.AddRange(elementArray.RankSpecifiers)
+                End If
                 Dim initializer As CollectionInitializerSyntax = If(DirectCast(csInitializer?.Accept(Me), CollectionInitializerSyntax), Factory.CollectionInitializer())
                 Return Factory.ArrayCreationExpression(
                                                     NewKeyword.WithTrailingTrivia(SpaceTrivia),
@@ -3219,6 +3225,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitObjectCreationExpression(node As CSS.ObjectCreationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim type1 As TypeSyntax = GetTypeSyntaxFromPossibleAddressOf(node.Type.Accept(Me))
+                ' the type of a New can't be broken over lines in VB
+                type1 = type1.ReplaceTrivia(type1.DescendantTrivia().Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.EndOfLineTrivia)), Function(t As SyntaxTrivia, __ As SyntaxTrivia) SpaceTrivia)
 
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList?.Accept(Me), ArgumentListSyntax)
                 If argumentList IsNot Nothing Then
@@ -3276,7 +3284,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ElseIf argumentList?.Arguments.Count = 0 Then
                     argumentList = Nothing
                 End If
-                Return Factory.ObjectCreationExpression(NewKeyword.WithConvertedTriviaFrom(node.NewKeyword).AdjustTokenTrailingTrivia(removeTrailingLineContinuation:=False), Factory.List(Of AttributeListSyntax)(), type1, argumentList, initializer)
+                Dim newToken As SyntaxToken = NewKeyword.WithConvertedTriviaFrom(node.NewKeyword).AdjustTokenTrailingTrivia(removeTrailingLineContinuation:=False)
+                If newToken.TrailingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.EndOfLineTrivia)) Then
+                    newToken = newToken.WithTrailingTrivia(SpaceTrivia)
+                End If
+                Return Factory.ObjectCreationExpression(newToken, Factory.List(Of AttributeListSyntax)(), type1, argumentList, initializer)
             End Function
 
             Public Overrides Function VisitParenthesizedExpression(node As CSS.ParenthesizedExpressionSyntax) As VB.VisualBasicSyntaxNode

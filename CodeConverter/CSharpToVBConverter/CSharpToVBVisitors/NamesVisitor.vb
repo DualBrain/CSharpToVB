@@ -1164,9 +1164,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If TypeOf originalNameParent Is CSS.NameColonSyntax Then
                     Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=True, isTypeName:=True)), node)
                 End If
-                If TypeOf originalNameParent IsNot CSS.ExpressionSyntax Then
+                If TypeOf originalNameParent IsNot CSS.ExpressionSyntax AndAlso TypeOf originalNameParent IsNot CSS.StatementSyntax Then
                     Dim keywordKind As VB.SyntaxKind = VB.SyntaxFacts.GetKeywordKind(node.Identifier.ValueText)
-                    If VB.SyntaxFacts.IsPredefinedType(keywordKind) Then
+                    If VB.SyntaxFacts.IsPredefinedType(keywordKind) AndAlso keywordKind <> VB.SyntaxKind.DateKeyword Then
                         Return Factory.PredefinedType(keywordKind.GetPredefinedType())
                     End If
                 End If
