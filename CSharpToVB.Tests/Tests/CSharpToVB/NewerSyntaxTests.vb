@@ -5274,6 +5274,7 @@ Public Module Controls
             _buttonClicked?.Invoke()
         End RaiseEvent
     End Event
+
     Public Sub Click()
         _buttonClicked?.Invoke()
         If _buttonClicked IsNot Nothing Then

@@ -675,6 +675,9 @@ End Function
                 For Each e As IndexClass(Of CSS.MemberDeclarationSyntax) In node.Members.WithIndex
                     _originalRequest.CancelToken.ThrowIfCancellationRequested()
                     Dim m As CSS.MemberDeclarationSyntax = e.Value
+                    ' a blank line the source has before a member is kept
+                    Dim hadBlankLine As Boolean = Not e.IsFirst AndAlso m.GetLeadingTrivia.Any AndAlso m.GetLeadingTrivia(0).IsKind(CS.SyntaxKind.EndOfLineTrivia)
+                    Dim firstMemberIndex As Integer = members.Count
                     Dim statement As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax).RemoveExtraLeadingEol.WithTrailingEol
 
                     ' Cases below are handled by RestructureAttributesAndModifiers
@@ -744,6 +747,12 @@ End Function
                         members.Add(statement.WithConvertedTriviaFrom(m).WithTrailingEol)
                     Else
                         members.Add(statement.WithConvertedTriviaFrom(m).WithTrailingEol)
+                    End If
+                    If hadBlankLine AndAlso members.Count > firstMemberIndex Then
+                        Dim blankLineMember As VBS.StatementSyntax = members(firstMemberIndex)
+                        If Not blankLineMember.GetLeadingTrivia.FirstOrDefault.IsKind(VB.SyntaxKind.EndOfLineTrivia) Then
+                            members(firstMemberIndex) = blankLineMember.WithLeadingTrivia(blankLineMember.GetLeadingTrivia.Insert(0, VbEolTrivia))
+                        End If
                     End If
                     If e.IsFirst Then
                         If members.Any Then

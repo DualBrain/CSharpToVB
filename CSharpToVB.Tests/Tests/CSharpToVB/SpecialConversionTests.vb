@@ -48,12 +48,15 @@ Module TestClass
     Private Function TypeSwitch(obj As Object, matchFunc1 As Func(Of String, Object), matchFunc2 As Func(Of Integer, Object), defaultFunc As Func(Of Object, Object)) As Object
         Return Nothing
     End Function
+
     Private Function ConvertInt(node As Integer) As Object
         Return node
     End Function
+
     Private Function ConvertString(node As String) As Object
         Return node
     End Function
+
     Public Function Convert(node As Object) As Object
         Return node.TypeSwitch(New Func(Of String, Object)(AddressOf ConvertString), New Func(Of Integer, Object)(AddressOf ConvertInt), Function() As Object
                                                                                                                                              Throw New NotImplementedException($""Conversion for '{node.[GetType]()}' not implemented"")

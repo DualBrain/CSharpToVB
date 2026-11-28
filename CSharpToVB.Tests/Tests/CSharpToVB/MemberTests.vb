@@ -958,6 +958,7 @@ Module TestClass
     <Extension()>
     Public Sub TestMethod(str As String)
     End Sub
+
     <Extension()>
     Public Sub TestMethod2Parameters(str As String, __ As Action(Of String))
     End Sub
