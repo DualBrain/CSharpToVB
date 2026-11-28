@@ -588,6 +588,64 @@ End Function
                 End If
             End Function
 
+            ''' <summary>
+            ''' C# lets a member of a base class implement an interface that the class lists, VB wants the class itself to have a member that implements it.
+            ''' </summary>
+            Private Function BuildForwardersToInheritedInterfaceMembers(node As CSS.TypeDeclarationSyntax) As List(Of VBS.StatementSyntax)
+                Dim result As New List(Of VBS.StatementSyntax)
+                Dim typeSymbol As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol)
+                If typeSymbol Is Nothing OrElse typeSymbol.BaseType Is Nothing OrElse typeSymbol.TypeKind <> TypeKind.Class Then
+                    Return result
+                End If
+                Dim newInterfaces As IEnumerable(Of INamedTypeSymbol) = typeSymbol.AllInterfaces.Where(Function(i As INamedTypeSymbol) Not typeSymbol.BaseType.AllInterfaces.Contains(i, SymbolEqualityComparer.Default))
+                For Each interfaceSymbol As INamedTypeSymbol In newInterfaces
+                    For Each interfaceMember As ISymbol In interfaceSymbol.GetMembers()
+                        If interfaceMember.IsStatic OrElse interfaceMember.Kind = SymbolKind.NamedType Then
+                            Continue For
+                        End If
+                        Dim implementation As ISymbol = typeSymbol.FindImplementationForInterfaceMember(interfaceMember)
+                        If implementation Is Nothing OrElse SymbolEqualityComparer.Default.Equals(implementation.ContainingType, typeSymbol) OrElse implementation.ExplicitInterfaceImplementations().Any OrElse implementation.ContainingType.TypeKind = TypeKind.Interface Then
+                            Continue For
+                        End If
+                        Dim interfaceName As String = interfaceSymbol.GetFullyQualifiedNameSyntax().ToString
+                        If interfaceName.StartsWith("System.", StringComparison.Ordinal) Then
+                            interfaceName = interfaceName.WithoutLeadingSystemDot
+                        End If
+                        Dim memberName As String = MakeVbSafeName(interfaceMember.Name)
+                        Dim forwarderName As String = $"{interfaceSymbol.Name}_{interfaceMember.Name}"
+                        Dim propertySymbol As IPropertySymbol = TryCast(interfaceMember, IPropertySymbol)
+                        Dim methodSymbol As IMethodSymbol = TryCast(interfaceMember, IMethodSymbol)
+                        Dim text As String = Nothing
+                        If propertySymbol IsNot Nothing AndAlso Not propertySymbol.IsIndexer AndAlso propertySymbol.RefKind = RefKind.None Then
+                            Dim typeText As String = propertySymbol.Type.ConvertToType.ToString
+                            Dim accessors As String = ""
+                            If propertySymbol.GetMethod IsNot Nothing Then
+                                accessors &= $"    Get{vbCrLf}        Return Me.{memberName}{vbCrLf}    End Get{vbCrLf}"
+                            End If
+                            If propertySymbol.SetMethod IsNot Nothing Then
+                                accessors &= $"    Set(value As {typeText}){vbCrLf}        Me.{memberName} = value{vbCrLf}    End Set{vbCrLf}"
+                            End If
+                            text = $"Private {If(propertySymbol.SetMethod Is Nothing, "ReadOnly ", If(propertySymbol.GetMethod Is Nothing, "WriteOnly ", ""))}Property {forwarderName} As {typeText} Implements {interfaceName}.{memberName}{vbCrLf}{accessors}End Property{vbCrLf}"
+                        ElseIf methodSymbol IsNot Nothing AndAlso methodSymbol.MethodKind = MethodKind.Ordinary AndAlso Not methodSymbol.IsGenericMethod AndAlso methodSymbol.Parameters.All(Function(p As IParameterSymbol) p.RefKind = RefKind.None AndAlso Not p.IsParams AndAlso Not p.HasExplicitDefaultValue) AndAlso methodSymbol.RefKind = RefKind.None Then
+                            Dim parameterText As String = String.Join(", ", methodSymbol.Parameters.Select(Function(p As IParameterSymbol) $"{MakeVbSafeName(p.Name)} As {p.Type.ConvertToType}"))
+                            Dim argumentText As String = String.Join(", ", methodSymbol.Parameters.Select(Function(p As IParameterSymbol) MakeVbSafeName(p.Name)))
+                            If methodSymbol.ReturnsVoid Then
+                                text = $"Private Sub {forwarderName}({parameterText}) Implements {interfaceName}.{memberName}{vbCrLf}    Me.{memberName}({argumentText}){vbCrLf}End Sub{vbCrLf}"
+                            Else
+                                text = $"Private Function {forwarderName}({parameterText}) As {methodSymbol.ReturnType.ConvertToType} Implements {interfaceName}.{memberName}{vbCrLf}    Return Me.{memberName}({argumentText}){vbCrLf}End Function{vbCrLf}"
+                            End If
+                        End If
+                        If text IsNot Nothing Then
+                            Dim parsed As VBS.StatementSyntax = Factory.ParseCompilationUnit(text).Members.FirstOrDefault()
+                            If parsed IsNot Nothing Then
+                                result.Add(parsed.WithLeadingTrivia(VbEolTrivia))
+                            End If
+                        End If
+                    Next
+                Next
+                Return result
+            End Function
+
             Public Overrides Function VisitClassDeclaration(node As CSS.ClassDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim saveUsedIdentifiers As Dictionary(Of String, SymbolTableEntry) = _usedIdentifiers
                 SyncLock _originalRequest.UsedStacks
@@ -701,6 +759,7 @@ End Function
                 Next
                 Me.AddRemainingMarkedMethods(node, members)
                 members.AddRange(Me.GetDefaultInterfaceMemberImplementations(node))
+                members.AddRange(Me.BuildForwardersToInheritedInterfaceMembers(node))
                 members.AddRange(Me.PatchInlineHelpers(node, Me.IsModule))
 
                 Dim listOfAttributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))

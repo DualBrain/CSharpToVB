@@ -38,6 +38,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     name = Factory.NameColonEquals(DirectCast(node.NameEquals.Name.Accept(Me), VBS.IdentifierNameSyntax))
                 End If
 
+                If node.Expression.SyntaxTree Is _semanticModel.SyntaxTree AndAlso node.Expression.DescendantNodesAndSelf().Any(Function(e As SyntaxNode) TypeOf e Is CSS.InterpolatedStringExpressionSyntax OrElse
+                                                                                                                                    (TypeOf e Is CSS.InvocationExpressionSyntax AndAlso DirectCast(e, CSS.InvocationExpressionSyntax).Expression.ToString = "nameof")) Then
+                    ' an attribute takes a constant, VB has no interpolated strings or NameOf there that are one, so the value is written
+                    Dim constantValue As [Optional](Of Object) = _semanticModel.GetConstantValue(node.Expression)
+                    Dim constantText As String = TryCast(If(constantValue.HasValue, constantValue.Value, Nothing), String)
+                    If constantText IsNot Nothing Then
+                        Return Factory.SimpleArgument(name, Factory.LiteralExpression(VB.SyntaxKind.StringLiteralExpression, Factory.Literal(constantText))).WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 Return Factory.SimpleArgument(name, DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)).WithConvertedTriviaFrom(node)
             End Function
 

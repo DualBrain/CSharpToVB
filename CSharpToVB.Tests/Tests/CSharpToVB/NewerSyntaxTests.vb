@@ -21410,6 +21410,85 @@ public static class Helper
 End Module")
         End Sub
 
+        <Fact>
+        Public Shared Sub InterfaceMembersOfABaseClassAndConstantInterpolatedAttribute()
+            TestConversionCSharpToVisualBasic("using System.Diagnostics;
+public interface IPost { bool PostProcess(int a, int b); }
+public class Parser : IPost
+{
+    public bool PostProcess(int a) => true;
+    bool IPost.PostProcess(int a, int b) => a > b;
+}
+public interface IBlock { int Line { get; set; } void Reset(int to); }
+public class Base { public int Line { get; set; } public void Reset(int to) { Line = to; } }
+[DebuggerDisplay($""{{{nameof(Display)},nq}}"")]
+public class Block : Base, IBlock
+{
+    private string Display => ""x"";
+}",
+"Imports System.Diagnostics
+
+Public Interface IPost
+
+    Function PostProcess(a As Integer, b As Integer) As Boolean
+
+End Interface
+
+Public Class Parser
+    Implements IPost
+
+    Public Function PostProcess(a As Integer) As Boolean
+        Return True
+    End Function
+
+    Private Function PostProcess1(a As Integer, b As Integer) As Boolean Implements IPost.PostProcess
+        Return a > b
+    End Function
+End Class
+
+Public Interface IBlock
+
+    Property Line As Integer
+    Sub Reset([to] As Integer)
+
+End Interface
+
+Public Class Base
+
+    Public Property Line As Integer
+
+    Public Sub Reset([to] As Integer)
+        Line = [to]
+    End Sub
+End Class
+
+<DebuggerDisplay(""{Display,nq}"")>
+Public Class Block
+    Inherits Base
+    Implements IBlock
+
+    Private ReadOnly Property Display As String
+        Get
+            Return ""x""
+        End Get
+    End Property
+
+    Private Property IBlock_Line As Integer Implements IBlock.Line
+        Get
+            Return Me.Line
+        End Get
+
+        Set(value As Integer)
+            Me.Line = value
+        End Set
+    End Property
+
+    Private Sub IBlock_Reset([to] As Integer) Implements IBlock.Reset
+        Me.Reset([to])
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

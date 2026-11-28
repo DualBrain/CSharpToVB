@@ -32,7 +32,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                 End If
                                                                             End If
                                                                         End If
-                                                                        Return Factory.QualifiedName(fullyQualifiedName, Factory.IdentifierName(id))
+                                                                        ' the member of the interface is named by its own name, whatever the one that implements it has been renamed to
+                                                                        Return Factory.QualifiedName(fullyQualifiedName, Factory.IdentifierName(If(String.Equals(MemberNameWithoutDots(x.Name), id.ValueText.TrimStart("["c).TrimEnd("]"c), StringComparison.Ordinal) OrElse TypeOf x IsNot IMethodSymbol, id, Factory.Identifier(MakeVbSafeName(MemberNameWithoutDots(x.Name))))))
                                                                     End Function).ToArray())
             End Function
 
