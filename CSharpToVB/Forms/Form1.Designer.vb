@@ -114,7 +114,6 @@ Partial Class Form1
         Me.ContextMenuPaste = New System.Windows.Forms.ToolStripMenuItem()
         Me.ContextMenuSelectAll = New System.Windows.Forms.ToolStripMenuItem()
         Me.InputFolderBrowserDialog1 = New System.Windows.Forms.FolderBrowserDialog()
-        Me.ButtonStopConversion = New System.Windows.Forms.Button()
         Me.LabelErrorCount = New System.Windows.Forms.Label()
         Me.SplitContainer1 = New System.Windows.Forms.SplitContainer()
         Me.CaptionPanel = New System.Windows.Forms.TableLayoutPanel()
@@ -139,8 +138,7 @@ Partial Class Form1
         Me.StatusStripUpdateAvailable = New System.Windows.Forms.ToolStripStatusLabel()
         Me.StatusStripUpdateNotAvailable = New System.Windows.Forms.ToolStripStatusLabel()
         Me.OpenFileDialog1 = New System.Windows.Forms.OpenFileDialog()
-        Me.ProjectConversionInitProgressBar = New System.Windows.Forms.ProgressBar()
-        Me.ProjectConversionInitProgressLabel = New System.Windows.Forms.Label()
+        Me.ProgressPanel1 = New CSharpToVBApp.ProgressPanel()
         Me.ToolTipFileList = New System.Windows.Forms.ToolTip(Me.components)
         Me.ToolTipErrorList = New System.Windows.Forms.ToolTip(Me.components)
         Me.MenuStrip1.SuspendLayout()
@@ -609,8 +607,7 @@ Partial Class Form1
         '
         'MainToolStrip
         '
-        Me.MainToolStripStopHost = New System.Windows.Forms.ToolStripControlHost(Me.ButtonStopConversion)
-        Me.MainToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MainToolStripConvertButton, Me.MainToolStripCompileButton, Me.MainToolStripStopHost})
+        Me.MainToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MainToolStripConvertButton, Me.MainToolStripCompileButton})
         Me.MainToolStrip.Location = New System.Drawing.Point(0, 24)
         Me.MainToolStrip.Name = "MainToolStrip"
         Me.MainToolStrip.Size = New System.Drawing.Size(1923, 25)
@@ -633,13 +630,6 @@ Partial Class Form1
         Me.MainToolStripCompileButton.Size = New System.Drawing.Size(53, 22)
         Me.MainToolStripCompileButton.Text = "Compile"
         Me.MainToolStripCompileButton.ToolTipText = "Compile the Visual Basic result and list any errors"
-        '
-        'MainToolStripStopHost
-        '
-        Me.MainToolStripStopHost.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right
-        Me.MainToolStripStopHost.AutoSize = False
-        Me.MainToolStripStopHost.Name = "MainToolStripStopHost"
-        Me.MainToolStripStopHost.Size = New System.Drawing.Size(110, 22)
         '
         'TSFindToolStrip
         '
@@ -812,16 +802,6 @@ Partial Class Form1
         '
         Me.InputFolderBrowserDialog1.RootFolder = System.Environment.SpecialFolder.CommonDocuments
         Me.InputFolderBrowserDialog1.ShowNewFolderButton = False
-        '
-        'ButtonStopConversion
-        '
-        Me.ButtonStopConversion.Location = New System.Drawing.Point(1250, 0)
-        Me.ButtonStopConversion.Name = "ButtonStopConversion"
-        Me.ButtonStopConversion.Size = New System.Drawing.Size(110, 23)
-        Me.ButtonStopConversion.TabIndex = 5
-        Me.ButtonStopConversion.Text = "Stop Conversion"
-        Me.ButtonStopConversion.UseVisualStyleBackColor = True
-        Me.ButtonStopConversion.Visible = False
         '
         'LabelErrorCount
         '
@@ -1097,23 +1077,13 @@ Partial Class Form1
         '
         Me.OpenFileDialog1.FileName = "OpenFileDialog1"
         '
-        'ProjectConversionInitProgressBar
+        'ProgressPanel1
         '
-        Me.ProjectConversionInitProgressBar.Location = New System.Drawing.Point(385, 206)
-        Me.ProjectConversionInitProgressBar.Name = "ProjectConversionInitProgressBar"
-        Me.ProjectConversionInitProgressBar.Size = New System.Drawing.Size(100, 23)
-        Me.ProjectConversionInitProgressBar.Style = System.Windows.Forms.ProgressBarStyle.Marquee
-        Me.ProjectConversionInitProgressBar.TabIndex = 1
-        '
-        'ProjectConversionInitProgressLabel
-        '
-        Me.ProjectConversionInitProgressLabel.AutoSize = True
-        Me.ProjectConversionInitProgressLabel.Location = New System.Drawing.Point(385, 183)
-        Me.ProjectConversionInitProgressLabel.Name = "ProjectConversionInitProgressLabel"
-        Me.ProjectConversionInitProgressLabel.Size = New System.Drawing.Size(30, 15)
-        Me.ProjectConversionInitProgressLabel.TabIndex = 1
-        Me.ProjectConversionInitProgressLabel.Text = "Step"
-        Me.ProjectConversionInitProgressLabel.Visible = False
+        Me.ProgressPanel1.Location = New System.Drawing.Point(385, 206)
+        Me.ProgressPanel1.Name = "ProgressPanel1"
+        Me.ProgressPanel1.Size = New System.Drawing.Size(560, 190)
+        Me.ProgressPanel1.TabIndex = 28
+        Me.ProgressPanel1.Visible = False
         '
         'ToolTipFileList
         '
@@ -1128,8 +1098,7 @@ Partial Class Form1
         Me.AutoScaleDimensions = New System.Drawing.SizeF(7.0!, 15.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
         Me.ClientSize = New System.Drawing.Size(800, 600)
-        Me.Controls.Add(Me.ProjectConversionInitProgressBar)
-        Me.Controls.Add(Me.ProjectConversionInitProgressLabel)
+        Me.Controls.Add(Me.ProgressPanel1)
         Me.Controls.Add(Me.LabelErrorCount)
         Me.Controls.Add(Me.SplitContainer1)
         Me.Controls.Add(Me.TSFindToolStrip)
@@ -1165,7 +1134,6 @@ Partial Class Form1
 
     End Sub
 
-    Friend WithEvents ButtonStopConversion As Button
     Friend WithEvents ContextMenuCopy As ToolStripMenuItem
     Friend WithEvents ContextMenuCut As ToolStripMenuItem
     Friend WithEvents ContextMenuPaste As ToolStripMenuItem
@@ -1245,8 +1213,7 @@ Partial Class Form1
     Friend WithEvents MenuViewShowDestinationLineNumbers As ToolStripMenuItem
     Friend WithEvents MenuViewShowSourceLineNumbers As ToolStripMenuItem
     Friend WithEvents OpenFileDialog1 As OpenFileDialog
-    Friend WithEvents ProjectConversionInitProgressBar As ProgressBar
-    Friend WithEvents ProjectConversionInitProgressLabel As Label
+    Friend WithEvents ProgressPanel1 As ProgressPanel
     Friend WithEvents SaveFileDialog1 As SaveFileDialog
     Friend WithEvents SplitContainer1 As SplitContainer
     Friend WithEvents StatusStrip1 As StatusStrip
@@ -1273,7 +1240,6 @@ Partial Class Form1
     Friend WithEvents MainToolStrip As ToolStrip
     Friend WithEvents MainToolStripConvertButton As ToolStripButton
     Friend WithEvents MainToolStripCompileButton As ToolStripButton
-    Friend WithEvents MainToolStripStopHost As ToolStripControlHost
     Friend WithEvents TSFindToolStrip As ToolStrip
     Friend WithEvents FileListPanelEx As Panel
     Friend WithEvents ErrorListPanelEx As Panel

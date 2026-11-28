@@ -179,6 +179,8 @@ Public Module ProcessProjectUtilities
             mainForm.FileListListBox.Items.Add(New NumberedListItem($"{filesProcessed.ToString(CultureInfo.InvariantCulture),-5} {currentDocument.FilePath}", $"{targetFileWithPath}{Path.DirectorySeparatorChar}{Path.GetFileNameWithoutExtension(currentDocument.Name)}.vb"))
             mainForm.FileListListBox.SelectedIndex = mainForm.FileListListBox.Items.Count - 1
             mainForm.StatusStripConversionFileProgressLabel.Text = $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} Files"
+            mainForm.ProgressPanel1.SetStatus(currentDocument.FilePath)
+            mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, mainForm.StatusStripConversionFileProgressLabel.Text)
             Application.DoEvents()
             If Not Await ProcessFileAsync(mainForm,
                                           currentDocument.FilePath,
@@ -206,6 +208,7 @@ Public Module ProcessProjectUtilities
             Exit Sub
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
+        mainForm.ProgressPanel1.Title = "Converting project or solution"
         mainForm.ErrorListListBox.Items.Clear()
         mainForm.FileListListBox.Items.Clear()
         mainForm.ConversionInput.Clear()

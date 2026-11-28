@@ -34,29 +34,18 @@ Partial Public Class Form1
     Friend Property LanguageBuffersToSearch As LanguageBufferToSearch = LanguageBufferToSearch.Csharp
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Friend Property ResourceManager As ComponentResourceManager = New ComponentResourceManager(GetType(Form1))
-    Private Sub ButtonStopConversion_Click(sender As Object, e As EventArgs) Handles ButtonStopConversion.Click
+    Private Sub ProgressPanel1_AbortRequested(sender As Object, e As EventArgs) Handles ProgressPanel1.AbortRequested
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
         _cancellationTokenSource.Cancel()
         Application.DoEvents()
     End Sub
 
-    Private Sub ButtonStopConversion_MouseEnter(sender As Object, e As EventArgs) Handles ButtonStopConversion.MouseEnter
+    Private Sub ProgressPanel1_AbortButtonEntered(sender As Object, e As EventArgs) Handles ProgressPanel1.AbortButtonEntered
         LocalUseWaitCursor(Me, waitCursorEnable:=False)
     End Sub
 
-    Private Sub ButtonStopConversion_MouseLeave(sender As Object, e As EventArgs) Handles ButtonStopConversion.MouseLeave
-        Me.ButtonStopConversion.BackColor = SystemColors.Control
-        LocalUseWaitCursor(Me, waitCursorEnable:=Me.ButtonStopConversion.Visible)
-    End Sub
-
-    Private Sub ButtonStopConversion_VisibleChanged(sender As Object, e As EventArgs) Handles ButtonStopConversion.VisibleChanged
-        If Me.ButtonStopConversion.Visible Then
-            If _cancellationTokenSource IsNot Nothing Then
-                _cancellationTokenSource.Dispose()
-            End If
-            _cancellationTokenSource = New CancellationTokenSource
-        End If
-        LocalUseWaitCursor(Me, waitCursorEnable:=Me.ButtonStopConversion.Visible)
+    Private Sub ProgressPanel1_AbortButtonLeft(sender As Object, e As EventArgs) Handles ProgressPanel1.AbortButtonLeft
+        LocalUseWaitCursor(Me, waitCursorEnable:=Me.ProgressPanel1.IsBusy)
     End Sub
 
     Private Sub ContextMenuCopy_Click(sender As Object, e As EventArgs) Handles ContextMenuCopy.Click
@@ -306,11 +295,7 @@ Partial Public Class Form1
             Me.MenuFileLastSolution.Text = $"Last Solution - {My.Settings.LastSolution}"
             Me.MenuFileLastSolution.Enabled = True
         End If
-        Me.ProjectConversionInitProgressBar.Visible = False
         If Not placementRestored Then Me.CenterToScreen()
-        Me.ProjectConversionInitProgressBar.Location = New Point(Me.ClientSize.Width \ 4, Me.ClientSize.Height \ 2)
-        Me.ProjectConversionInitProgressLabel.Left = Me.ProjectConversionInitProgressBar.Left
-        Me.ProjectConversionInitProgressLabel.Top = Me.ProjectConversionInitProgressBar.Top - (Me.ProjectConversionInitProgressLabel.Height * 2)
         Me.ToolTipErrorList.SetToolTip(Me.ErrorListListBox, "Double-Click to scroll to VB error")
         Me.ToolTipFileList.SetToolTip(Me.FileListListBox, "Double-Click to open C# and corresponding VB file if available")
         Me.TSFindLookInComboBox.SelectedIndex = 0
@@ -461,6 +446,7 @@ Partial Public Class Form1
 
     Private Async Function ConvertSnippetAsync() As Task
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
+        Me.ProgressPanel1.Title = "Converting snippet"
         Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=False)
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Function
@@ -550,6 +536,7 @@ Partial Public Class Form1
         ' Create new stopwatch
         Dim prompt As String
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
+        Me.ProgressPanel1.Title = "Converting folder"
 
         If Await ProcessFilesAsync(Me,
                                    sourceFolderName,
@@ -695,6 +682,7 @@ Partial Public Class Form1
             Dim lastFileNameWithPath As String = If(My.Settings.StartFolderConvertFromLastFile, My.Settings.MRU_Data.Last, "")
             Dim stats As New ProcessingStats(lastFileNameWithPath)
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
+            Me.ProgressPanel1.Title = "Converting folder"
             If Await ProcessFilesAsync(Me, folderName, targetSavePath, "cs", stats, _cancellationTokenSource.Token).ConfigureAwait(True) Then
                 ThemedMsgBox($"Conversion completed.",
                        MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground)

@@ -38,7 +38,6 @@ Public Module ProcessDirectoriesUtilities
     ''' <param name="mainForm"></param>
     ''' <param name="sourceDirectory">Start location of where to process directories</param>
     ''' <param name="targetDirectory">Start location of where to process directories</param>
-    ''' <param name="stopButton">Pass Nothing for Unit Tests</param>
     ''' <param name="listBoxFileList"></param>
     ''' <param name="sourceLanguageExtension">vb or cs</param>
     ''' <param name="stats"></param>
@@ -47,7 +46,7 @@ Public Module ProcessDirectoriesUtilities
     ''' <returns>
     ''' False if error and user wants to stop, True if success or user wants to ignore error
     ''' </returns>
-    Public Async Function ProcessDirectoryAsync(mainForm As Form1, sourceDirectory As String, targetDirectory As String, stopButton As Button, listBoxFileList As ListBox, sourceLanguageExtension As String, stats As ProcessingStats, processFileAsync As Func(Of Form1, String, String, String, List(Of String), List(Of KeyValuePair(Of String, Object)), MetadataReference(), Boolean, Boolean, CancellationToken, Task(Of Boolean)), cancelToken As CancellationToken) As Task(Of Boolean)
+    Public Async Function ProcessDirectoryAsync(mainForm As Form1, sourceDirectory As String, targetDirectory As String, listBoxFileList As ListBox, sourceLanguageExtension As String, stats As ProcessingStats, processFileAsync As Func(Of Form1, String, String, String, List(Of String), List(Of KeyValuePair(Of String, Object)), MetadataReference(), Boolean, Boolean, CancellationToken, Task(Of Boolean)), cancelToken As CancellationToken) As Task(Of Boolean)
         If processFileAsync Is Nothing Then
             Throw New ArgumentNullException(NameOf(processFileAsync))
         End If
@@ -71,6 +70,9 @@ Public Module ProcessDirectoriesUtilities
                         listBoxFileList.SelectedIndex = listBoxFileList.Items.Count - 1
                         Application.DoEvents()
                     End If
+                    If mainForm IsNot Nothing Then
+                        mainForm.ProgressPanel1.SetStatus(sourcePathWithFileName)
+                    End If
 
                     If Not Await processFileAsync(mainForm,
                                                   sourcePathWithFileName,
@@ -91,6 +93,7 @@ Public Module ProcessDirectoriesUtilities
                         Dim elapsed As TimeSpan = stats._elapsedTimer.Elapsed
                         mainForm.StatusStripElapasedTimeLabel.Text = $"Elapsed Time - {elapsed.Hours}: {elapsed.Minutes}:{elapsed.Seconds}"
                         mainForm.StatusStripConversionFileProgressLabel.Text = $"Processed {stats.FilesProcessed:N0} of {stats.TotalFilesToProcess:N0} Files"
+                        mainForm.ProgressPanel1.SetOverall(stats.FilesProcessed, stats.TotalFilesToProcess, mainForm.StatusStripConversionFileProgressLabel.Text)
                         Application.DoEvents()
                     End If
                 End If
@@ -113,7 +116,7 @@ Public Module ProcessDirectoriesUtilities
                 If (subDirectory.EndsWith("Test\Resources", StringComparison.OrdinalIgnoreCase) OrElse subDirectory.EndsWith("Setup\Templates", StringComparison.OrdinalIgnoreCase)) AndAlso (mainForm Is Nothing OrElse My.Settings.SkipTestResourceFiles) Then
                     Continue For
                 End If
-                If Not Await ProcessDirectoryAsync(mainForm, subDirectory, ConvertSourceToTargetDirectory(targetDirectory, subDirectory), stopButton, listBoxFileList, sourceLanguageExtension, stats, processFileAsync, cancelToken).ConfigureAwait(True) Then
+                If Not Await ProcessDirectoryAsync(mainForm, subDirectory, ConvertSourceToTargetDirectory(targetDirectory, subDirectory), listBoxFileList, sourceLanguageExtension, stats, processFileAsync, cancelToken).ConfigureAwait(True) Then
                     SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
                     Return False
                 End If
@@ -134,8 +137,16 @@ Public Module ProcessDirectoriesUtilities
             mainForm.LabelErrorCount.Text = $"Number of Errors:"
 
         End If
-        If mainForm.ButtonStopConversion IsNot Nothing Then
-            mainForm.ButtonStopConversion.Visible = stopButtonVisible
+        If mainForm.ProgressPanel1 IsNot Nothing Then
+            If stopButtonVisible Then
+                If Not mainForm.ProgressPanel1.IsBusy Then
+                    mainForm._cancellationTokenSource?.Dispose()
+                    mainForm._cancellationTokenSource = New CancellationTokenSource
+                    mainForm.ProgressPanel1.Begin()
+                End If
+            Else
+                mainForm.ProgressPanel1.Finish()
+            End If
         End If
         Dim enableControl As Boolean = Not stopButtonVisible
         mainForm.ConversionInput.ReadOnly = Not enableControl

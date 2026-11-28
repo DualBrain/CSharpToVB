@@ -100,6 +100,7 @@ Friend Module ProcessFileUtilities
     <Extension>
     Friend Async Function ConvertSnippetOfTopLevelStmt(mainForm As Form1, sourceCode As String, wrapTopLevelStatements As Boolean) As Task
         SetButtonStopCursorAndCancelToken(mainForm:=mainForm, stopButtonVisible:=True)
+        mainForm.ProgressPanel1.Title = If(wrapTopLevelStatements, "Converting top level statements", "Converting snippet")
         mainForm.ErrorListListBox.Items.Clear()
         mainForm.FileListListBox.Items.Clear()
         mainForm.LineNumbersForConversionOutput.Visible = False
@@ -151,7 +152,6 @@ Friend Module ProcessFileUtilities
             My.Settings.MRU_Data.MenuAddToMru(sourceFileNameWithPath)
             .UpdateLastFileMenu()
             .MenuFile.DropDownItems.FileMenuMruUpdateUi(AddressOf .Menu_MRUList_Click)
-            mainForm.ProjectConversionInitProgressBar.Visible = True
             Application.DoEvents()
             Dim lines As Integer = LoadInputBufferFromStream(mainForm, sourceFileNameWithPath)
             If lines > 0 Then
@@ -206,7 +206,6 @@ Friend Module ProcessFileUtilities
                         End If
                     End If
                 End If
-                mainForm.ProjectConversionInitProgressBar.Visible = False
 
                 ' 5 second delay
                 Const loopSleep As Integer = 25
@@ -266,7 +265,6 @@ Friend Module ProcessFileUtilities
                 Return Await ProcessDirectoryAsync(mainForm,
                                                    sourceDirectory,
                                                    targetDirectory,
-                                                   .ButtonStopConversion,
                                                    .FileListListBox,
                                                    sourceLanguageExtension,
                                                    stats,
@@ -287,20 +285,10 @@ Friend Module ProcessFileUtilities
 
     <Extension>
     Friend Sub UpdateProgress(mainForm As Form1, progressStr As String)
-        mainForm.ProjectConversionInitProgressLabel.Text = progressStr
+        mainForm.ProgressPanel1.SetStatus(progressStr)
         If progressStr.Any Then
             mainForm.ConversionInput.Text = ""
             mainForm.ConversionOutput.Text = ""
-            mainForm.ProjectConversionInitProgressLabel.Visible = True
-            mainForm.ProjectConversionInitProgressLabel.Left = Math.Max((mainForm.ConversionInput.Width \ 2) - (mainForm.ProjectConversionInitProgressLabel.Width \ 2), 0)
-            mainForm.ProjectConversionInitProgressLabel.Top = (mainForm.ConversionInput.Height \ 2) - (mainForm.ProjectConversionInitProgressLabel.Height \ 2)
-
-            mainForm.ProjectConversionInitProgressBar.Visible = True
-            mainForm.ProjectConversionInitProgressBar.Left = Math.Max((mainForm.ConversionInput.Width \ 2) - (mainForm.ProjectConversionInitProgressBar.Width \ 2), 0)
-            mainForm.ProjectConversionInitProgressBar.Top = mainForm.ProjectConversionInitProgressLabel.Bottom + 5
-        Else
-            mainForm.ProjectConversionInitProgressLabel.Visible = False
-            mainForm.ProjectConversionInitProgressBar.Visible = False
         End If
         Application.DoEvents()
     End Sub
