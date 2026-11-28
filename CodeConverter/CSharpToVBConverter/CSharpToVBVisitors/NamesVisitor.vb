@@ -690,11 +690,46 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    Not TypeOf node.Parent Is CSS.NameColonSyntax AndAlso Me.TryQualifyInterfaceStatic(node, qualifiedStatic) Then
                     Return qualifiedStatic
                 End If
+                Dim importedStatic As String = Me.GetShadowedStaticImportOwner(node)
+                If importedStatic IsNot Nothing Then
+                    Return Factory.ParseExpression($"{importedStatic}.{Me.ConvertIdentifierName(node).WithoutTrivia.ToString}").WithConvertedTriviaFrom(node)
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertIdentifierName(node)
                 If TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse TypeOf node.Parent Is CSS.NameColonSyntax Then
                     Return converted
                 End If
                 Return Me.WithNativeIntegerConversion(node, converted)
+            End Function
+
+            ''' <summary>
+            ''' A method called by its simple name that comes from a using static: C# only looks at methods when a call is made, VB finds a field or property of that name in the class first.
+            ''' Gives the type to qualify the call with in that case, Nothing when the call can stay as it is.
+            ''' </summary>
+            Private Function GetShadowedStaticImportOwner(node As CSS.IdentifierNameSyntax) As String
+                Dim invocation As CSS.InvocationExpressionSyntax = TryCast(node.Parent, CSS.InvocationExpressionSyntax)
+                If invocation Is Nothing OrElse invocation.Expression IsNot node Then
+                    Return Nothing
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If method Is Nothing OrElse Not method.IsStatic OrElse method.MethodKind <> MethodKind.Ordinary Then
+                    Return Nothing
+                End If
+                Dim enclosing As INamedTypeSymbol = _semanticModel.GetEnclosingSymbol(node.SpanStart)?.ContainingType
+                Dim current As INamedTypeSymbol = enclosing
+                While current IsNot Nothing
+                    If SymbolEqualityComparer.Default.Equals(current, method.ContainingType) Then
+                        Return Nothing
+                    End If
+                    current = current.BaseType
+                End While
+                current = enclosing
+                While current IsNot Nothing
+                    If current.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.Method AndAlso m.Kind <> SymbolKind.NamedType AndAlso String.Equals(m.Name, method.Name, StringComparison.OrdinalIgnoreCase)) Then
+                        Return method.ContainingType.ConvertToType.ToString
+                    End If
+                    current = current.ContainingType
+                End While
+                Return Nothing
             End Function
 
             Private Function ConvertIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode

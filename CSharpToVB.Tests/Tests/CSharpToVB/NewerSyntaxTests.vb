@@ -18906,6 +18906,224 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub FileScopedNamespaceUsingStaticAndAttributes()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using static System.Math;
+using static System.Console;
+using Dict = System.Collections.Generic.Dictionary<string, int>;
+using Alias = Shapes.Geometry.Point;
+
+[assembly: System.Runtime.InteropServices.ComVisible(false)]
+
+namespace Shapes.Geometry;
+
+public class Point
+{
+    public int X { get; init; }
+    public int Y { get; init; }
+    public double Length => Sqrt(X * X + Y * Y);
+}
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false)]
+public sealed class TagAttribute : Attribute
+{
+    public string Name { get; }
+    public int Level { get; set; }
+    public TagAttribute(string name) { Name = name; }
+}
+
+[Tag(""holder"", Level = 2)]
+public class Holder
+{
+    [Tag(""m"")] [Obsolete(""old"")]
+    public static void Old() { }
+
+    public const int Max = 10;
+    public static readonly string Name = ""holder"";
+    private static int _count;
+    public static int Count => ++_count;
+    static Holder() { _count = 100; }
+
+    public static void Main()
+    {
+        var p = new Alias { X = 3, Y = 4 };
+        WriteLine(p.Length);
+        WriteLine(Max(3, 9) + "" "" + Abs(-4) + "" "" + PI.ToString(""F2""));
+        var d = new Dict { [""a""] = 1 };
+        WriteLine(d[""a""]);
+        WriteLine(Count + "" "" + Count);
+        var attr = (TagAttribute)Attribute.GetCustomAttribute(typeof(Holder), typeof(TagAttribute));
+        WriteLine(attr.Name + attr.Level);
+        WriteLine(typeof(Holder).Namespace);
+        WriteLine(nameof(Holder.Max) + nameof(Shapes));
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Math
+Imports System.Console
+Imports Dict = System.Collections.Generic.Dictionary(Of String, Integer)
+Imports [Alias] = Shapes.Geometry.Point
+
+<Assembly: Runtime.InteropServices.ComVisible(False)>
+
+Namespace Shapes.Geometry
+
+    Public Class Point
+
+        Public Property X As Integer
+
+        Public Property Y As Integer
+
+        Public ReadOnly Property Length As Double
+            Get
+                Return Sqrt(X * X + Y * Y)
+            End Get
+        End Property
+    End Class
+
+    <AttributeUsage(AttributeTargets.[Class] Or AttributeTargets.Method, AllowMultiple:=False)>
+    Public NotInheritable Class TagAttribute
+        Inherits Attribute
+
+        Public ReadOnly Property Name As String
+
+        Public Property Level As Integer
+
+        Public Sub New(name1 As String)
+            Me.Name = name1
+        End Sub
+    End Class
+
+    <Tag(""holder"", Level:=2)>
+    Public Class Holder
+
+        <Tag(""m"")> _
+        <Obsolete(""old"")>
+        Public Shared Sub Old()
+        End Sub
+
+        Public Const Max As Integer = 10
+
+        Public Shared ReadOnly Name As String = ""holder""
+
+        Private Shared _count As Integer
+
+        Public Shared ReadOnly Property Count As Integer
+            Get
+                Return Threading.Interlocked.Increment(_count)
+            End Get
+        End Property
+
+        Shared Sub New()
+            _count = 100
+        End Sub
+
+        Public Shared Sub Main()
+            Dim p As New [Alias] With
+                {.X = 3, .Y = 4}
+            WriteLine(p.Length)
+            WriteLine(Math.Max(3, 9) & "" "" & Abs(-4) & "" "" & PI.ToString(""F2""))
+            Dim d As New Dict From {{""a"", 1}
+            }
+            WriteLine(d(""a""))
+            WriteLine(Count & "" "" & Count)
+            Dim attr = CType(Attribute.GetCustomAttribute(GetType(Holder), GetType(TagAttribute)), TagAttribute)
+            WriteLine(attr.Name & attr.Level)
+            WriteLine(GetType(Holder).[Namespace])
+            WriteLine(NameOf(Holder.Max) & NameOf(Shapes))
+        End Sub
+    End Class
+End Namespace")
+        End Sub
+
+        <Fact>
+        Public Shared Sub TopLevelStatementsWithLocalFunctionsAndGoto()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+var items = new List<int> { 5, 3, 8 };
+Console.WriteLine(Total(items));
+Console.WriteLine(args.Length);
+var h = new Helper(""x"");
+h.Show();
+foreach (var s in Names()) Console.Write(s);
+Console.WriteLine();
+int local = 4;
+Console.WriteLine(Twice(local));
+if (items.Count > 2) goto done;
+Console.WriteLine(""skipped"");
+done:
+Console.WriteLine(""end"");
+return items.Sum() > 10 ? 0 : 1;
+
+static int Total(IEnumerable<int> xs) => xs.Sum();
+static IEnumerable<string> Names() { yield return ""a""; yield return ""b""; }
+int Twice(int v) => v * 2;
+
+class Helper
+{
+    private readonly string _n;
+    public Helper(string n) => _n = n;
+    public void Show() => Console.WriteLine(""helper "" + _n);
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Module Program
+
+    Function Main(args As String()) As Integer
+
+        Dim items As New List(Of Integer) From {5, 3, 8}
+        Console.WriteLine(Total(items))
+        Console.WriteLine(args.Length)
+        Dim h As New Helper(""x"")
+        h.Show()
+        For Each s In Names()
+            Console.Write(s)
+        Next
+
+        Console.WriteLine()
+        Dim local = 4
+        Console.WriteLine(Twice(local))
+        If items.Count > 2 Then
+            GoTo done
+        End If
+
+        Console.WriteLine(""skipped"")
+done:
+        Console.WriteLine(""end"")
+        Return If(items.Sum() > 10, 0, 1)
+    End Function
+    Function Total(xs As IEnumerable(Of Integer)) As Integer
+        Return xs.Sum()
+    End Function
+    Iterator Function Names() As IEnumerable(Of String)
+        Yield ""a""
+        Yield ""b""
+    End Function
+    Function Twice(v As Integer) As Integer
+        Return v * 2
+    End Function
+
+End Module
+
+Class Helper
+
+    Private ReadOnly _n As String
+
+    Public Sub New(n As String)
+        _n = n
+    End Sub
+
+    Public Sub Show()
+        Call Console.WriteLine(""helper "" & _n)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
