@@ -226,7 +226,6 @@ Partial Public Class Form1
 
     Private Sub ConversionInput_TextChanged(sender As Object, e As EventArgs) Handles ConversionInput.TextChanged
         Dim inputBufferInUse As Boolean = Me.SetSearchControls(True)
-        Me.LineNumbersForConversionInput.Visible = inputBufferInUse AndAlso My.Settings.ShowSourceLineNumbers
         If Not _inColorize Then
             Colorize1Range(Me.ConversionInput, LanguageNames.CSharp)
         End If
@@ -242,7 +241,6 @@ Partial Public Class Form1
 
     Private Sub ConversionOutput_TextChanged(sender As Object, e As EventArgs) Handles ConversionOutput.TextChanged
         Dim outputBufferInUse As Boolean = CType(sender, RichTextBox).TextLength > 0
-        Me.LineNumbersForConversionOutput.Visible = outputBufferInUse AndAlso My.Settings.ShowDestinationLineNumbers
         If Not _inColorize Then
             Colorize1Range(Me.ConversionOutput, LanguageNames.VisualBasic)
         End If
@@ -304,7 +302,10 @@ Partial Public Class Form1
         Me.CurrentThemeDictionary = If(IsDarkMode, _darkModeColorDictionary, _lightModeColorDictionary)
         If IsDarkMode Then Me.UseDarkMenuIcons()
         Me.ApplyContextMenuGlyphs()
+        Me.ApplyEditorLook()
         _loading = False
+        Me.LineNumbersForConversionInput.Visible = My.Settings.ShowSourceLineNumbers
+        Me.LineNumbersForConversionOutput.Visible = My.Settings.ShowDestinationLineNumbers
         Me.SplitContainer1.SplitterIncrement = Me.FileListListBox.ItemHeight + 2
         Me.ResizeRichTextBuffers()
         DefaultColor = CurrentThemeDictionary(ThemeDefaultColor)
@@ -394,12 +395,9 @@ Partial Public Class Form1
     End Sub
 
     Private Sub CompileOutput()
-        Me.LineNumbersForConversionInput.Visible = False
-        Me.LineNumbersForConversionOutput.Visible = False
         Me.ErrorListListBox.Items.Clear()
 
         If String.IsNullOrWhiteSpace(Me.ConversionOutput.Text) Then
-            Me.ApplyLineNumberPreferences()
             Exit Sub
         End If
         Me.ErrorListListBox.Text = ""
@@ -407,7 +405,6 @@ Partial Public Class Form1
             New KeyValuePair(Of String, Object)(My.Settings.Framework, True)
         }
         Compile_Colorize(Me, Me.ConversionOutput.Text, preprocessorSymbols)
-        Me.ApplyLineNumberPreferences()
     End Sub
 
     Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertSnippet.Click
@@ -501,8 +498,6 @@ Partial Public Class Form1
 
     Private Async Sub MenuFileOpenFolder_Click(sender As Object, e As EventArgs) Handles MenuFileOpenFolder.Click
         Me.MenuFileOpenFolder.Enabled = False
-        Me.LineNumbersForConversionInput.Visible = False
-        Me.LineNumbersForConversionOutput.Visible = False
         Me.StatusStripCurrentFileName.Text = ""
         Dim sourceFolderName As String
         Dim solutionSavePath As String
@@ -893,11 +888,12 @@ Partial Public Class Form1
     End Sub
 
     ''' <summary>
-    ''' Shows or hides the line numbers of the editors according to the preferences.
+    ''' The line numbers of an editor are shown when its preference is on and hidden when it is off, whatever the editor holds.
     ''' </summary>
     Friend Sub ApplyLineNumberPreferences()
-        Me.LineNumbersForConversionInput.Visible = Me.ConversionInput.TextLength > 0 AndAlso My.Settings.ShowSourceLineNumbers
-        Me.LineNumbersForConversionOutput.Visible = Me.ConversionOutput.TextLength > 0 AndAlso My.Settings.ShowDestinationLineNumbers
+        Me.LineNumbersForConversionInput.Visible = My.Settings.ShowSourceLineNumbers
+        Me.LineNumbersForConversionOutput.Visible = My.Settings.ShowDestinationLineNumbers
+        Me.ResizeRichTextBuffers()
     End Sub
 
     Private Sub ContextMenuIgnoreFile_Click(sender As Object, e As EventArgs) Handles ContextMenuIgnoreFile.Click
@@ -1072,6 +1068,33 @@ Partial Public Class Form1
         Me.MenuHelpReportIssueMenuItem.Image = CreateGlyphImage(&HE8BD, glyphColor)
     End Sub
 
+    ''' <summary>
+    ''' The look of both editors: quiet line numbers without boxes or lines, a tinted current line and some space before the code.
+    ''' </summary>
+    Private Sub ApplyEditorLook()
+        Dim theme As ColorDescriptor = GetColorFromName(ThemeDefaultColor)
+        For Each gutter As LineNumbersForRichTextBox In {Me.LineNumbersForConversionInput, Me.LineNumbersForConversionOutput}
+        With gutter
+                .ShowBackgroundGradient = False
+                .ShowGridLines = False
+                .ShowBorderLines = False
+                .ShowMarginLines = False
+                .LineNrsLeadingZeroes = False
+                .LineNrsAlignment = ContentAlignment.MiddleRight
+                .BackColor = theme.Background
+                ' about half way from the background to the text, so that the numbers stay in the background
+                .ForeColor = Color.FromArgb((theme.Background.R + theme.Foreground.R) \ 2,
+                                            (theme.Background.G + theme.Foreground.G) \ 2,
+                                            (theme.Background.B + theme.Foreground.B) \ 2)
+                .Padding = New Padding(0, 0, 10, 0)
+            End With
+        Next
+        Me.ConversionInput.HighlightCurrentLine = True
+        Me.ConversionInput.LeftPadding = 8
+        Me.ConversionOutput.HighlightCurrentLine = True
+        Me.ConversionOutput.LeftPadding = 8
+    End Sub
+
     Private Sub UseDarkMenuIcons()
         Me.MenuEditCopy.Image = Global.CSharpToVBApp.My.Resources.Resources.CopyDark
         Me.MenuEditCut.Image = Global.CSharpToVBApp.My.Resources.Resources.CutDark
@@ -1118,23 +1141,7 @@ Partial Public Class Form1
             Me.ErrorListPanelEx.Width = halfClientWidth
             Me.ErrorListPanelEx.Height = Me.SplitContainer1.Panel2.Height
 
-            Dim lineNumberInputWidth As Integer = If(Me.LineNumbersForConversionInput.Visible AndAlso Me.ConversionInput.TextLength > 0, Me.LineNumbersForConversionInput.Width, 0)
-            If lineNumberInputWidth > 0 Then
-                Me.ConversionInput.Left = lineNumberInputWidth + 1
-            Else
-                Me.ConversionInput.Left = 2
-            End If
-            Me.ConversionInput.Height = Me.ConversionInputPanelEx.Height - 6
-            Me.ConversionInput.Width = halfClientWidth - lineNumberInputWidth - 4
-
-            Dim lineNumberOutputWidth As Integer = If(Me.LineNumbersForConversionOutput.Visible AndAlso Me.ConversionOutput.TextLength > 0, Me.LineNumbersForConversionOutput.Width, 0)
-            If lineNumberOutputWidth > 0 Then
-                Me.ConversionOutput.Left = lineNumberOutputWidth + 1
-            Else
-                Me.ConversionOutput.Left = 2
-            End If
-            Me.ConversionOutput.Height = Me.ConversionInputPanelEx.Height - 6
-            Me.ConversionOutput.Width = halfClientWidth - lineNumberOutputWidth - 6
+            ' the editors fill what the line numbers, which are docked on their left, leave free
 
             'Me.FileListListBox.Left = 2
             'Me.FileListListBox.Width = Me.FileListPanelEx.ClientRectangle.Width - 4

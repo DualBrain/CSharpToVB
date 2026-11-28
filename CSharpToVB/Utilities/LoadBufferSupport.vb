@@ -13,7 +13,6 @@ Friend Module LoadBufferSupport
         End If
         mainForm.ConversionInput.Visible = False
         Dim sourceText As String
-        mainForm.LineNumbersForConversionInput.Visible = False
         Using myFileStream As FileStream = File.OpenRead(path)
             sourceText = myFileStream.GetFileTextFromStream()
         End Using
@@ -22,14 +21,12 @@ Friend Module LoadBufferSupport
         Colorize(mainForm, GetClassifiedRanges(lines.Join(vbCrLf), LanguageNames.CSharp).ToList(), mainForm.ConversionInput, lines.Length)
         mainForm.ConversionInput.Select(0, 0)
         mainForm.ConversionInput.Visible = True
-        mainForm.LineNumbersForConversionInput.Visible = My.Settings.ShowSourceLineNumbers
         Application.DoEvents()
         Return lines.Length
     End Function
 
     Friend Sub LoadOutputBufferFromStream(mainForm As Form1, path As String)
         Dim sourceText As String
-        mainForm.LineNumbersForConversionOutput.Visible = False
         Using myFileStream As FileStream = File.OpenRead(path)
             sourceText = myFileStream.GetFileTextFromStream()
         End Using
@@ -37,7 +34,6 @@ Friend Module LoadBufferSupport
         Dim lines() As String = sourceText.SplitLines
         Colorize(mainForm, GetClassifiedRanges(lines.Join(vbCrLf), LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, lines.Length)
         mainForm.ConversionOutput.Select(0, 0)
-        mainForm.LineNumbersForConversionOutput.Visible = My.Settings.ShowDestinationLineNumbers
     End Sub
 
     Friend Sub OpenSourceFile(mainForm As Form1, path As String)

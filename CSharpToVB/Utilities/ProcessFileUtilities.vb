@@ -100,7 +100,6 @@ Friend Module ProcessFileUtilities
         mainForm.ProgressPanel1.Title = If(wrapTopLevelStatements, "Converting top level statements", "Converting snippet")
         mainForm.ErrorListListBox.Items.Clear()
         mainForm.FileListListBox.Items.Clear()
-        mainForm.LineNumbersForConversionOutput.Visible = False
         mainForm.StatusStripCurrentFileName.Text = ""
         mainForm.ResizeRichTextBuffers()
 
@@ -123,7 +122,6 @@ Friend Module ProcessFileUtilities
                        Title:="C# to Visual Basic")
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
-        mainForm.ApplyLineNumberPreferences()
     End Function
 
     ''' <summary>
@@ -178,8 +176,6 @@ Friend Module ProcessFileUtilities
                                 My.Settings.Save()
                             End If
                             .ErrorListListBox.Items.Clear()
-                            .LineNumbersForConversionInput.Visible = My.Settings.ShowSourceLineNumbers
-                            .LineNumbersForConversionOutput.Visible = My.Settings.ShowDestinationLineNumbers
                             ._doNotFailOnError = True
                             Return True
                     End Select

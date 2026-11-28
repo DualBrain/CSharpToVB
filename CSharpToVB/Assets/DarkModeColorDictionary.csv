@@ -1,68 +1,72 @@
 Key,ForegroundR,ForegroundG,ForegroundB,BackgroundR,BackgroundG,BackgroundB
-default,255,255,255,30,30,30
-class name,0,128,128,18,32,42
-comment,0,100,0,18,32,42
-constant name,255,255,255,18,32,42
-keyword - control,143,8,196,18,32,42
-delegate name,0,128,128,18,32,42
-enum member name,0,128,128,18,32,42
-enum name,0,128,128,18,32,42
-error,216,80,80,18,32,42
-event name,220,220,220,18,32,42
-excluded code,128,128,128,18,32,42
-extension method name,220,220,170,18,32,42
-field name,220,220,220,18,32,42
-Function,141,141,207,18,32,42
-identifier,220,220,220,18,32,42
-interface name,0,128,128,18,32,42
-keyword,86,156,214,18,32,42
-label name,220,220,220,18,32,42
-local name,254,220,156,18,32,42
-method name,220,220,170,18,32,42
-module name,78,201,176,18,32,42
-namespace name,220,220,220,18,32,42
-number,181,206,168,18,32,42
-operator,180,180,180,18,32,42
-operator - overloaded,220,220,170,18,32,42
-parameter name,156,220,254,18,32,42
-preprocessor keyword,128,128,128,18,32,42
-preprocessor text,220,220,220,18,32,42
-property name,156,220,254,18,32,42
-punctuation,220,220,220,18,32,42
-regex - alternation,0,128,128,18,32,42
-regex - anchor,255,192,203,18,32,42
-regex - character class,0,0,255,18,32,42
-regex - comment,0,100,0,18,32,42
-regex - grouping,0,128,128,18,32,42
-regex - other escape,165,42,42,18,32,42
-regex - quantifier,255,192,203,18,32,42
-regex - self escaped character,139,0,0,18,32,42
-regex - text,139,0,0,18,32,42
-static symbol,95,149,250,18,32,42
-string - escape character,255,214,143,18,32,42
-string,163,21,21,18,32,42
-struct name,43,145,175,18,32,42
-text,220,220,220,18,32,42
-type parameter name,169,169,169,18,32,42
-string - verbatim,128,0,0,18,32,42
-xml doc comment - attribute name,128,128,128,18,32,42
-xml doc comment - attribute quotes,128,128,128,18,32,42
-xml doc comment - attribute value,128,128,128,18,32,42
-xml doc comment - cdata section,128,128,128,18,32,42
-xml doc comment - comment,128,128,128,18,32,42
-xml doc comment - delimiter,128,128,128,18,32,42
-xml doc comment - entity reference,0,128,0,18,32,42
-xml doc comment - name,128,128,128,18,32,42
-xml doc comment - processing instruction,128,128,128,18,32,42
-xml doc comment - text,0,128,0,18,32,42
-xml literal - attribute name,128,128,128,18,32,42
-xml literal - attribute quotes,128,128,128,18,32,42
-xml literal - attribute value,128,128,128,18,32,42
-xml literal - cdata section,128,128,128,18,32,42
-xml literal - comment,128,128,128,18,32,42
-xml literal - delimiter,100,100,185,18,32,42
-xml literal - embedded expression,128,128,128,18,32,42
-xml literal - entity reference,185,100,100,18,32,42
-xml literal - name,132,70,70,18,32,42
-xml literal - processing instruction,128,128,128,18,32,42
-xml literal - text,85,85,85,18,32,42
+default,201,209,217,30,30,30
+class name,78,201,176,30,30,30
+comment,106,153,85,30,30,30
+constant name,79,193,255,30,30,30
+keyword - control,197,134,192,30,30,30
+keyword - declaration,255,123,114,30,30,30
+bracket level 1,255,215,0,30,30,30
+bracket level 2,218,112,214,30,30,30
+bracket level 3,23,159,255,30,30,30
+delegate name,78,201,176,30,30,30
+enum member name,79,193,255,30,30,30
+enum name,78,201,176,30,30,30
+error,216,80,80,30,30,30
+event name,201,209,217,30,30,30
+excluded code,128,128,128,30,30,30
+extension method name,210,168,255,30,30,30
+field name,156,220,254,30,30,30
+Function,210,168,255,30,30,30
+identifier,201,209,217,30,30,30
+interface name,78,201,176,30,30,30
+keyword,86,156,214,30,30,30
+label name,201,209,217,30,30,30
+local name,156,220,254,30,30,30
+method name,210,168,255,30,30,30
+module name,78,201,176,30,30,30
+namespace name,78,201,176,30,30,30
+number,181,206,168,30,30,30
+operator,201,209,217,30,30,30
+operator - overloaded,210,168,255,30,30,30
+parameter name,156,220,254,30,30,30
+preprocessor keyword,155,155,155,30,30,30
+preprocessor text,201,209,217,30,30,30
+property name,156,220,254,30,30,30
+punctuation,201,209,217,30,30,30
+regex - alternation,0,128,128,30,30,30
+regex - anchor,255,192,203,30,30,30
+regex - character class,0,0,255,30,30,30
+regex - comment,0,100,0,30,30,30
+regex - grouping,0,128,128,30,30,30
+regex - other escape,165,42,42,30,30,30
+regex - quantifier,255,192,203,30,30,30
+regex - self escaped character,139,0,0,30,30,30
+regex - text,139,0,0,30,30,30
+static symbol,210,168,255,30,30,30
+string - escape character,215,186,125,30,30,30
+string,165,214,255,30,30,30
+struct name,78,201,176,30,30,30
+text,201,209,217,30,30,30
+type parameter name,78,201,176,30,30,30
+string - verbatim,165,214,255,30,30,30
+xml doc comment - attribute name,156,220,254,30,30,30
+xml doc comment - attribute quotes,128,128,128,30,30,30
+xml doc comment - attribute value,206,145,120,30,30,30
+xml doc comment - cdata section,128,128,128,30,30,30
+xml doc comment - comment,128,128,128,30,30,30
+xml doc comment - delimiter,128,128,128,30,30,30
+xml doc comment - entity reference,106,153,85,30,30,30
+xml doc comment - name,86,156,214,30,30,30
+xml doc comment - processing instruction,128,128,128,30,30,30
+xml doc comment - text,106,153,85,30,30,30
+xml literal - attribute name,128,128,128,30,30,30
+xml literal - attribute quotes,128,128,128,30,30,30
+xml literal - attribute value,128,128,128,30,30,30
+xml literal - cdata section,128,128,128,30,30,30
+xml literal - comment,128,128,128,30,30,30
+xml literal - delimiter,100,100,185,30,30,30
+xml literal - embedded expression,128,128,128,30,30,30
+xml literal - entity reference,185,100,100,30,30,30
+xml literal - name,132,70,70,30,30,30
+xml literal - processing instruction,128,128,128,30,30,30
+xml literal - text,106,153,85,30,30,30

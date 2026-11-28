@@ -622,6 +622,7 @@ Partial Class Form1
         '
         Me.LineNumbersForConversionInput.BackgroundGradientAlphaColor = System.Drawing.Color.FromArgb(CType(CType(0, Byte), Integer), CType(CType(0, Byte), Integer), CType(CType(0, Byte), Integer), CType(CType(0, Byte), Integer))
         Me.LineNumbersForConversionInput.BorderLinesThickness = 1.0!
+        Me.LineNumbersForConversionInput.Dock = System.Windows.Forms.DockStyle.Left
         Me.LineNumbersForConversionInput.GridLinesThickness = 1.0!
         Me.LineNumbersForConversionInput.LineNrsOffset = New System.Drawing.Size(0, 0)
         Me.LineNumbersForConversionInput.Location = New System.Drawing.Point(-23, 1)
@@ -667,6 +668,7 @@ Partial Class Form1
         '
         Me.LineNumbersForConversionOutput.BackgroundGradientAlphaColor = System.Drawing.Color.FromArgb(CType(CType(0, Byte), Integer), CType(CType(0, Byte), Integer), CType(CType(0, Byte), Integer), CType(CType(0, Byte), Integer))
         Me.LineNumbersForConversionOutput.BorderLinesThickness = 1.0!
+        Me.LineNumbersForConversionOutput.Dock = System.Windows.Forms.DockStyle.Left
         Me.LineNumbersForConversionOutput.GridLinesThickness = 1.0!
         Me.LineNumbersForConversionOutput.LineNrsOffset = New System.Drawing.Size(0, 0)
         Me.LineNumbersForConversionOutput.Location = New System.Drawing.Point(-23, 1)
