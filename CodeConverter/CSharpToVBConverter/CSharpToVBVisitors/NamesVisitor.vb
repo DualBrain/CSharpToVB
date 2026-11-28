@@ -272,7 +272,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Private Shared Function IsFieldPropertyOrMethod(symbol As ISymbol) As Boolean
                 Dim method As IMethodSymbol = TryCast(symbol, IMethodSymbol)
-                Return symbol.Kind = SymbolKind.Field OrElse symbol.Kind = SymbolKind.Property OrElse (method IsNot Nothing AndAlso method.MethodKind = MethodKind.Ordinary)
+                Return symbol.Kind = SymbolKind.Field OrElse symbol.Kind = SymbolKind.Property OrElse symbol.Kind = SymbolKind.Event OrElse (method IsNot Nothing AndAlso method.MethodKind = MethodKind.Ordinary)
             End Function
 
             Private Function IsMemberOfSourceType(id As SyntaxToken) As Boolean
@@ -318,7 +318,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If containingType Is Nothing OrElse containingType.TypeKind = TypeKind.Enum Then
                     Return Nothing
                 End If
-                Dim clashes As Boolean = containingType.GetMembers.Any(
+                ' the members of the type and the ones it inherits that it can see
+                Dim visibleMembers As New List(Of ISymbol)
+                Dim memberType As INamedTypeSymbol = containingType
+                While memberType IsNot Nothing
+                    Dim isOwn As Boolean = SymbolEqualityComparer.Default.Equals(memberType, containingType)
+                    visibleMembers.AddRange(memberType.GetMembers().Where(Function(mb As ISymbol) isOwn OrElse mb.DeclaredAccessibility <> Accessibility.Private))
+                    memberType = memberType.BaseType
+                End While
+                Dim clashes As Boolean = visibleMembers.Any(
                     Function(m As ISymbol) As Boolean
                         If Not IsFieldPropertyOrMethod(m) OrElse m.IsImplicitlyDeclared OrElse
                            Not String.Equals(m.Name, symbol.Name, StringComparison.OrdinalIgnoreCase) OrElse String.Equals(m.Name, symbol.Name, StringComparison.Ordinal) Then
@@ -335,6 +343,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText.Equals(m.Name, StringComparison.Ordinal) AndAlso
                                                                     SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol, m))
                     End Function)
+                If Not clashes Then
+                    ' a type used by its simple name next to the variable is hidden by it, Color.Red is read as a member of the parameter color
+                    Dim typeOwner As SyntaxNode = symbol.ContainingSymbol?.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax
+                    clashes = typeOwner IsNot Nothing AndAlso typeOwner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
+                        Function(n As CSS.IdentifierNameSyntax) String.Equals(n.Identifier.ValueText, symbol.Name, StringComparison.OrdinalIgnoreCase) AndAlso
+                                                                Not String.Equals(n.Identifier.ValueText, symbol.Name, StringComparison.Ordinal) AndAlso
+                                                                TypeOf _semanticModel.GetSymbolInfo(n).Symbol Is INamedTypeSymbol)
+                End If
                 Return If(clashes, symbol.Name & "1", Nothing)
             End Function
 

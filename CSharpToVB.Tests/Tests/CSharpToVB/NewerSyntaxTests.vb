@@ -17010,6 +17010,395 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub NameClashCoverage()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public class Program
+{
+    static int Total() { return 7; }
+    static int Count() { return 2; }
+    static int Size { get { return 3; } }
+    static int Name() { return 1; }
+    static int Label() { return 2; }
+    static int Width() { return 3; }
+
+    static int Patterns(object o, (int, int) pair)
+    {
+        int sum = 0;
+        var text = o switch { string total => total.Length, int count => count, _ => 0 };
+        sum += text;
+        var (size, label) = pair;
+        sum += size + label;
+        (int width, int total2) = pair;
+        sum += width + total2;
+        foreach (var (name, count) in new[] { (1, 2) }) { sum += name + count; }
+        int Local(int total, int size2) { return total + size2; }
+        sum += Local(1, 2);
+        Func<int, int, int> g = (width2, label2) => width2 + label2;
+        sum += g(1, 2);
+        using (var total3 = new System.IO.StringReader(""ab"")) { sum += total3.ReadToEnd().Length; }
+        return sum + Total() + Count() + Size + Name() + Label() + Width();
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(Patterns(""abc"", (4, 5)));
+        Console.WriteLine(Patterns(6, (4, 5)));
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Program
+
+    Private Shared Function Total() As Integer
+        Return 7
+    End Function
+
+    Private Shared Function Count() As Integer
+        Return 2
+    End Function
+
+    Private Shared ReadOnly Property Size As Integer
+        Get
+            Return 3
+        End Get
+    End Property
+
+    Private Shared Function Name() As Integer
+        Return 1
+    End Function
+
+    Private Shared Function Label() As Integer
+        Return 2
+    End Function
+
+    Private Shared Function Width() As Integer
+        Return 3
+    End Function
+
+    Private Shared Function Patterns(o As Object, pair As (Integer, Integer)) As Integer
+        Dim sum = 0
+        Dim tempVar As Integer
+        Select True
+            Case TypeOf o Is String
+                Dim total1 As String = DirectCast(o, String)
+                tempVar = total1.Length
+            Case TypeOf o Is Integer
+                Dim count1 As Integer = DirectCast(o, Integer)
+                tempVar = count1
+            Case Else
+                tempVar = 0
+        End Select
+
+        Dim text As Integer = tempVar
+        sum += text
+
+        Dim TupleTempVar = pair
+        Dim size1 = TupleTempVar.item1
+        Dim label1 = TupleTempVar.item2
+        sum += size1 + label1
+
+        Dim TupleTempVar1 As (Item1 As Integer, Item2 As Integer) = pair :
+        Dim width1 As Integer = TupleTempVar1.item1 :
+        Dim total2 As Integer = TupleTempVar1.item2
+        sum += width1 + total2
+        For Each tempTuple In {(1, 2)}
+            Dim name1 As Integer = tempTuple.Item1
+            Dim count1 As Integer = tempTuple.Item2
+            sum += name1 + count1
+        Next
+
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Local As Func(Of Integer, Integer, Integer) = Function(total1 As Integer, size2 As Integer) As Integer
+                                                              Return total1 + size2
+                                                          End Function
+        sum += Local(1, 2)
+        Dim g As Func(Of Integer, Integer, Integer) = Function(width2, label2) width2 + label2
+        sum += g(1, 2)
+        Using total3 As New IO.StringReader(""ab"")
+            sum += total3.ReadToEnd().Length
+        End Using
+
+        Return sum + Total() + Count() + Size + Name() + Label() + Width()
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Patterns(""abc"", (4, 5)))
+        Console.WriteLine(Patterns(6, (4, 5)))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub NameClashCoverageUses()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public class Program
+{
+    static int Total() { return 7; }
+    static int Size { get { return 3; } }
+    static int limit = 10;
+    static string Name() { return ""n""; }
+    class Item { public int V = 1; }
+
+    static int Lambdas()
+    {
+        Func<int, int> f = total => total + Total();
+        Func<int, int> g = size => size + Size;
+        Func<int, int> h = limit => limit + Program.limit;
+        int Local(int name) { return name + Name().Length; }
+        return f(1) + g(2) + h(3) + Local(4);
+    }
+
+    static int Patterns(object o)
+    {
+        switch (o)
+        {
+            case string total when total.Length > Total(): return 1;
+            case string size: return size.Length + Size;
+            case int limit: return limit + Program.limit;
+            default: return 0;
+        }
+    }
+
+    static int Linq()
+    {
+        var items = new[] { 1, 2, 3 };
+        var total = items.Where(size => size > Size - 2).Select(name => name * 2).Sum();
+        return total + Total();
+    }
+
+    static int Types()
+    {
+        var item = new Item();
+        Item other = item;
+        return item.V + other.V;
+    }
+
+    static int Tuples((int, int) pair)
+    {
+        var (total, size) = pair;
+        var (limit2, name) = pair;
+        return total + size + Total() + Size + limit2 + name;
+    }
+
+    public static void Main()
+    {
+        Console.WriteLine(Lambdas());
+        Console.WriteLine(Patterns(""abcdefghij""));
+        Console.WriteLine(Patterns(""ab""));
+        Console.WriteLine(Patterns(5));
+        Console.WriteLine(Linq());
+        Console.WriteLine(Types());
+        Console.WriteLine(Tuples((1, 2)));
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+
+Public Class Program
+
+    Private Shared Function Total() As Integer
+        Return 7
+    End Function
+
+    Private Shared ReadOnly Property Size As Integer
+        Get
+            Return 3
+        End Get
+    End Property
+
+    Shared limit As Integer = 10
+
+    Private Shared Function Name() As String
+        Return ""n""
+    End Function
+
+    Private Class Item
+
+        Public V As Integer = 1
+    End Class
+
+    Private Shared Function Lambdas() As Integer
+        Dim f As Func(Of Integer, Integer) = Function(total1) total1 + Total()
+        Dim g As Func(Of Integer, Integer) = Function(size1) size1 + Size
+        Dim h As Func(Of Integer, Integer) = Function(limit) limit + Program.limit
+        ' TODO Check: Local function was replaced with Lambda
+        Dim Local As Func(Of Integer, Integer) = Function(name1 As Integer) As Integer
+                                                     Return name1 + Name().Length
+                                                 End Function
+        Return f(1) + g(2) + h(3) + Local(4)
+    End Function
+
+    Private Shared Function Patterns(o As Object) As Integer
+        Select Case True
+            Case TypeOf o Is String AndAlso (DirectCast(o, String)).Length > Total()
+                Dim total1 As String = CType(o, String)
+                Return 1
+            Case TypeOf o Is String
+                Dim size1 As String = CType(o, String)
+                Return size1.Length + Size
+            Case TypeOf o Is Integer
+                Dim limit As Integer = CType(o, Integer)
+                Return limit + Program.limit
+            Case Else
+                Return 0
+        End Select
+    End Function
+
+    Private Shared Function Linq() As Integer
+        Dim items = {1, 2, 3}
+        Dim total1 = items.Where(Function(size1) size1 > Size - 2).[Select](Function(name1) name1 * 2).Sum()
+        Return total1 + Total()
+    End Function
+
+    Private Shared Function Types() As Integer
+        Dim item1 As New Item
+        Dim other = item1
+        Return item1.V + other.V
+    End Function
+
+    Private Shared Function Tuples(pair As (Integer, Integer)) As Integer
+
+        Dim TupleTempVar = pair
+        Dim total1 = TupleTempVar.item1
+        Dim size1 = TupleTempVar.item2
+
+        Dim TupleTempVar1 = pair
+        Dim limit2 = TupleTempVar1.item1
+        Dim name1 = TupleTempVar1.item2
+        Return total1 + size1 + Total() + Size + limit2 + name1
+    End Function
+
+    Public Shared Sub Main()
+        Console.WriteLine(Lambdas())
+        Console.WriteLine(Patterns(""abcdefghij""))
+        Console.WriteLine(Patterns(""ab""))
+        Console.WriteLine(Patterns(5))
+        Console.WriteLine(Linq())
+        Console.WriteLine(Types())
+        Console.WriteLine(Tuples((1, 2)))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub NameClashCoverageInherited()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public class Base
+{
+    protected int Total() { return 7; }
+    protected int Size { get; set; } = 3;
+    public event EventHandler Changed;
+    protected void Raise() { Changed?.Invoke(this, EventArgs.Empty); }
+    protected static int Limit = 5;
+}
+
+public enum Color { Red, Green }
+
+public class Derived : Base
+{
+    int Run(int total, int size)
+    {
+        var limit = 2;
+        var changed = 0;
+        Changed += (s, e) => changed++;
+        Raise();
+        return total + size + Total() + Size + limit + Limit + changed;
+    }
+
+    int Locals()
+    {
+        int total = Total();
+        int size = Size;
+        foreach (var limit in new[] { 1, 2 }) { total += limit; }
+        for (var raise = 0; raise < 2; raise++) { size += raise; }
+        return total + size + Limit;
+    }
+
+    Color Pick(int color)
+    {
+        var red = color > 0 ? Color.Green : Color.Red;
+        return red;
+    }
+
+    public static void Main()
+    {
+        var d = new Derived();
+        Console.WriteLine(d.Run(1, 2));
+        Console.WriteLine(d.Locals());
+        Console.WriteLine(d.Pick(1));
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class Base
+
+    Protected Function Total() As Integer
+        Return 7
+    End Function
+
+    Protected Property Size As Integer = 3
+
+    Public Event Changed As EventHandler
+
+    Protected Sub Raise()
+        RaiseEvent Changed(Me, EventArgs.Empty)
+    End Sub
+
+    Protected Shared Limit As Integer = 5
+End Class
+
+Public Enum Color
+    Red
+    Green
+End Enum
+
+Public Class Derived
+    Inherits Base
+
+    Private Function Run(total1 As Integer, size1 As Integer) As Integer
+        Dim limit1 = 2
+        Dim changed1 = 0
+        AddHandler Changed, Sub(s, e) changed1 += 1
+        Raise()
+        Return total1 + size1 + Total() + Size + limit1 + Limit + changed1
+    End Function
+
+    Private Function Locals() As Integer
+        Dim total1 = Total()
+        Dim size1 = Size
+        For Each limit1 In {1, 2}
+            total1 += limit1
+        Next
+
+        For raise1 = 0 To 2 - 1
+            size1 += raise1
+        Next
+
+        Return total1 + size1 + Limit
+    End Function
+
+    Private Function Pick(color1 As Integer) As Color
+        Dim red1 As Color = If(color1 > 0, Color.Green, Color.Red)
+        Return red1
+    End Function
+
+    Public Shared Sub Main()
+        Dim d As New Derived
+        Console.WriteLine(d.Run(1, 2))
+        Console.WriteLine(d.Locals())
+        Console.WriteLine(d.Pick(1))
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
