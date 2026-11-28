@@ -20408,6 +20408,61 @@ Public Class T1
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub PatternVariablesNamedLikeTheirTypes()
+            TestConversionCSharpToVisualBasic("public class Leaf { public int N; public Leaf Next; }
+public class Walker
+{
+    public int Count(object tree, System.Collections.Generic.List<Leaf> leaves)
+    {
+        int total = 0;
+        if (tree is Leaf leaf)
+        {
+            if (leaf.Next is Leaf nextLeaf) total += nextLeaf.N;
+            total += leaf.N;
+        }
+        foreach (Leaf item in leaves) total += item.N;
+        try { total++; }
+        catch (System.Exception exception) { total += exception.Message.Length; }
+        return total;
+    }
+}",
+"Public Class Leaf
+
+    Public N As Integer
+
+    Public [Next] As Leaf
+End Class
+
+Public Class Walker
+
+    Public Function Count(tree As Object, leaves As Collections.Generic.List(Of Leaf)) As Integer
+        Dim total = 0
+        Dim leaf1 As Leaf = TryCast(tree, Leaf)
+        If leaf1 IsNot Nothing Then
+            Dim nextLeaf As Leaf = TryCast(leaf1.[Next], Leaf)
+            If nextLeaf IsNot Nothing Then
+                total += nextLeaf.N
+            End If
+
+            total += leaf1.N
+        End If
+
+        For Each item In leaves
+            total += item.N
+        Next
+
+        Try
+            total += 1
+        Catch exception1 As Exception
+            total += exception1.Message.Length
+        End Try
+
+        Return total
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

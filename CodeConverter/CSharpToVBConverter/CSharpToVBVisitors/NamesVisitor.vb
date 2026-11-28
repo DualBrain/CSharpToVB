@@ -363,7 +363,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim symbol As ISymbol = Nothing
-                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.ParameterSyntax Then
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.ParameterSyntax OrElse TypeOf idParent Is CSS.SingleVariableDesignationSyntax OrElse
+                   TypeOf idParent Is CSS.ForEachStatementSyntax OrElse TypeOf idParent Is CSS.CatchDeclarationSyntax Then
                     symbol = _semanticModel.GetDeclaredSymbol(idParent)
                 ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
                     symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
@@ -421,7 +422,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim symbol As ISymbol = Nothing
-                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.ParameterSyntax Then
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax OrElse TypeOf idParent Is CSS.ParameterSyntax OrElse TypeOf idParent Is CSS.SingleVariableDesignationSyntax OrElse
+                   TypeOf idParent Is CSS.ForEachStatementSyntax OrElse TypeOf idParent Is CSS.CatchDeclarationSyntax Then
                     symbol = _semanticModel.GetDeclaredSymbol(idParent)
                 ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
                     symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
