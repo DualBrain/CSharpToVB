@@ -107,10 +107,10 @@ Partial Public Class Form1
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
             sourceControl.SelectedText = Clipboard.GetText(TextDataFormat.Text)
             _inColorize = False
-            If Me.MenuOptionsColorizeSource.Checked AndAlso Me.CurrentBuffer.Equals(Me.ConversionInput) Then
+            If Me.CurrentBuffer.Equals(Me.ConversionInput) Then
                 Colorize(Me, GetClassifiedRanges(sourceControl.Text, LanguageNames.CSharp).ToList(), sourceControl, sourceControl.Lines.Length, New List(Of Diagnostic))
             Else
-                If Me.MenuOptionsColorizeResult.Checked AndAlso Me.CurrentBuffer.Equals(Me.ConversionOutput) Then
+                If Me.CurrentBuffer.Equals(Me.ConversionOutput) Then
                     Colorize(Me, GetClassifiedRanges(sourceControl.Text, LanguageNames.VisualBasic).ToList(), sourceControl, sourceControl.Lines.Length, New List(Of Diagnostic))
                 End If
             End If
@@ -190,7 +190,7 @@ Partial Public Class Form1
         Dim inputBufferInUse As Boolean = Me.SetSearchControls(True)
         Me.MenuViewShowSourceLineNumbers.Checked = inputBufferInUse And My.Settings.ShowSourceLineNumbers
         Me.MenuFileSaveSnippet.Enabled = inputBufferInUse
-        If Me.MenuOptionsColorizeSource.Checked AndAlso Not _inColorize Then
+        If Not _inColorize Then
             Colorize1Range(Me.ConversionInput, LanguageNames.CSharp)
         End If
     End Sub
@@ -207,7 +207,7 @@ Partial Public Class Form1
         Dim outputBufferInUse As Boolean = CType(sender, RichTextBox).TextLength > 0
         Me.MenuViewShowDestinationLineNumbers.Checked = outputBufferInUse And My.Settings.ShowDestinationLineNumbers
         Me.MenuCompile.Enabled = outputBufferInUse
-        If Me.MenuOptionsColorizeSource.Checked AndAlso Not _inColorize Then
+        If Not _inColorize Then
             Colorize1Range(Me.ConversionOutput, LanguageNames.VisualBasic)
         End If
         Me.SetSearchControls()
@@ -232,9 +232,6 @@ Partial Public Class Form1
 
         ' display MRU if there are any items to display...
         Me.MenuFile.DropDownItems.FileMenuMruUpdateUi(AddressOf Me.Menu_MRUList_Click)
-
-        Me.MenuOptionsColorizeSource.Checked = My.Settings.ColorizeInput
-        Me.MenuOptionsColorizeResult.Checked = My.Settings.ColorizeOutput
 
         Select Case My.Settings.ConversionDelay
             Case 0
@@ -572,10 +569,10 @@ Partial Public Class Form1
             Me.CurrentBuffer.SelectedText = Clipboard.GetText(TextDataFormat.Text)
             _inColorize = False
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
-            If Me.MenuOptionsColorizeSource.Checked AndAlso Me.CurrentBuffer.Equals(Me.ConversionInput) Then
+            If Me.CurrentBuffer.Equals(Me.ConversionInput) Then
                 Colorize(Me, GetClassifiedRanges(Me.CurrentBuffer.Text, LanguageNames.CSharp).ToList(), Me.CurrentBuffer, Me.CurrentBuffer.Lines.Length, New List(Of Diagnostic))
             Else
-                If Me.MenuOptionsColorizeResult.Checked AndAlso Me.CurrentBuffer.Equals(Me.ConversionOutput) Then
+                If Me.CurrentBuffer.Equals(Me.ConversionOutput) Then
                     Colorize(Me, GetClassifiedRanges(Me.CurrentBuffer.Text, LanguageNames.VisualBasic).ToList(), Me.CurrentBuffer, Me.CurrentBuffer.Lines.Length, New List(Of Diagnostic))
                 End If
             End If
@@ -652,13 +649,9 @@ Partial Public Class Form1
     End Sub
 
     Private Sub MenuFileLoadLastSnippet_Click(sender As Object, e As EventArgs) Handles MenuFileLoadLastSnippet.Click
-        If My.Settings.ColorizeInput Then
-            SetButtonStopCursorAndCancelToken(Me, True)
-            Me.MenuConvertConvertSnippet.Enabled = 0 <> LoadInputBufferFromStream(Me, s_snippetFileWithPath)
-            SetButtonStopCursorAndCancelToken(Me, False)
-        Else
-            Me.ConversionInput.LoadFile(s_snippetFileWithPath, RichTextBoxStreamType.PlainText)
-        End If
+        SetButtonStopCursorAndCancelToken(Me, True)
+        Me.MenuConvertConvertSnippet.Enabled = 0 <> LoadInputBufferFromStream(Me, s_snippetFileWithPath)
+        SetButtonStopCursorAndCancelToken(Me, False)
         Me.MenuCompile.Enabled = True
     End Sub
 
@@ -695,10 +688,7 @@ Partial Public Class Form1
             If .ShowDialog <> DialogResult.OK Then
                 Exit Sub
             End If
-            Dim colorizeOutput As Boolean = My.Settings.ColorizeOutput
-            My.Settings.ColorizeOutput = colorizeOutput = False
             ProcessProjectOrSolutionAsync(Me, .FileName)
-            My.Settings.ColorizeOutput = colorizeOutput
         End With
     End Sub
 
@@ -781,18 +771,6 @@ Partial Public Class Form1
             o.MainForm = Me
             o.ShowDialog(Me)
         End Using
-    End Sub
-
-    Private Sub MenuOptionsColorizeResult_Click(sender As Object, e As EventArgs) Handles MenuOptionsColorizeResult.Click
-        My.Settings.ColorizeOutput = Me.MenuOptionsColorizeResult.Checked
-        My.Settings.Save()
-        Application.DoEvents()
-    End Sub
-
-    Private Sub MenuOptionsColorizeSource_Click(sender As Object, e As EventArgs) Handles MenuOptionsColorizeSource.Click
-        My.Settings.ColorizeInput = Me.MenuOptionsColorizeSource.Checked
-        My.Settings.Save()
-        Application.DoEvents()
     End Sub
 
     Private Sub MenuOptionsDelayBetweenConversions_SelectedIndexChanged(sender As Object, e As EventArgs) Handles MenuOptionsDelayBetweenConversions.SelectedIndexChanged

@@ -113,21 +113,13 @@ Public Module ColorizeSupport
 
         mainForm.LabelErrorCount.Text = $"Number of Errors:  {mainForm._resultOfConversion.GetFilteredListOfFailures().Count}"
         If compileResult.Success AndAlso compileResult.EmitResult.Success Then
-            If My.Settings.ColorizeOutput Then
-                Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length)
-                mainForm.ConversionOutput.Select(0, 0)
-            Else
-                mainForm.ConversionOutput.Text = textToCompile
-            End If
+            Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length)
+            mainForm.ConversionOutput.Select(0, 0)
         Else
             If Not mainForm._resultOfConversion.GetFilteredListOfFailures().Any Then
                 mainForm._resultOfConversion.ResultStatus = ResultTriState.Success
-                If My.Settings.ColorizeOutput Then
-                    Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length, mainForm._resultOfConversion.GetFilteredListOfFailures())
-                    mainForm.ConversionOutput.Select(0, 0)
-                Else
-                    mainForm.ConversionOutput.Text = textToCompile
-                End If
+                Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length, mainForm._resultOfConversion.GetFilteredListOfFailures())
+                mainForm.ConversionOutput.Select(0, 0)
             Else
                 Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length, mainForm._resultOfConversion.GetFilteredListOfFailures())
             End If

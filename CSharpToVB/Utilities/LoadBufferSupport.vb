@@ -19,12 +19,8 @@ Friend Module LoadBufferSupport
         End Using
 
         Dim lines() As String = sourceText.SplitLines
-        If mainForm.MenuOptionsColorizeSource.Checked Then
-            Colorize(mainForm, GetClassifiedRanges(lines.Join(vbCrLf), LanguageNames.CSharp).ToList(), mainForm.ConversionInput, lines.Length)
-            mainForm.ConversionInput.Select(0, 0)
-        Else
-            mainForm.ConversionInput.Text = lines.Join(vbCrLf)
-        End If
+        Colorize(mainForm, GetClassifiedRanges(lines.Join(vbCrLf), LanguageNames.CSharp).ToList(), mainForm.ConversionInput, lines.Length)
+        mainForm.ConversionInput.Select(0, 0)
         mainForm.ConversionInput.Visible = True
         mainForm.LineNumbersForConversionInput.Visible = mainForm.MenuViewShowSourceLineNumbers.Checked
         Application.DoEvents()
@@ -39,12 +35,8 @@ Friend Module LoadBufferSupport
         End Using
 
         Dim lines() As String = sourceText.SplitLines
-        If mainForm.MenuOptionsColorizeSource.Checked Then
-            Colorize(mainForm, GetClassifiedRanges(lines.Join(vbCrLf), LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, lines.Length)
-            mainForm.ConversionOutput.Select(0, 0)
-        Else
-            mainForm.ConversionOutput.Text = lines.Join(vbCrLf)
-        End If
+        Colorize(mainForm, GetClassifiedRanges(lines.Join(vbCrLf), LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, lines.Length)
+        mainForm.ConversionOutput.Select(0, 0)
         mainForm.LineNumbersForConversionOutput.Visible = mainForm.MenuViewShowDestinationLineNumbers.Checked
     End Sub
 

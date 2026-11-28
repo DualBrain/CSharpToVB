@@ -65,8 +65,6 @@ Partial Class Form1
         Me.MenuConvertSep1 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuConvertStartFolderConvertFromLastFile = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuOptions = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuOptionsColorizeResult = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuOptionsColorizeSource = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuOptionsDelayBetweenConversions = New System.Windows.Forms.ToolStripComboBox()
         Me.MenuOptionsSep1 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuOptionsAddFilesToIgnoreFilesEithErrorsList = New System.Windows.Forms.ToolStripMenuItem()
@@ -420,27 +418,11 @@ Partial Class Form1
         '
         'MenuOptions
         '
-        Me.MenuOptions.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuOptionsColorizeResult, Me.MenuOptionsColorizeSource, Me.MenuOptionsDelayBetweenConversions, Me.MenuOptionsSep1, Me.MenuOptionsAddFilesToIgnoreFilesEithErrorsList, Me.MenuOptionsEditIgnoreFilesWithErrorsList, Me.MenuOptionsSep2, Me.MenuOptionsFolderConversionsOptions, Me.MenuOptionsPauseConvertOnSuccess, Me.MenuOptionsSep3, Me.MenuOptionsDefaultFramework, Me.MenuOptionsAdvanced})
+        Me.MenuOptions.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuOptionsDelayBetweenConversions, Me.MenuOptionsSep1, Me.MenuOptionsAddFilesToIgnoreFilesEithErrorsList, Me.MenuOptionsEditIgnoreFilesWithErrorsList, Me.MenuOptionsSep2, Me.MenuOptionsFolderConversionsOptions, Me.MenuOptionsPauseConvertOnSuccess, Me.MenuOptionsSep3, Me.MenuOptionsDefaultFramework, Me.MenuOptionsAdvanced})
         Me.MenuOptions.Name = "MenuOptions"
         Me.MenuOptions.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.O), System.Windows.Forms.Keys)
         Me.MenuOptions.Size = New System.Drawing.Size(61, 20)
         Me.MenuOptions.Text = "&Options"
-        '
-        'MenuOptionsColorizeResult
-        '
-        Me.MenuOptionsColorizeResult.CheckOnClick = True
-        Me.MenuOptionsColorizeResult.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuOptionsColorizeResult.Name = "MenuOptionsColorizeResult"
-        Me.MenuOptionsColorizeResult.Size = New System.Drawing.Size(360, 22)
-        Me.MenuOptionsColorizeResult.Text = "Colorize Result"
-        '
-        'MenuOptionsColorizeSource
-        '
-        Me.MenuOptionsColorizeSource.CheckOnClick = True
-        Me.MenuOptionsColorizeSource.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuOptionsColorizeSource.Name = "MenuOptionsColorizeSource"
-        Me.MenuOptionsColorizeSource.Size = New System.Drawing.Size(360, 22)
-        Me.MenuOptionsColorizeSource.Text = "Colorize Source"
         '
         'MenuOptionsDelayBetweenConversions
         '
@@ -1174,8 +1156,6 @@ Partial Class Form1
     Friend WithEvents MenuOptions As ToolStripMenuItem
     Friend WithEvents MenuOptionsAddFilesToIgnoreFilesEithErrorsList As ToolStripMenuItem
     Friend WithEvents MenuOptionsAdvanced As ToolStripMenuItem
-    Friend WithEvents MenuOptionsColorizeResult As ToolStripMenuItem
-    Friend WithEvents MenuOptionsColorizeSource As ToolStripMenuItem
     Friend WithEvents MenuOptionsDefaultFramework As ToolStripMenuItem
     Friend WithEvents MenuOptionsDefaultFrameworkCore As ToolStripMenuItem
     Friend WithEvents MenuOptionsDefaultFrameworkFull As ToolStripMenuItem
