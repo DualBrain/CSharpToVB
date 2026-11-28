@@ -736,6 +736,7 @@ Partial Class Form1
         Me.StatusStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.StatusStripElapasedTimeLabel, Me.StatusStripCurrentFileName, Me.StatusStripSpacer})
         Me.StatusStrip1.Location = New System.Drawing.Point(0, 800)
         Me.StatusStrip1.Name = "StatusStrip1"
+        Me.StatusStrip1.SizingGrip = False
         Me.StatusStrip1.RenderMode = System.Windows.Forms.ToolStripRenderMode.System
         Me.StatusStrip1.ShowItemToolTips = True
         Me.StatusStrip1.Size = New System.Drawing.Size(1923, 22)
