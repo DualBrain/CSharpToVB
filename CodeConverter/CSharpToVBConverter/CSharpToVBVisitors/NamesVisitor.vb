@@ -685,11 +685,39 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=False, isTypeName:=True).WithTrailingTrivia, typeArguments), node)
                 End If
                 Dim accessedParent As CSS.MemberAccessExpressionSyntax = TryCast(node.Parent, CSS.MemberAccessExpressionSyntax)
+                If accessedParent IsNot Nothing AndAlso accessedParent.Name Is node AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Me.AreTypeArgumentsOfExtensionInferredFromItsReceiver(node) Then
+                    ' VB turns an extension method down that has type arguments written where they could be inferred, when it has overloads without any
+                    Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=True, isTypeName:=False).WithTrailingTrivia), node)
+                End If
                 If (accessedParent IsNot Nothing AndAlso accessedParent.Name Is node) OrElse TypeOf node.Parent Is CSS.MemberBindingExpressionSyntax Then
                     ' Array.Empty<T>() is a member of another type, a local of the same name does not rename it
                     Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=True, isTypeName:=False).WithTrailingTrivia, typeArguments), node)
                 End If
                 Return Me.WrapTypedNameIfNecessary(Factory.GenericName(Me.GenerateSafeVbToken(node.Identifier, node).WithTrailingTrivia, typeArguments), node)
+            End Function
+
+            ''' <summary>
+            ''' True for a call of an extension method, written with type arguments, whose type parameters all appear in the type it extends.
+            ''' </summary>
+            Private Function AreTypeArgumentsOfExtensionInferredFromItsReceiver(node As CSS.GenericNameSyntax) As Boolean
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If method Is Nothing OrElse method.ReducedFrom Is Nothing OrElse method.ReducedFrom.TypeParameters.Length = 0 Then
+                    Return False
+                End If
+                Dim receiverType As ITypeSymbol = method.ReducedFrom.Parameters(0).Type
+                Return method.ReducedFrom.TypeParameters.All(Function(p As ITypeParameterSymbol) Me.MentionsTypeParameter(receiverType, p))
+            End Function
+
+            Private Function MentionsTypeParameter(type As ITypeSymbol, parameter As ITypeParameterSymbol) As Boolean
+                If SymbolEqualityComparer.Default.Equals(type, parameter) Then
+                    Return True
+                End If
+                Dim named As INamedTypeSymbol = TryCast(type, INamedTypeSymbol)
+                If named IsNot Nothing Then
+                    Return named.TypeArguments.Any(Function(a As ITypeSymbol) Me.MentionsTypeParameter(a, parameter))
+                End If
+                Dim array As IArrayTypeSymbol = TryCast(type, IArrayTypeSymbol)
+                Return array IsNot Nothing AndAlso Me.MentionsTypeParameter(array.ElementType, parameter)
             End Function
 
             ''' <summary>
@@ -878,11 +906,40 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If importedStatic IsNot Nothing Then
                     Return Factory.ParseExpression($"{importedStatic}.{Me.ConvertIdentifierName(node).WithoutTrivia.ToString}").WithConvertedTriviaFrom(node)
                 End If
+                Dim hiddenType As String = Me.GetTypeHiddenByImportedNamespace(node)
+                If hiddenType IsNot Nothing Then
+                    Return Factory.ParseTypeName(hiddenType).WithConvertedTriviaFrom(node)
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertIdentifierName(node)
                 If TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax OrElse TypeOf node.Parent Is CSS.NameColonSyntax Then
                     Return converted
                 End If
                 Return Me.WithNativeIntegerConversion(node, converted)
+            End Function
+
+            ''' <summary>
+            ''' A type that is written by its simple name where a namespace that is imported has a namespace of that name, which VB finds first
+            ''' (Console beside Microsoft.Extensions.Logging.Console). Gives the fully qualified name to write in that case.
+            ''' </summary>
+            Private Function GetTypeHiddenByImportedNamespace(node As CSS.IdentifierNameSyntax) As String
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse node.Ancestors().OfType(Of CSS.UsingDirectiveSyntax).Any OrElse
+                   (TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.MemberAccessExpressionSyntax).Name Is node) Then
+                    Return Nothing
+                End If
+                Dim type As INamedTypeSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, INamedTypeSymbol)
+                If type Is Nothing OrElse type.ContainingType IsNot Nothing OrElse type.ContainingNamespace Is Nothing OrElse type.ContainingNamespace.IsGlobalNamespace OrElse type.IsGenericType Then
+                    Return Nothing
+                End If
+                For Each usingDirective As CSS.UsingDirectiveSyntax In node.SyntaxTree.GetRoot().DescendantNodes().OfType(Of CSS.UsingDirectiveSyntax)
+                    If usingDirective.Alias IsNot Nothing OrElse usingDirective.StaticKeyword.IsKind(CS.SyntaxKind.StaticKeyword) OrElse usingDirective.Name Is Nothing Then
+                        Continue For
+                    End If
+                    Dim importedNamespace As INamespaceSymbol = TryCast(_semanticModel.GetSymbolInfo(usingDirective.Name).Symbol, INamespaceSymbol)
+                    If importedNamespace IsNot Nothing AndAlso importedNamespace.GetNamespaceMembers().Any(Function(n As INamespaceSymbol) String.Equals(n.Name, type.Name, StringComparison.OrdinalIgnoreCase)) Then
+                        Return $"Global.{type.ContainingNamespace.ToDisplayString()}.{type.Name}"
+                    End If
+                Next
+                Return Nothing
             End Function
 
             ''' <summary>

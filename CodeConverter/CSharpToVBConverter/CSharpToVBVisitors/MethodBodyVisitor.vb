@@ -1327,6 +1327,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If loopLocal?.ContainingType IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso
                        loopLocal.ContainingType.GetMembers().Any(Function(m As ISymbol) Not m.IsImplicitlyDeclared AndAlso m.Kind <> SymbolKind.NamedType AndAlso String.Equals(m.Name, loopLocal.Name, StringComparison.OrdinalIgnoreCase)) Then
                         asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
+                    ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso
+                           _semanticModel.LookupSymbols(node.SpanStart).Any(Function(m As ISymbol) (m.Kind = SymbolKind.Field OrElse m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Local OrElse m.Kind = SymbolKind.Parameter) AndAlso String.Equals(m.Name, forEachVariableToken.ValueText, StringComparison.OrdinalIgnoreCase)) Then
+                        ' a field that is imported (using static) or inherited and has the name apart from its case would be the loop variable of VB
+                        asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
                     End If
                 End If
                 variableDeclarator = Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(forEachVariableToken).WithTrailingTrivia(SpaceTrivia)),

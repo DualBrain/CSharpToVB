@@ -20931,6 +20931,80 @@ Public Class Gaps
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub TypeBesideImportedNamespaceLoopVariableLikeStaticAndInferredTypeArguments()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+using Lib.Logging;
+using static Registers;
+
+namespace Lib.Logging.Console { public class Sink { } }
+
+public static class Registers
+{
+    public static readonly byte B = 1;
+}
+
+public static class Ext
+{
+    public static int Total<T>(this IEnumerable<T> items, Func<T, int> f) => items.Select(f).Sum();
+}
+
+public class Imported
+{
+    public int Run(List<string> words, byte[] bytes)
+    {
+        Console.WriteLine(""x"");
+        int count = 0;
+        foreach (var b in bytes)
+        {
+            count += b;
+        }
+        return count + words.Total<string>(w => w.Length);
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+Imports Lib.Logging
+Imports Registers
+Imports System.Runtime.CompilerServices
+
+Namespace [Lib].Logging.Console
+
+    Public Class Sink
+    End Class
+End Namespace
+
+Public Module Registers
+
+    Public ReadOnly B As Byte = 1
+
+End Module
+
+Public Module Ext
+
+    <Extension()>
+    Public Function Total(Of T)(items As IEnumerable(Of T), f As Func(Of T, Integer)) As Integer
+        Return items.[Select](f).Sum()
+    End Function
+
+End Module
+
+Public Class Imported
+
+    Public Function Run(words As List(Of String), bytes As Byte()) As Integer
+        Global.System.Console.WriteLine(""x"")
+        Dim count = 0
+        For Each b As Byte In bytes
+            count += b
+        Next
+
+        Return count + words.Total(Function(w) w.Length)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
