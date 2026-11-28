@@ -30,7 +30,13 @@ Public Module AttributeAndModifierSupport
         If token.IsKind(VB.SyntaxKind.EmptyToken) Then
             Return EmptyToken.WithConvertedLeadingTriviaFrom(csToken)
         End If
-        Return token.WithConvertedTriviaFrom(csToken)
+        Dim converted As SyntaxToken = token.WithConvertedTriviaFrom(csToken)
+        If csToken.TrailingTrivia.Any(Function(t As SyntaxTrivia) CS.CSharpExtensions.Kind(t) = CS.SyntaxKind.EndOfLineTrivia) AndAlso
+           csToken.TrailingTrivia.All(Function(t As SyntaxTrivia) CS.CSharpExtensions.Kind(t) = CS.SyntaxKind.EndOfLineTrivia OrElse CS.CSharpExtensions.Kind(t) = CS.SyntaxKind.WhitespaceTrivia) Then
+            ' a modifier on a line of its own (public, then #else internal) is followed by the rest of the declaration on that line in VB
+            converted = converted.WithTrailingTrivia(SpaceTrivia)
+        End If
+        Return converted
     End Function
 
     Private Function CSharpDefaultVisibility(context As TokenContext) As SyntaxToken

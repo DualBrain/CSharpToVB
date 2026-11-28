@@ -171,6 +171,70 @@ Friend Module SyntaxTriviaListExtensions
         Return condition.ToString.ConvertCondition
     End Function
 
+    Private ReadOnly s_modifierKinds As New HashSet(Of CS.SyntaxKind) From {
+        CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword, CS.SyntaxKind.StaticKeyword,
+        CS.SyntaxKind.ReadOnlyKeyword, CS.SyntaxKind.VirtualKeyword, CS.SyntaxKind.OverrideKeyword, CS.SyntaxKind.AbstractKeyword, CS.SyntaxKind.SealedKeyword,
+        CS.SyntaxKind.UnsafeKeyword, CS.SyntaxKind.ExternKeyword, CS.SyntaxKind.NewKeyword, CS.SyntaxKind.PartialKeyword, CS.SyntaxKind.AsyncKeyword,
+        CS.SyntaxKind.VolatileKeyword, CS.SyntaxKind.ConstKeyword}
+
+    Private Function MemberOf(token As SyntaxToken) As SyntaxNode
+        Return token.Parent?.AncestorsAndSelf().FirstOrDefault(Function(n As SyntaxNode) TypeOf n Is CSS.MemberDeclarationSyntax)
+    End Function
+
+    ''' <summary>
+    ''' A modifier of a member, or the first token of the type it returns.
+    ''' </summary>
+    Private Function IsModifierOrTypeOfMember(token As SyntaxToken) As Boolean
+        If s_modifierKinds.Contains(CS.CSharpExtensions.Kind(token)) Then
+            Return True
+        End If
+        Dim member As CSS.MemberDeclarationSyntax = TryCast(token.Parent?.AncestorsAndSelf().FirstOrDefault(Function(n As SyntaxNode) TypeOf n Is CSS.MemberDeclarationSyntax OrElse TypeOf n Is CSS.StatementSyntax OrElse TypeOf n Is CSS.ParameterSyntax), CSS.MemberDeclarationSyntax)
+        If member Is Nothing Then
+            Return False
+        End If
+        Dim memberType As CSS.TypeSyntax = Nothing
+        If TypeOf member Is CSS.MethodDeclarationSyntax Then
+            memberType = DirectCast(member, CSS.MethodDeclarationSyntax).ReturnType
+        ElseIf TypeOf member Is CSS.PropertyDeclarationSyntax Then
+            memberType = DirectCast(member, CSS.PropertyDeclarationSyntax).Type
+        ElseIf TypeOf member Is CSS.FieldDeclarationSyntax Then
+            memberType = DirectCast(member, CSS.FieldDeclarationSyntax).Declaration.Type
+        End If
+        Return memberType IsNot Nothing AndAlso memberType.GetFirstToken() = token
+    End Function
+
+    Private Function IsConditionalDirectiveKind(kind As CS.SyntaxKind) As Boolean
+        Return kind = CS.SyntaxKind.IfDirectiveTrivia OrElse kind = CS.SyntaxKind.ElifDirectiveTrivia OrElse kind = CS.SyntaxKind.ElseDirectiveTrivia OrElse kind = CS.SyntaxKind.EndIfDirectiveTrivia
+    End Function
+
+    ''' <summary>
+    ''' True for #if, #else, #endif and the text of a branch that is not in use, when all of them are on modifiers (#if NET public #else internal #endif readonly ...).
+    ''' </summary>
+    Private Function IsConditionalCompilationAmongModifiers(trivia As SyntaxTrivia) As Boolean
+        Dim kind As CS.SyntaxKind = CS.CSharpExtensions.Kind(trivia)
+        If Not (IsConditionalDirectiveKind(kind) OrElse kind = CS.SyntaxKind.DisabledTextTrivia) Then
+            Return False
+        End If
+        Dim token As SyntaxToken = trivia.Token
+        If Not IsModifierOrTypeOfMember(token) Then
+            Return False
+        End If
+        Dim anyDirective As Boolean = False
+        For Each candidate As SyntaxTrivia In token.LeadingTrivia.Concat(token.TrailingTrivia)
+            Dim directive As CSS.DirectiveTriviaSyntax = TryCast(candidate.GetStructure, CSS.DirectiveTriviaSyntax)
+            If directive Is Nothing OrElse Not IsConditionalDirectiveKind(CS.CSharpExtensions.Kind(directive)) Then
+                Continue For
+            End If
+            anyDirective = True
+            For Each related As CSS.DirectiveTriviaSyntax In directive.GetRelatedDirectives()
+                If Not IsModifierOrTypeOfMember(related.ParentTrivia.Token) OrElse Not MemberOf(related.ParentTrivia.Token).Equals(MemberOf(token)) Then
+                    Return False
+                End If
+            Next
+        Next
+        Return anyDirective
+    End Function
+
     <Extension>
     Friend Function ConvertTriviaList(initialTriviaList As SyntaxTriviaList) As SyntaxTriviaList
         Dim newTriviaList As New List(Of SyntaxTrivia)
@@ -182,6 +246,10 @@ Friend Module SyntaxTriviaListExtensions
                 Dim trivia As SyntaxTrivia = e.Value
                 Dim nextTrivia As SyntaxTrivia = initialTriviaList.GetForwardTriviaOrDefault(e.Index, lookaheadCount:=1)
                 Dim structuredTrivia As CSS.StructuredTriviaSyntax = DirectCast(trivia.GetStructure, CSS.StructuredTriviaSyntax)
+                If IsConditionalCompilationAmongModifiers(trivia) Then
+                    ' VB can't have #If, #Else or #End If in the middle of a declaration, the branch that is in use is what is converted
+                    Continue For
+                End If
                 Select Case trivia.RawKind
                     Case CS.SyntaxKind.WhitespaceTrivia
                         newTriviaList.Add(Factory.WhitespaceTrivia(trivia.ToString))

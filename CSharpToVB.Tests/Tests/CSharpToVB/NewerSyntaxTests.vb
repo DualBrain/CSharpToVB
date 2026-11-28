@@ -21168,16 +21168,11 @@ End Class
 Public Structure Slice
 
     Public Property Start As Integer
-#If NET
-' TODO: inactive branch not converted:
-'     public
-#Else
     Friend ReadOnly Property Current As Integer
         Get
             Return Start
         End Get
     End Property
-#End If
 
 End Structure
 
@@ -21282,18 +21277,11 @@ public struct Slice
 Public Structure Slice
 
     Public Start As Integer
-#If NET
     Public ReadOnly Property Current As Integer
         Get
             Return Start
         End Get
     End Property
-#Else
-' TODO: inactive branch not converted:
-
-'     internal
-
-#End If
 
 End Structure")
         End Sub
