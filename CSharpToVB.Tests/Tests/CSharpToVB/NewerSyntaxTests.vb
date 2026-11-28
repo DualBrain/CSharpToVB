@@ -20725,6 +20725,122 @@ Public Class Other
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub LocalFunctionsDeclaredInsideLoopBodies()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+public class Rem
+{
+    static bool Visit(List<int> l, int n, Func<int, bool> f) { return f(n); }
+    public void Run(List<int> loops, List<int> list)
+    {
+        foreach (var loop in loops)
+        {
+            var lclNum = loop + 1;
+            if (lclNum > 10) continue;
+
+            bool Visitor(int block) => block == lclNum;
+
+            if (!Visit(list, lclNum, Visitor))
+            {
+                continue;
+            }
+
+            bool Remove(int block)
+            {
+                list.Remove(block);
+                return true;
+            }
+
+            Visit(list, lclNum, Remove);
+        }
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Class [Rem]
+
+    Private Shared Function Visit(l As List(Of Integer), n As Integer, f As Func(Of Integer, Boolean)) As Boolean
+        Return f(n)
+    End Function
+
+    Public Sub Run(loops As List(Of Integer), list1 As List(Of Integer))
+        For Each [loop] In loops
+            Dim lclNum = [loop] + 1
+            If lclNum > 10 Then
+                Continue For
+            End If
+
+            ' TODO Check: Local function was replaced with Lambda
+            Dim Visitor As Func(Of Integer, Boolean) = Function(block As Integer) As Boolean
+                                                           Return block = lclNum
+                                                       End Function
+
+            If Not Visit(list1, lclNum, Visitor) Then
+                Continue For
+            End If
+
+            ' TODO Check: Local function was replaced with Lambda
+            Dim Remove As Func(Of Integer, Boolean) = Function(block As Integer) As Boolean
+
+                                                          list1.Remove(block)
+                                                          Return True
+                                                      End Function
+
+            Visit(list1, lclNum, Remove)
+        Next
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub PatternVariableAndLocalOfTheSameNameInABlock()
+            TestConversionCSharpToVisualBasic("public class Sc { }
+public class Cn : Sc { public int Value; }
+public class Fold
+{
+    public Sc Simplify(Sc op1, Sc op2)
+    {
+        if (op1 is Cn && op2 is Cn)
+        {
+            Cn cns1 = (Cn)op1;
+            Cn cns2 = (Cn)op2;
+            return new Cn { Value = cns1.Value + cns2.Value };
+        }
+        else if (op2 is Cn cns2)
+        {
+            return cns2.Value == 0 ? op1 : op2;
+        }
+        return op1;
+    }
+}",
+"Public Class Sc
+End Class
+
+Public Class Cn
+    Inherits Sc
+
+    Public Value As Integer
+End Class
+
+Public Class Fold
+
+    Public Function Simplify(op1 As Sc, op2 As Sc) As Sc
+        Dim cns21 As Cn = TryCast(op2, Cn)
+        If TypeOf op1 Is Cn AndAlso TypeOf op2 Is Cn Then
+            Dim cns1 = CType(op1, Cn)
+            Dim cns2 = CType(op2, Cn)
+            Return New Cn With
+                {.Value = cns1.Value + cns2.Value}
+        ElseIf cns21 IsNot Nothing Then
+            Return If(cns21.Value = 0, op1, op2)
+        End If
+
+        Return op1
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -1149,7 +1149,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         finalLeadingTrivia = New SyntaxTriviaList
                     End If
                     If TypeOf replacementStatement IsNot VBS.EmptyStatementSyntax OrElse replacementStatement.ContainsCommentOrDirectiveTrivia OrElse replacementStatement.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
-                        If IsDeclaredBeforeFirstUse(localFunction, node) Then
+                        If Not TypeOf localFunction.Parent Is CSS.BlockSyntax OrElse Not localFunction.Parent.Equals(node.Body) Then
+                            ' one in a block inside the method is written where it is by the statement that has it, a copy here would declare it twice
+                            If localFunction.TypeParameterList IsNot Nothing Then
+                                vbStatements.Add(replacementStatement)
+                            End If
+                        ElseIf IsDeclaredBeforeFirstUse(localFunction, node) Then
                             ' a lambda can only use the locals declared before it, so it stays where it was written
                             inPlaceLocalFunctions(localFunction) = replacementStatement
                         Else

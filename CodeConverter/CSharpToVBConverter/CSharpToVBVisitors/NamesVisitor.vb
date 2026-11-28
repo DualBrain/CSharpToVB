@@ -373,6 +373,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim containingType As INamedTypeSymbol = symbol.ContainingType
+                ' a variable that a pattern makes is declared before the statement that has it, where a local of the same name in a block of that statement would hide it
+                Dim designation As SyntaxNode = If(symbol.Kind = SymbolKind.Local, symbol.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, Nothing)
+                If TypeOf designation Is CSS.SingleVariableDesignationSyntax AndAlso designation.SyntaxTree Is _semanticModel.SyntaxTree Then
+                    ' the statement that is in a block, which is where the declaration goes
+                    Dim ownerMember As SyntaxNode = designation.Ancestors().FirstOrDefault(Function(a As SyntaxNode) TypeOf a Is CSS.StatementSyntax AndAlso (TypeOf a.Parent Is CSS.BlockSyntax OrElse TypeOf a.Parent Is CSS.SwitchSectionSyntax OrElse TypeOf a.Parent Is CSS.GlobalStatementSyntax))
+                    If ownerMember IsNot Nothing AndAlso ownerMember.DescendantNodes().Any(
+                        Function(n As SyntaxNode)
+                            Dim otherName As SyntaxToken = Nothing
+                            If TypeOf n Is CSS.VariableDeclaratorSyntax Then
+                                otherName = DirectCast(n, CSS.VariableDeclaratorSyntax).Identifier
+                            Else
+                                Return False
+                            End If
+                            Return otherName.ValueText.Equals(symbol.Name, StringComparison.OrdinalIgnoreCase) AndAlso Not SymbolEqualityComparer.Default.Equals(_semanticModel.GetDeclaredSymbol(n), symbol)
+                        End Function) Then
+                        Return symbol.Name & "1"
+                    End If
+                End If
                 ' a local can not have the name of the function it is in
                 Dim containingMethod As IMethodSymbol = TryCast(symbol.ContainingSymbol, IMethodSymbol)
                 If symbol.Kind = SymbolKind.Local AndAlso containingMethod IsNot Nothing AndAlso containingMethod.MethodKind = MethodKind.Ordinary AndAlso Not containingMethod.ReturnsVoid AndAlso
