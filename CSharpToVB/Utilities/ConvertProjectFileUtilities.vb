@@ -492,9 +492,23 @@ Public Module ConvertProjectFileUtilities
                 End If
             End If
         End If
+        If rootNamespaceParentNodeIndex < 0 AndAlso isDocument Then
+            ' no AssemblyName was given, the options go into the first property group, or into one of their own
+            For index As Integer = 0 To xmlDoc.DocumentElement.ChildNodes.Count - 1
+                ' a group with a condition would only apply the options to some builds
+                If xmlDoc.DocumentElement.ChildNodes(index).Name = "PropertyGroup" AndAlso xmlDoc.DocumentElement.ChildNodes(index).Attributes.Count = 0 Then
+                    rootNamespaceParentNodeIndex = index
+                    Exit For
+                End If
+            Next
+            If rootNamespaceParentNodeIndex < 0 Then
+                xmlDoc.DocumentElement.AppendChild(xmlDoc.CreateElement("PropertyGroup"))
+                rootNamespaceParentNodeIndex = xmlDoc.DocumentElement.ChildNodes.Count - 1
+            End If
+        End If
         Dim leadingXmlSpace As XmlNode = xmlDoc.CreateDocumentFragment()
         leadingXmlSpace.InnerXml = $"{vbCrLf}    "
-        If rootNamespaceParentNodeIndex >= 0 Then
+        If rootNamespaceParentNodeIndex >= 0 AndAlso assemblyNameIndex >= 0 Then
             Dim newChild As XmlNode = xmlDoc.CreateElement("RootNamespace")
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).InsertAfter(newChild, xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).ChildNodes(assemblyNameIndex))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).InsertAfter(leadingXmlSpace, xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).ChildNodes(assemblyNameIndex))

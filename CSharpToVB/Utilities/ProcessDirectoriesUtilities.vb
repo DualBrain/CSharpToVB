@@ -72,6 +72,7 @@ Public Module ProcessDirectoriesUtilities
                     End If
                     If mainForm IsNot Nothing Then
                         mainForm.ProgressPanel1.SetStatus(sourcePathWithFileName)
+                        mainForm.StatusStripCurrentFileName.Text = $"File {stats.FilesProcessed} of {stats.TotalFilesToProcess}: {Path.GetFileName(sourcePathWithFileName)}"
                     End If
 
                     If Not Await processFileAsync(mainForm,

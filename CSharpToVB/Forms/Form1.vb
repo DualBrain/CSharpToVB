@@ -13,6 +13,14 @@ Partial Public Class Form1
     Private Shared _loading As Boolean = True
     Friend _cancellationTokenSource As New CancellationTokenSource
     Friend _doNotFailOnError As Boolean
+    ''' <summary>The files of the conversion of many files that have a problem, for the report at its end.</summary>
+    Friend ReadOnly ConversionProblems As New List(Of ConversionProblem)
+    ''' <summary>The folder the paths of the report are shown relative to.</summary>
+    Friend ReportRoot As String
+    ''' <summary>The framework picked for the projects that target several, kept for the rest of the conversion.</summary>
+    Friend FrameworkChoice As String
+    ''' <summary>When set, the paths in the progress panel are shown relative to it (the zip conversion works in a temporary folder).</summary>
+    Friend ProgressPathRoot As String
     Friend _inColorize As Boolean
     Friend _requestToConvert As ConvertRequest
     Friend _resultOfConversion As ConversionResult
@@ -259,6 +267,9 @@ Partial Public Class Form1
 
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles Me.Load
         Dim placementRestored As Boolean = Me.RestoreWindowPlacement()
+#If DEBUG Then
+        Me.AddShowSplashMenuItem()
+#End If
         Me.StatusStripVersion.Text = ShortVersion(My.Application.Info.Version)
         Me.SplitContainer1.SplitterDistance = Me.SplitContainer1.Height - (Me.SplitContainer1.Panel2.Height + 15)
 
@@ -631,10 +642,8 @@ Partial Public Class Form1
                 stats._elapsedTimer.Stop()
                 prompt = "Conversion stopped."
             End If
-            ThemedMsgBox(prompt,
-                   MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
-                   Title:="Convert C# To Visual Basic")
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            ShowConversionResult(Me, prompt)
         Finally
             Me.MenuFileOpenFolder.Enabled = True
         End Try
@@ -787,23 +796,66 @@ Partial Public Class Form1
         ProcessProjectOrSolutionAsync(Me, solutionFileName)
     End Sub
 
-    Private Sub MenuFileOpen_Click(sender As Object, e As EventArgs) Handles MenuFileOpen.Click
+    Private Async Sub MenuFileOpen_Click(sender As Object, e As EventArgs) Handles MenuFileOpen.Click
+        Dim zipFileName As String = Nothing
         With Me.OpenFileDialog1
             .AddExtension = True
             .DefaultExt = "cs"
             .InitialDirectory = My.Settings.DefaultProjectDirectory
             .FileName = ""
-            .Filter = $"C# Code Files (*.cs)|*.cs"
+            .Filter = $"C# Code Files (*.cs)|*.cs|Zip of C# code (*.zip)|*.zip"
             .FilterIndex = 0
             .Multiselect = False
             .ReadOnlyChecked = True
-            .Title = $"Open C# Source file"
+            .Title = $"Open C# Source file or a zip of C# code"
             .ValidateNames = True
             If .ShowDialog = DialogResult.OK Then
-                OpenSourceFile(Me, Me.OpenFileDialog1.FileName)
+                If .FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
+                    zipFileName = .FileName
+                Else
+                    OpenSourceFile(Me, .FileName)
+                End If
             End If
         End With
+        If zipFileName IsNot Nothing Then
+            Await Me.ConvertZipFileAsync(zipFileName)
+        End If
     End Sub
+
+    ''' <summary>
+    ''' Asks where to put the result, then converts a zip of C# code (such as GitHub's Download ZIP) as an extraction
+    ''' would place its files, with the C# turned into Visual Basic.
+    ''' </summary>
+    Private Async Function ConvertZipFileAsync(zipPath As String) As Task
+        If Me.ProgressPanel1.IsBusy Then
+            Exit Function
+        End If
+        Dim targetFolder As String
+        Using browseFolderDialog As New FolderBrowserDialog
+            With browseFolderDialog
+                .Description = $"Select the folder for the converted files of {Path.GetFileName(zipPath)}..."
+                .SelectedPath = My.Settings.DefaultProjectDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
+                .ShowNewFolderButton = True
+                If .ShowDialog(Me) <> DialogResult.OK Then
+                    Exit Function
+                End If
+                targetFolder = .SelectedPath
+            End With
+        End Using
+        If Directory.Exists(targetFolder) AndAlso Directory.EnumerateFileSystemEntries(targetFolder).Any() Then
+            If ThemedMsgBox($"{targetFolder} already has files in it, files with the same name will be replaced.{vbCrLf}{vbCrLf}Continue?",
+                            MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
+                            "Convert C# to Visual Basic") <> MsgBoxResult.Yes Then
+                Exit Function
+            End If
+        End If
+        Directory.CreateDirectory(targetFolder)
+        Dim result As (Succeeded As Boolean, Message As String) = Await ConvertZipAsync(Me, zipPath, targetFolder).ConfigureAwait(True)
+        ShowConversionResult(Me, result.Message, failed:=Not result.Succeeded)
+        If result.Succeeded AndAlso Directory.Exists(targetFolder) Then
+            Process.Start("explorer.exe", $"/root,{targetFolder}")
+        End If
+    End Function
 
     Private Sub MenuFileOpenProject_Click(sender As Object, e As EventArgs) Handles MenuFileConvertProject.Click
         With Me.OpenFileDialog1
@@ -858,8 +910,8 @@ Partial Public Class Form1
     End Function
 
     ''' <summary>
-    ''' What a dropped file is for: a C# file is loaded into the editor, a project or solution
-    ''' is converted, and so is a folder, through the project or solution it holds or file by file.
+    ''' What a dropped file is for: a C# file is loaded into the editor, while a zip of C# code, a project or a
+    ''' solution is converted, and so is a folder, through the project or solution it holds or file by file.
     ''' Nothing is asked here, since this also runs while the item is dragged over the window.
     ''' </summary>
     Private Function GetDroppedItem(e As DragEventArgs) As String
@@ -875,6 +927,7 @@ Partial Public Class Form1
             Return item
         End If
         If item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) OrElse
+           item.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) OrElse
            item.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) OrElse
            IsSolutionFile(item) Then
             Return item
@@ -909,6 +962,8 @@ Partial Public Class Form1
         End If
         If Directory.Exists(item) Then
             Await Me.ConvertFolderAsync(item)
+        ElseIf item.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
+            Await Me.ConvertZipFileAsync(item)
         ElseIf item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) Then
             OpenSourceFile(Me, item)
             ' a dropped file replaces the whole snippet, so it is converted and copied as a paste of a whole snippet is
@@ -937,6 +992,23 @@ Partial Public Class Form1
             Me.ConversionOutput.SaveFile(Me.SaveFileDialog1.FileName, RichTextBoxStreamType.PlainText)
         End If
     End Sub
+
+#If DEBUG Then
+    ''' <summary>
+    ''' For testing the splash screen: only in a debug build.
+    ''' </summary>
+    Private Sub AddShowSplashMenuItem()
+        Dim item As New ToolStripMenuItem("Show Splash Screen (debug)")
+        AddHandler item.Click, AddressOf Me.MenuHelpShowSplashMenuItem_Click
+        Me.MenuHelp.DropDownItems.Add(item)
+    End Sub
+
+    Private Sub MenuHelpShowSplashMenuItem_Click(sender As Object, e As EventArgs)
+        Using splash As New SplashScreen1()
+            splash.ShowDialog(Me)
+        End Using
+    End Sub
+#End If
 
     Private Sub MenuHelpAboutMenuItem_Click(sender As Object, e As EventArgs) Handles MenuHelpAboutMenuItem.Click
         Using about As New AboutBox1()

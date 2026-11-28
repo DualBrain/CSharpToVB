@@ -5,6 +5,7 @@
 Imports System.Globalization
 Imports System.IO
 Imports System.Runtime.CompilerServices
+Imports System.Text.RegularExpressions
 Imports System.Threading
 Imports Buildalyzer
 Imports Buildalyzer.Workspaces
@@ -30,24 +31,58 @@ Public Module ProcessProjectUtilities
     End Function
 
     ''' <summary>
-    ''' If debugger is attached return all frameworks if not ask user to pick one
+    ''' Newest first: a modern .NET, then .NET Core, .NET Standard and last .NET Framework.
     ''' </summary>
-    ''' <param name="targetFrameworks"></param>
-    ''' <returns></returns>
+    Private Function FrameworkRank(framework As String) As Integer
+        Dim match As Match = Regex.Match(framework, "^net(?<major>\d+)\.(?<minor>\d+)", RegexOptions.IgnoreCase)
+        If match.Success Then
+            Return 4000 + CInt(match.Groups("major").Value) * 10 + CInt(match.Groups("minor").Value)
+        End If
+        match = Regex.Match(framework, "^netcoreapp(?<major>\d+)\.(?<minor>\d+)", RegexOptions.IgnoreCase)
+        If match.Success Then
+            Return 3000 + CInt(match.Groups("major").Value) * 10 + CInt(match.Groups("minor").Value)
+        End If
+        match = Regex.Match(framework, "^netstandard(?<major>\d+)\.(?<minor>\d+)", RegexOptions.IgnoreCase)
+        If match.Success Then
+            Return 2000 + CInt(match.Groups("major").Value) * 10 + CInt(match.Groups("minor").Value)
+        End If
+        match = Regex.Match(framework, "^net(?<digits>\d+)$", RegexOptions.IgnoreCase)
+        If match.Success Then
+            Return 1000 + CInt(match.Groups("digits").Value)
+        End If
+        Return 0
+    End Function
+
+    ''' <summary>
+    ''' The framework to convert a project for. A project that targets several is asked about once per conversion,
+    ''' the answer is used for the other projects that target it too.
+    ''' </summary>
+    ''' <param name="projectFile">The project, so that the question says what it is about.</param>
     <Extension>
-    Friend Function GetFrameworks(mainForm As Form1, targetFrameworks As List(Of String)) As List(Of String)
+    Friend Function GetFrameworks(mainForm As Form1, targetFrameworks As List(Of String), Optional projectFile As String = Nothing) As List(Of String)
         ' The analyzer can report an empty entry (the outer build of a multi-targeted project); it can't be chosen.
-        targetFrameworks = targetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).Distinct().ToList()
+        targetFrameworks = targetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).Distinct().
+                                            OrderByDescending(Function(f As String) FrameworkRank(f)).ThenBy(Function(f As String) f, StringComparer.OrdinalIgnoreCase).ToList()
         Select Case targetFrameworks.Count
             Case 0
                 Return New List(Of String)
             Case 1
                 Return New List(Of String)({targetFrameworks(0)})
             Case Else
+                Dim remembered As String = targetFrameworks.FirstOrDefault(Function(f As String) f.Equals(mainForm.FrameworkChoice, StringComparison.OrdinalIgnoreCase))
+                If remembered IsNot Nothing Then
+                    Return New List(Of String)({remembered})
+                End If
+                Dim projectName As String = If(String.IsNullOrEmpty(projectFile), "This project", Path.GetFileNameWithoutExtension(projectFile))
                 Dim chosen As String = ThemedChoice(
-                    "Selected Framework is use to set 'Framework' #const used for conversion. Only one Framework per project can be converted at a time. Merging multiple Frameworks is not automatically supported",
-                    "Select Framework",
+                    $"{projectName} targets several frameworks. The converted project keeps all of them, but its code is converted for one, the primary. " &
+                    "The primary decides which branches of the #if directives (NET6_0 and so on) are converted, the others are left as comments." & vbCrLf & vbCrLf &
+                    "The newest is selected. Your pick is used as the primary for the other projects of this conversion that target it too.",
+                    "Select the primary framework",
                     targetFrameworks)
+                If chosen IsNot Nothing Then
+                    mainForm.FrameworkChoice = chosen
+                End If
                 Return If(chosen Is Nothing, New List(Of String), New List(Of String)({chosen}))
         End Select
     End Function
@@ -91,7 +126,7 @@ Public Module ProcessProjectUtilities
         Dim results As IAnalyzerResults = taskResults.Result
         mainForm.UpdateProgressLabels("Loading Workspace")
         Dim taskWorkspace As Task(Of AdhocWorkspace) = GetWorkspaceAsync(taskProjectAnalyzer)
-        Dim frameworkList As List(Of String) = mainForm.GetFrameworks(results.TargetFrameworks.ToList)
+        Dim frameworkList As List(Of String) = mainForm.GetFrameworks(results.TargetFrameworks.ToList, taskProjectAnalyzer.ProjectFile.Path)
         ' Under debugger each framework will be processed
         ' Under production the user will select one framework
         While Not taskWorkspace.IsCompleted
@@ -111,14 +146,9 @@ Public Module ProcessProjectUtilities
                 Return ($"of an unexpected number of projects {workspace.CurrentSolution.Projects.Count}, processing project will terminate!", New List(Of String))
             End If
             For Each framework As IndexClass(Of String) In frameworkList.WithIndex
-                Dim frameworkMsg As String
-                If frameworkList.Count = 1 Then
-                    frameworkMsg = $"Framework: {framework.Value}"
-                Else
-                    frameworkMsg = $"Framework {framework.Index + 1} of {frameworkList.Count}: {framework.Value}"
-                End If
                 Dim currentProject As Project = workspace.CurrentSolution.Projects(0)
-                mainForm.StatusStripCurrentFileName.Text = $"{processedProjects} of {totalProjects} Projects, {frameworkMsg}, {currentProject.FilePath}"
+                Dim statusPrefix As String = $"{processedProjects} of {totalProjects} projects, {framework.Value}"
+                mainForm.StatusStripCurrentFileName.Text = statusPrefix
                 Application.DoEvents()
                 Dim csReferences As MetadataReference() = CSharpMetaDataReferences(results(framework.Value).References, results(framework.Value).ProjectReferences).ToArray
                 Dim taskConvertOneProject As Task(Of Boolean) =
@@ -126,7 +156,8 @@ Public Module ProcessProjectUtilities
                                                 currentProject,
                                                 solutionRoot,
                                                 framework.Value,
-                                                csReferences
+                                                csReferences,
+                                                statusPrefix
                                                )
                 Dim projectToBeAdd As String = ConvertProjectFile(currentProject.FilePath, solutionRoot, isProjectConversion:=True)
                 If projectToBeAdd.Length > 0 AndAlso Not projectsToBeAdd.Contains(projectToBeAdd) Then
@@ -155,7 +186,7 @@ Public Module ProcessProjectUtilities
     ''' <param name="framework"></param>
     ''' <returns>False if failed</returns>
     ''' <param name="references"></param>
-    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference()) As Task(Of Boolean)
+    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String) As Task(Of Boolean)
         If mainForm._cancellationTokenSource.IsCancellationRequested Then
             Return False
         End If
@@ -176,9 +207,8 @@ Public Module ProcessProjectUtilities
             End If
             Dim targetFileWithPath As String = DestinationFilePath(currentDocument.FilePath, solutionRoot)
             filesProcessed += 1
-            mainForm.FileListListBox.Items.Add(New NumberedListItem($"{filesProcessed.ToString(CultureInfo.InvariantCulture),-5} {currentDocument.FilePath}", $"{targetFileWithPath}{Path.DirectorySeparatorChar}{Path.GetFileNameWithoutExtension(currentDocument.Name)}.vb"))
-            mainForm.FileListListBox.SelectedIndex = mainForm.FileListListBox.Items.Count - 1
-            mainForm.ProgressPanel1.SetStatus(currentDocument.FilePath)
+            mainForm.StatusStripCurrentFileName.Text = $"{statusPrefix}, file {filesProcessed} of {totalFilesToProcess}: {currentDocument.Name}"
+            mainForm.ProgressPanel1.SetStatus(ProgressPath(mainForm, currentDocument.FilePath))
             mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} Files")
             Application.DoEvents()
             If Not Await ProcessFileAsync(mainForm,
@@ -206,15 +236,38 @@ Public Module ProcessProjectUtilities
             ThemedMsgBox($"Can't find {saveSolutionRoot}, exiting solution conversion")
             Exit Sub
         End If
+        Await ConvertProjectOrSolutionAsync(mainForm, fileName, saveSolutionRoot, quiet:=False).ConfigureAwait(True)
+    End Sub
+
+    ''' <summary>
+    ''' Converts a project or a solution into the folder <paramref name="saveSolutionRoot"/>, which is named like the folder
+    ''' of the source with _vb added.
+    ''' </summary>
+    ''' <param name="quiet">
+    ''' True when several conversions are run one after the other: nothing is announced when it is done and Explorer isn't opened.
+    ''' </param>
+    ''' <returns>True when everything was converted.</returns>
+    Friend Async Function ConvertProjectOrSolutionAsync(mainForm As Form1, fileName As String, saveSolutionRoot As String, quiet As Boolean) As Task(Of Boolean)
+        Dim succeeded As Boolean = False
+        If quiet Then
+            mainForm._cancellationTokenSource = New CancellationTokenSource
+        Else
+            mainForm.ConversionProblems.Clear()
+            mainForm.ReportRoot = Path.GetDirectoryName(fileName)
+            mainForm.ProgressPathRoot = Nothing
+            mainForm.FrameworkChoice = Nothing
+        End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
         mainForm.ProgressPanel1.Title = "Converting project or solution"
         mainForm.ErrorListListBox.Items.Clear()
         mainForm.FileListListBox.Items.Clear()
         mainForm.ConversionInput.Clear()
         mainForm.ConversionOutput.Clear()
-        mainForm.UpdateProgressLabels($"Getting Analyzer Manger for {fileName}")
+        mainForm.UpdateProgressLabels($"Getting Analyzer Manger for {ProgressPath(mainForm, fileName)}")
         ' Allow user to read
-        Await Task.Delay(5000, mainForm._cancellationTokenSource.Token).ConfigureAwait(True)
+        If Not quiet Then
+            Await Task.Delay(5000, mainForm._cancellationTokenSource.Token).ConfigureAwait(True)
+        End If
         Try
             Dim taskAnalyzerManager As Task(Of AnalyzerManager) = GetManagerAsync(fileName)
             While Not taskAnalyzerManager.IsCompleted
@@ -272,18 +325,17 @@ Public Module ProcessProjectUtilities
                 Else
                     ConvertSolutionFile(fileName, saveSolutionRoot, results.projectsToBeAdded)
                 End If
-                If prompt.Length > 0 Then
-                    ThemedMsgBox(prompt,
-                           MsgBoxStyle.OkOnly Or If(prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase), MsgBoxStyle.Critical, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,
-                           Title:="Convert C# to Visual Basic")
+                succeeded = prompt.StartsWith("Conversion completed", StringComparison.Ordinal)
+                If prompt.Length > 0 AndAlso Not quiet Then
+                    ShowConversionResult(mainForm, prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase))
                 End If
             Else
                 ' Single project
-                mainForm.UpdateProgressLabels($"Getting Project Analyzer for {fileName}")
+                mainForm.UpdateProgressLabels($"Getting Project Analyzer for {ProgressPath(mainForm, fileName)}")
                 Dim taskProjectAnalyzer As Task(Of IProjectAnalyzer) = GetProjectAnalyzerAsync(fileName, solutionAnalyzerManager)
                 While Not taskProjectAnalyzer.IsCompleted
                     If mainForm._cancellationTokenSource.IsCancellationRequested Then
-                        Exit Sub
+                        Return False
                     End If
                     Await Task.Delay(100).ConfigureAwait(True)
                 End While
@@ -303,10 +355,11 @@ Public Module ProcessProjectUtilities
                 If conversionComplete Then
                     prompt = $"{If(mainForm._cancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.ProgressPanel1.ProgressText.ToLower(CultureInfo.CurrentCulture)} completed successfully."
                 End If
-                ThemedMsgBox(prompt,
-                       MsgBoxStyle.OkOnly Or If(prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase), MsgBoxStyle.Critical, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,
-                       Title:="Convert C# to Visual Basic")
-                If conversionComplete Then
+                If Not quiet Then
+                    ShowConversionResult(mainForm, prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase))
+                End If
+                succeeded = conversionComplete AndAlso Not mainForm._cancellationTokenSource.Token.IsCancellationRequested
+                If conversionComplete AndAlso Not quiet Then
                     Dim projectSavePath As String = DestinationFilePath(fileName, saveSolutionRoot)
                     If Directory.Exists(projectSavePath) Then
                         Process.Start("explorer.exe", $"/root,{projectSavePath}")
@@ -319,7 +372,8 @@ Public Module ProcessProjectUtilities
             mainForm.UpdateProgress("")
             SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
         End Try
-    End Sub
+        Return succeeded
+    End Function
 
     <Extension>
     Friend Sub UpdateProgressLabels(mainForm As Form1, progressStr As String)
