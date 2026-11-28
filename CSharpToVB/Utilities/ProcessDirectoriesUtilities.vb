@@ -150,7 +150,6 @@ Public Module ProcessDirectoriesUtilities
         Dim enableControl As Boolean = Not stopButtonVisible
         mainForm.ConversionInput.ReadOnly = Not enableControl
         mainForm.MenuFile.Enabled = enableControl
-        mainForm.MenuConvert.Enabled = enableControl
         LocalUseWaitCursor(mainForm:=mainForm, waitCursorEnable:=stopButtonVisible)
     End Sub
 

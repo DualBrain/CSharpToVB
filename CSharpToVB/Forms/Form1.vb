@@ -12,8 +12,6 @@ Imports Microsoft.VisualBasic.FileIO
 Partial Public Class Form1
     Private Shared ReadOnly s_snippetFileWithPath As String = Path.Combine(SpecialDirectories.MyDocuments, "CSharpToVBLastSnippet.RTF")
     Private Shared _loading As Boolean = True
-    Private ReadOnly _frameworkTypeList As New List(Of ToolStripMenuItem)
-    Private ReadOnly _frameworkVersionList As New Dictionary(Of String, (item As ToolStripMenuItem, Parent As ToolStripMenuItem))
     Friend _cancellationTokenSource As CancellationTokenSource
     Friend _doNotFailOnError As Boolean
     Friend _inColorize As Boolean
@@ -143,12 +141,14 @@ Partial Public Class Form1
         Me.ContextMenuClear.Visible = isCSharpPane
         Me.ContextMenuConvertSnippet.Visible = isCSharpPane
         Me.ContextMenuConvertTopLevel.Visible = isCSharpPane
+        Me.ContextMenuIgnoreFile.Visible = isCSharpPane
+        Me.ContextMenuIgnoreFile.Enabled = My.Settings.MRU_Data IsNot Nothing AndAlso My.Settings.MRU_Data.Count > 0
         Me.ContextMenuCompile.Visible = isVisualBasicPane
         Me.ContextMenuSaveAs.Visible = isVisualBasicPane
         Me.ContextMenuSeparatorActions.Visible = isCSharpPane OrElse isVisualBasicPane
         Me.ContextMenuClear.Enabled = Me.ConversionInput.TextLength > 0
-        Me.ContextMenuConvertSnippet.Enabled = Me.MenuConvertConvertSnippet.Enabled
-        Me.ContextMenuConvertTopLevel.Enabled = Me.MenuConvertConvertTopLevelStmts.Enabled
+        Me.ContextMenuConvertSnippet.Enabled = Me.CanConvert()
+        Me.ContextMenuConvertTopLevel.Enabled = Me.CanConvert()
         Me.ContextMenuCompile.Enabled = Me.ConversionOutput.TextLength > 0
         Me.ContextMenuSaveAs.Enabled = Me.MenuFileSaveAs.Enabled
         Dim sourceRtb As RichTextBox = TryCast(Me.ContextMenuStrip1.SourceControl, RichTextBox)
@@ -177,13 +177,27 @@ Partial Public Class Form1
         Me.CompileOutput()
     End Sub
 
-    Private Sub ContextMenuConvertSnippet_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertSnippet.Click
-        Me.MenuConvertConvertSnippet.PerformClick()
-    End Sub
+    ''' <summary>
+    ''' True when there is C# to convert and no conversion is running.
+    ''' </summary>
+    Private Function CanConvert() As Boolean
+        Return Me.ConversionInput.TextLength > 0 AndAlso Not Me.ProgressPanel1.IsBusy
+    End Function
 
-    Private Sub ContextMenuConvertTopLevel_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertTopLevel.Click
-        Me.MenuConvertConvertTopLevelStmts.PerformClick()
-    End Sub
+    ''' <summary>
+    ''' Ctrl+S converts the snippet and Ctrl+T converts top-level statements, wherever the focus is.
+    ''' </summary>
+    Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
+        If keyData = (Keys.Control Or Keys.S) Then
+            If Me.CanConvert() Then Me.ContextMenuConvertSnippet.PerformClick()
+            Return True
+        End If
+        If keyData = (Keys.Control Or Keys.T) Then
+            If Me.CanConvert() Then Me.ContextMenuConvertTopLevel.PerformClick()
+            Return True
+        End If
+        Return MyBase.ProcessCmdKey(msg, keyData)
+    End Function
 
     Private Sub ContextMenuSaveAs_Click(sender As Object, e As EventArgs) Handles ContextMenuSaveAs.Click
         Me.MenuFileSaveAs.PerformClick()
@@ -213,7 +227,7 @@ Partial Public Class Form1
 
     Private Sub ConversionInput_TextChanged(sender As Object, e As EventArgs) Handles ConversionInput.TextChanged
         Dim inputBufferInUse As Boolean = Me.SetSearchControls(True)
-        Me.MenuViewShowSourceLineNumbers.Checked = inputBufferInUse And My.Settings.ShowSourceLineNumbers
+        Me.LineNumbersForConversionInput.Visible = inputBufferInUse AndAlso My.Settings.ShowSourceLineNumbers
         Me.MenuFileSaveSnippet.Enabled = inputBufferInUse
         If Not _inColorize Then
             Colorize1Range(Me.ConversionInput, LanguageNames.CSharp)
@@ -230,7 +244,7 @@ Partial Public Class Form1
 
     Private Sub ConversionOutput_TextChanged(sender As Object, e As EventArgs) Handles ConversionOutput.TextChanged
         Dim outputBufferInUse As Boolean = CType(sender, RichTextBox).TextLength > 0
-        Me.MenuViewShowDestinationLineNumbers.Checked = outputBufferInUse And My.Settings.ShowDestinationLineNumbers
+        Me.LineNumbersForConversionOutput.Visible = outputBufferInUse AndAlso My.Settings.ShowDestinationLineNumbers
         If Not _inColorize Then
             Colorize1Range(Me.ConversionOutput, LanguageNames.VisualBasic)
         End If
@@ -257,22 +271,7 @@ Partial Public Class Form1
         ' display MRU if there are any items to display...
         Me.MenuFile.DropDownItems.FileMenuMruUpdateUi(AddressOf Me.Menu_MRUList_Click)
 
-        Select Case My.Settings.ConversionDelay
-            Case 0
-                Me.MenuOptionsDelayBetweenConversions.SelectedIndex = 0
-            Case 5
-                Me.MenuOptionsDelayBetweenConversions.SelectedIndex = 1
-            Case 10
-                Me.MenuOptionsDelayBetweenConversions.SelectedIndex = 2
-            Case Else
-                Me.MenuOptionsDelayBetweenConversions.SelectedIndex = 0
-        End Select
-
         Me.MenuFileLoadLastSnippet.Enabled = File.Exists(s_snippetFileWithPath)
-        Me.MenuOptionsPauseConvertOnSuccess.Checked = My.Settings.PauseConvertOnSuccess
-        Me.MenuOptionsFolderConversionsOptionsSkipAutoGenerated.Checked = My.Settings.SkipAutoGenerated
-        Me.MenuOptionsFolderConversionsOptionsSkipBinAndObjFolders.Checked = My.Settings.SkipBinAndObjFolders
-        Me.MenuOptionsFolderConversionsOptionsSkipTestResourceFiles.Checked = My.Settings.SkipTestResourceFiles
 
         If String.IsNullOrWhiteSpace(My.Settings.DefaultProjectDirectory) Then
             My.Settings.DefaultProjectDirectory = GetLatestVisualStudioProjectPath()
@@ -289,33 +288,6 @@ Partial Public Class Form1
         Me.FileListListBox.Height = Me.SplitContainer1.Panel2.ClientSize.Height
         Me.ErrorListListBox.Height = Me.SplitContainer1.Panel2.ClientSize.Height
 
-        For Each frameworkType As ToolStripMenuItem In Me.MenuOptionsDefaultFramework.DropDownItems
-            If frameworkType.Text = $".Net Full Framework" Then
-                For Each f As String In GetAllFrameworkVersions()
-                    frameworkType.DropDownItems.AddDropDownMenuItem(f)
-                Next
-            Else
-                For Each f As String In GetAllCoreVersions()
-                    frameworkType.DropDownItems.AddDropDownMenuItem(f)
-                Next
-            End If
-        Next
-        For Each frameworkType As ToolStripMenuItem In Me.MenuOptionsDefaultFramework.DropDownItems
-            _frameworkTypeList.Add(frameworkType)
-            For Each frameworkVersion As ToolStripMenuItem In frameworkType.DropDownItems
-                If frameworkVersion.Text = My.Settings.Framework Then
-                    frameworkType.Checked = True
-                    frameworkVersion.Checked = True
-                    frameworkVersion.Enabled = False
-                Else
-                    frameworkType.Checked = False
-                    frameworkVersion.Checked = False
-                    frameworkVersion.Enabled = True
-                End If
-                AddHandler frameworkVersion.CheckedChanged, AddressOf Me.MenuOptionDefaultFramework_CheckedChanged
-                _frameworkVersionList.Add(frameworkVersion.Text, (frameworkVersion, frameworkType))
-            Next
-        Next
         If My.Settings.LastProject.Length > 0 Then
             Me.MenuFileLastProject.Text = $"Last Project - {My.Settings.LastProject}"
             Me.MenuFileLastProject.Enabled = True
@@ -439,21 +411,7 @@ Partial Public Class Form1
         Compile_Colorize(Me, Me.ConversionOutput.Text, preprocessorSymbols)
     End Sub
 
-    Private Sub MenuConvert_DropDownOpening(sender As Object, e As EventArgs) Handles MenuConvert.DropDownOpening
-        If Me.ConversionInput.Text.Any Then
-            Me.MenuConvertConvertSnippet.Enabled = True
-            Me.MenuConvertConvertTopLevelStmts.Enabled = True
-        Else
-            Me.MenuConvertConvertSnippet.Enabled = False
-            Me.MenuConvertConvertTopLevelStmts.Enabled = False
-        End If
-    End Sub
-
-    Private Sub MenuConvert_EnabledChanged(sender As Object, e As EventArgs) Handles MenuConvert.EnabledChanged
-        Me.SetSearchControls()
-    End Sub
-
-    Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertSnippet.Click
+    Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertSnippet.Click
         Await Me.ConvertSnippetAsync()
     End Sub
 
@@ -501,7 +459,7 @@ Partial Public Class Form1
                                                 $"Copied to clipboard, {errorCount} compile {If(errorCount = 1, "error", "errors")}")
     End Function
 
-    Private Async Sub MenuConvertConvertTopLevelStmts_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertTopLevelStmts.Click
+    Private Async Sub MenuConvertConvertTopLevelStmts_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertTopLevel.Click
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
         ' A top level program: the statements are placed in Module Program / Sub Main
         Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=True)
@@ -775,7 +733,7 @@ Partial Public Class Form1
 
     Private Sub MenuFileLoadLastSnippet_Click(sender As Object, e As EventArgs) Handles MenuFileLoadLastSnippet.Click
         SetButtonStopCursorAndCancelToken(Me, True)
-        Me.MenuConvertConvertSnippet.Enabled = 0 <> LoadInputBufferFromStream(Me, s_snippetFileWithPath)
+        LoadInputBufferFromStream(Me, s_snippetFileWithPath)
         SetButtonStopCursorAndCancelToken(Me, False)
     End Sub
 
@@ -851,122 +809,31 @@ Partial Public Class Form1
         OpenUrlInBrowser($"{ProjectGitHubUrl}issues")
     End Sub
 
-    Private Sub MenuOptionDefaultFramework_CheckedChanged(sender As Object, e As EventArgs) Handles MenuOptionsDefaultFramework.CheckedChanged
-        Dim menuItem As ToolStripMenuItem = CType(sender, ToolStripMenuItem)
-        If Not menuItem.Checked Then
-            Exit Sub
-        End If
-        For Each kvp As KeyValuePair(Of String, (item As ToolStripMenuItem, Parent As ToolStripMenuItem)) In _frameworkVersionList
-            If kvp.Key = menuItem.Text Then
-                menuItem.Enabled = False
-                My.Settings.Framework = menuItem.Text
-                My.Settings.Save()
-                kvp.Value.Parent.Checked = True
-                For Each parentItem As ToolStripMenuItem In _frameworkTypeList
-                    parentItem.Checked = kvp.Value.Parent.Text = parentItem.Text
-                Next
-            Else
-                kvp.Value.item.Enabled = True
-                If kvp.Value.item.Checked Then
-                    kvp.Value.item.Checked = False
-                End If
+    Private Sub MenuFilePreferences_Click(sender As Object, e As EventArgs) Handles MenuFilePreferences.Click
+        Using preferences As New PreferencesDialog With {.MainForm = Me}
+            If preferences.ShowDialog(Me) = DialogResult.OK AndAlso Not String.IsNullOrWhiteSpace(preferences.FileToLoad) Then
+                OpenSourceFile(Me, preferences.FileToLoad)
             End If
-        Next
+        End Using
     End Sub
 
-    Private Sub MenuOptionsAddFilesToIgnoreFilesEithErrorsList_Click(sender As Object, e As EventArgs) Handles MenuOptionsAddFilesToIgnoreFilesEithErrorsList.Click
+    ''' <summary>
+    ''' Shows or hides the line numbers of the editors according to the preferences.
+    ''' </summary>
+    Friend Sub ApplyLineNumberPreferences()
+        Me.LineNumbersForConversionInput.Visible = Me.ConversionInput.TextLength > 0 AndAlso My.Settings.ShowSourceLineNumbers
+        Me.LineNumbersForConversionOutput.Visible = Me.ConversionOutput.TextLength > 0 AndAlso My.Settings.ShowDestinationLineNumbers
+    End Sub
+
+    Private Sub ContextMenuIgnoreFile_Click(sender As Object, e As EventArgs) Handles ContextMenuIgnoreFile.Click
         If My.Settings.IgnoreFileList Is Nothing Then
             My.Settings.IgnoreFileList = New Specialized.StringCollection
         End If
-
         Dim srcFileNameWithPath As String = My.Settings.MRU_Data.Last
         If Not My.Settings.IgnoreFileList.Contains(srcFileNameWithPath) Then
             My.Settings.IgnoreFileList.Add(srcFileNameWithPath)
             My.Settings.Save()
         End If
-    End Sub
-
-    Private Sub MenuOptionsAdvanced_Click(sender As Object, e As EventArgs) Handles MenuOptionsAdvanced.Click
-        Using o As New OptionsDialog()
-            o.MainForm = Me
-            o.ShowDialog(Me)
-        End Using
-    End Sub
-
-    Private Sub MenuOptionsDelayBetweenConversions_SelectedIndexChanged(sender As Object, e As EventArgs) Handles MenuOptionsDelayBetweenConversions.SelectedIndexChanged
-        Select Case Me.MenuOptionsDelayBetweenConversions.Text.Substring("Delay Between Conversions = ".Length)
-            Case "None"
-                If My.Settings.ConversionDelay <> 0 Then
-                    My.Settings.ConversionDelay = 0
-                End If
-            Case "5 Seconds"
-                If My.Settings.ConversionDelay <> 5 Then
-                    My.Settings.ConversionDelay = 5
-                End If
-            Case "10 Seconds"
-                If My.Settings.ConversionDelay <> 10 Then
-                    My.Settings.ConversionDelay = 10
-                End If
-            Case Else
-                Exit Sub
-        End Select
-        My.Settings.Save()
-        Application.DoEvents()
-    End Sub
-
-    Private Sub MenuOptionsEditIgnoreFilesWithErrorsList_Click(sender As Object, e As EventArgs) Handles MenuOptionsEditIgnoreFilesWithErrorsList.Click
-        Using ignoreFilesDialog As New IgnoreFilesWithErrorsListDialog
-            ignoreFilesDialog.ShowDialog(Me)
-            If Not String.IsNullOrWhiteSpace(ignoreFilesDialog.FileToLoad) Then
-                OpenSourceFile(Me, ignoreFilesDialog.FileToLoad)
-            End If
-
-        End Using
-    End Sub
-
-    Private Sub MenuOptionsFolderConversionsOptionsSkipAutoGenerated_Click(sender As Object, e As EventArgs) Handles MenuOptionsFolderConversionsOptionsSkipAutoGenerated.Click
-        My.Settings.SkipAutoGenerated = CType(sender, ToolStripMenuItem).Checked
-        My.Settings.Save()
-        Application.DoEvents()
-    End Sub
-
-    Private Sub MenuOptionsFolderConversionsOptionsSkipBinAndObjFolders_Click(sender As Object, e As EventArgs) Handles MenuOptionsFolderConversionsOptionsSkipBinAndObjFolders.Click
-        My.Settings.SkipBinAndObjFolders = CType(sender, ToolStripMenuItem).Checked
-        My.Settings.Save()
-        Application.DoEvents()
-    End Sub
-
-    Private Sub MenuOptionsFolderConversionsOptionsSkipTestResourceFiles_Click(sender As Object, e As EventArgs) Handles MenuOptionsFolderConversionsOptionsSkipTestResourceFiles.Click
-        My.Settings.SkipTestResourceFiles = CType(sender, ToolStripMenuItem).Checked
-        My.Settings.Save()
-        Application.DoEvents()
-    End Sub
-
-    Private Sub MenuOptionsPauseConvertOnSuccess_Click(sender As Object, e As EventArgs) Handles MenuOptionsPauseConvertOnSuccess.Click
-        My.Settings.PauseConvertOnSuccess = Me.MenuOptionsPauseConvertOnSuccess.Checked
-        My.Settings.Save()
-        Application.DoEvents()
-    End Sub
-
-    Private Sub MenuView_DropDownOpening(sender As Object, e As EventArgs) Handles MenuView.DropDownOpening
-        Me.MenuViewShowDestinationLineNumbers.Enabled = Me.ConversionOutput.TextLength > 0
-        Me.MenuViewShowSourceLineNumbers.Enabled = Me.ConversionInput.TextLength > 0
-    End Sub
-
-    Private Sub MenuViewShowDestinationLineNumbers_Click(sender As Object, e As EventArgs) Handles MenuViewShowDestinationLineNumbers.Click
-        Dim checked As Boolean = CType(sender, ToolStripMenuItem).Checked
-        Me.LineNumbersForConversionOutput.Visible = checked
-        My.Settings.ShowDestinationLineNumbers = checked
-        My.Settings.Save()
-    End Sub
-
-    Private Sub MenuViewShowSourceLineNumbers_CheckStateChanged(sender As Object, e As EventArgs) Handles MenuViewShowSourceLineNumbers.CheckStateChanged
-        Me.LineNumbersForConversionInput.Visible = CType(sender, ToolStripMenuItem).Checked
-    End Sub
-
-    Private Sub MenuViewShowSourceLineNumbers_Click(sender As Object, e As EventArgs) Handles MenuViewShowSourceLineNumbers.Click
-        My.Settings.ShowSourceLineNumbers = CType(sender, ToolStripMenuItem).Checked
-        My.Settings.Save()
     End Sub
 
     Private Sub SplitContainer1_SplitterMoved(sender As Object, e As SplitterEventArgs) Handles SplitContainer1.SplitterMoved
@@ -1113,6 +980,7 @@ Partial Public Class Form1
         Me.ContextMenuClear.Image = CreateGlyphImage(&HE894, glyphColor)
         Me.ContextMenuConvertSnippet.Image = CreateGlyphImage(&HE768, glyphColor)
         Me.ContextMenuConvertTopLevel.Image = CreateGlyphImage(&HE72A, glyphColor)
+        Me.ContextMenuIgnoreFile.Image = CreateGlyphImage(&HE7BA, glyphColor)
         Me.ContextMenuUndo.Image = CreateGlyphImage(&HE7A7, glyphColor)
         Me.ContextMenuRedo.Image = CreateGlyphImage(&HE7A6, glyphColor)
         Me.ContextMenuCut.Image = CreateGlyphImage(&HE8C6, glyphColor)
@@ -1135,7 +1003,6 @@ Partial Public Class Form1
         Me.MenuFileOpen.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenFileDark
         Me.MenuHelpAboutMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.AboutBoxDark
         Me.MenuHelpReportIssueMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.FeedbackSmile_16xDark
-        Me.MenuOptionsAdvanced.Image = Global.CSharpToVBApp.My.Resources.Resources.AdvancedViewDark
     End Sub
 
     ''' <summary>
