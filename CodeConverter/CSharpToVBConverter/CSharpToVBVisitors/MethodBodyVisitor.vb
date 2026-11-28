@@ -1265,6 +1265,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "C# Fixed is not support by VB", commentOutOriginalStatements:=True))
             End Function
 
+            Private Function IsNameOfModuleMemberInScope(node As SyntaxNode, name As String) As Boolean
+                Dim namespaces As New List(Of INamespaceSymbol)
+                For Each usingDirective As CSS.UsingDirectiveSyntax In node.SyntaxTree.GetRoot().DescendantNodes().OfType(Of CSS.UsingDirectiveSyntax)
+                    If usingDirective.Alias IsNot Nothing OrElse usingDirective.StaticKeyword.IsKind(CS.SyntaxKind.StaticKeyword) OrElse usingDirective.Name Is Nothing Then
+                        Continue For
+                    End If
+                    Dim importedNamespace As INamespaceSymbol = TryCast(_semanticModel.GetSymbolInfo(usingDirective.Name).Symbol, INamespaceSymbol)
+                    If importedNamespace IsNot Nothing Then
+                        namespaces.Add(importedNamespace)
+                    End If
+                Next
+                Dim current As INamespaceSymbol = _semanticModel.GetEnclosingSymbol(node.SpanStart)?.ContainingNamespace
+                While current IsNot Nothing AndAlso Not current.IsGlobalNamespace
+                    namespaces.Add(current)
+                    current = current.ContainingNamespace
+                End While
+                Return namespaces.Any(Function(n As INamespaceSymbol) n.GetTypeMembers().Any(Function(t As INamedTypeSymbol) t.IsStatic AndAlso t.TypeKind = TypeKind.Class AndAlso
+                    t.GetMembers().Any(Function(m As ISymbol) (m.Kind = SymbolKind.Field OrElse m.Kind = SymbolKind.Property) AndAlso m.IsStatic AndAlso String.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))))
+            End Function
+
             Public Overrides Function VisitForEachStatement(node As CSS.ForEachStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Dim variableDeclarator As VariableDeclaratorSyntax
                 Dim asClause As SimpleAsClauseSyntax = Nothing
@@ -1330,6 +1350,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso
                            _semanticModel.LookupSymbols(node.SpanStart).Any(Function(m As ISymbol) (m.Kind = SymbolKind.Field OrElse m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Local OrElse m.Kind = SymbolKind.Parameter) AndAlso String.Equals(m.Name, forEachVariableToken.ValueText, StringComparison.OrdinalIgnoreCase)) Then
                         ' a field that is imported (using static) or inherited and has the name apart from its case would be the loop variable of VB
+                        asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
+                    ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Me.IsNameOfModuleMemberInScope(node, forEachVariableToken.ValueText) Then
+                        ' the members of a module (a static class) of a namespace that is in use are found by their simple name in VB
                         asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
                     End If
                 End If

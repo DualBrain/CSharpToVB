@@ -21005,6 +21005,60 @@ Public Class Imported
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub LoopVariableNamedLikeAMemberOfAModuleOfAnImportedNamespace()
+            TestConversionCSharpToVisualBasic("namespace Emit
+{
+    public static class Registers
+    {
+        public static readonly byte B = 1;
+    }
+}
+
+namespace App
+{
+    using Emit;
+
+    public class Loop
+    {
+        public int Sum(byte[] bytes)
+        {
+            int count = 0;
+            foreach (var b in bytes)
+            {
+                count += b;
+            }
+            return count;
+        }
+    }
+}",
+"Imports Emit
+
+Namespace Emit
+
+    Public Module Registers
+
+        Public ReadOnly B As Byte = 1
+
+    End Module
+End Namespace
+
+Namespace App
+
+    Public Class [Loop]
+
+        Public Function Sum(bytes As Byte()) As Integer
+            Dim count = 0
+            For Each b As Byte In bytes
+                count += b
+            Next
+
+            Return count
+        End Function
+    End Class
+End Namespace")
+        End Sub
+
     End Class
 
 End Namespace
