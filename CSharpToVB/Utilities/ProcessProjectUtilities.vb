@@ -234,7 +234,6 @@ Public Module ProcessProjectUtilities
                 My.Settings.Save()
                 Dim totalProjects As Integer = solutionAnalyzerManager.Projects.Count
                 Dim processedProjects As Integer = 0
-                Dim skipProjects As Boolean = My.Settings.StartFolderConvertFromLastFile
                 Dim results As (resultsString As String, projectsToBeAdded As List(Of String)) = ("", New List(Of String))
                 For Each proj As KeyValuePair(Of String, IProjectAnalyzer) In solutionAnalyzerManager.Projects
                     Dim projectFile As String = proj.Key
@@ -244,13 +243,6 @@ Public Module ProcessProjectUtilities
                     End If
                     processedProjects += 1
 
-                    If skipProjects AndAlso My.Settings.LastProject.Length > 0 Then
-                        If projectFile <> My.Settings.LastProject Then
-                            Continue For
-                        Else
-                            skipProjects = False
-                        End If
-                    End If
                     mainForm.MenuFileLastProject.Text = $"Last Project - {projectFile}"
                     mainForm.MenuFileLastProject.Enabled = True
                     My.Settings.LastProject = projectFile

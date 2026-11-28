@@ -56,13 +56,11 @@ Partial Class Form1
         Me.MenuEditCopy = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuEditPaste = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuEditSelectAll = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuCompile = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuConvert = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileOpenFolder = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuConvertConvertSnippet = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuConvertConvertTopLevelStmts = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuConvertSep1 = New System.Windows.Forms.ToolStripSeparator()
-        Me.MenuConvertStartFolderConvertFromLastFile = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuOptions = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuOptionsDelayBetweenConversions = New System.Windows.Forms.ToolStripComboBox()
         Me.MenuOptionsSep1 = New System.Windows.Forms.ToolStripSeparator()
@@ -153,7 +151,7 @@ Partial Class Form1
         'MenuStrip1
         '
         Me.MenuStrip1.ImageScalingSize = New System.Drawing.Size(36, 36)
-        Me.MenuStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFile, Me.MenuEdit, Me.MenuCompile, Me.MenuConvert, Me.MenuOptions, Me.MenuView, Me.MenuHelp})
+        Me.MenuStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFile, Me.MenuEdit, Me.MenuConvert, Me.MenuOptions, Me.MenuView, Me.MenuHelp})
         Me.MenuStrip1.Location = New System.Drawing.Point(0, 0)
         Me.MenuStrip1.Name = "MenuStrip1"
         Me.MenuStrip1.Padding = New System.Windows.Forms.Padding(7, 2, 0, 2)
@@ -355,16 +353,9 @@ Partial Class Form1
         Me.MenuEditSelectAll.Size = New System.Drawing.Size(164, 22)
         Me.MenuEditSelectAll.Text = "Select All"
         '
-        'MenuCompile
-        '
-        Me.MenuCompile.Enabled = False
-        Me.MenuCompile.Name = "MenuCompile"
-        Me.MenuCompile.Size = New System.Drawing.Size(64, 20)
-        Me.MenuCompile.Text = "&Compile"
-        '
         'MenuConvert
         '
-        Me.MenuConvert.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuConvertConvertSnippet, Me.MenuConvertConvertTopLevelStmts, Me.MenuConvertSep1, Me.MenuConvertStartFolderConvertFromLastFile})
+        Me.MenuConvert.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuConvertConvertSnippet, Me.MenuConvertConvertTopLevelStmts})
         Me.MenuConvert.Name = "MenuConvert"
         Me.MenuConvert.Size = New System.Drawing.Size(61, 20)
         Me.MenuConvert.Text = "Co&nvert"
@@ -400,16 +391,6 @@ Partial Class Form1
         '
         Me.MenuConvertSep1.Name = "MenuConvertSep1"
         Me.MenuConvertSep1.Size = New System.Drawing.Size(234, 6)
-        '
-        'MenuConvertStartFolderConvertFromLastFile
-        '
-        Me.MenuConvertStartFolderConvertFromLastFile.Checked = True
-        Me.MenuConvertStartFolderConvertFromLastFile.CheckOnClick = True
-        Me.MenuConvertStartFolderConvertFromLastFile.CheckState = System.Windows.Forms.CheckState.Checked
-        Me.MenuConvertStartFolderConvertFromLastFile.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuConvertStartFolderConvertFromLastFile.Name = "MenuConvertStartFolderConvertFromLastFile"
-        Me.MenuConvertStartFolderConvertFromLastFile.Size = New System.Drawing.Size(237, 22)
-        Me.MenuConvertStartFolderConvertFromLastFile.Text = "Start Conversion From Last File"
         '
         'MenuOptions
         '
@@ -1097,13 +1078,11 @@ Partial Class Form1
     Friend WithEvents LabelErrorCount As Label
     Friend WithEvents LineNumbersForConversionInput As LineNumbersForRichTextBox
     Friend WithEvents LineNumbersForConversionOutput As LineNumbersForRichTextBox
-    Friend WithEvents MenuCompile As ToolStripMenuItem
     Friend WithEvents MenuConvert As ToolStripMenuItem
     Friend WithEvents MenuFileOpenFolder As ToolStripMenuItem
     Friend WithEvents MenuConvertConvertSnippet As ToolStripMenuItem
     Friend WithEvents MenuConvertConvertTopLevelStmts As ToolStripMenuItem
     Friend WithEvents MenuConvertSep1 As ToolStripSeparator
-    Friend WithEvents MenuConvertStartFolderConvertFromLastFile As ToolStripMenuItem
     Friend WithEvents MenuEdit As ToolStripMenuItem
     Friend WithEvents MenuEditCopy As ToolStripMenuItem
     Friend WithEvents MenuEditCut As ToolStripMenuItem

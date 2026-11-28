@@ -364,17 +364,6 @@ Namespace My
             End Set
         End Property
         
-        <Global.System.Configuration.UserScopedSettingAttribute(),  _
-         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
-         Global.System.Configuration.DefaultSettingValueAttribute("False")>  _
-        Public Property StartFolderConvertFromLastFile() As Boolean
-            Get
-                Return CType(Me("StartFolderConvertFromLastFile"),Boolean)
-            End Get
-            Set
-                Me("StartFolderConvertFromLastFile") = value
-            End Set
-        End Property
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
