@@ -20463,6 +20463,91 @@ Public Class Walker
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub SmallAndUnsignedIncrementsAndEnumArithmetic()
+            TestConversionCSharpToVisualBasic("public enum Op { Add, Sub, Mul }
+public enum Code { A, B, C }
+public class T3
+{
+    static ushort _p = 1;
+    byte _b;
+    uint _u = 5;
+    public ushort Next() { var v = _p++; return v; }
+    public int Walk(int[] arr) { uint i = 3; int t = 0; while (i >= 1) { t += arr[i--]; } return t; }
+    public void Bump() { _b++; _u--; ++_p; }
+    public Op M(Code c) => Op.Add + (c - Code.A);
+    public void N(ref Code c) { c += (Code.B - Code.A); }
+    public ushort Pick(int k) => k switch { 1 => 0x5200, 2 => 0x100, _ => throw new System.ArgumentException(""bad"") };
+}",
+"Public Enum Op
+    Add
+    [Sub]
+    Mul
+End Enum
+
+Public Enum Code
+    A
+    B
+    C
+End Enum
+
+Public Class T3
+
+    Shared _p As UShort = 1
+
+    Private _b As Byte
+
+    Private _u As UInteger = 5UI
+
+    Public Function [Next]() As UShort
+        Dim tempVar = _p
+        _p = CUShort(_p + 1)
+        Dim v As UShort = tempVar
+        Return v
+    End Function
+
+    Public Function Walk(arr As Integer()) As Integer
+        Dim i As UInteger = 3UI
+        Dim t = 0
+        While i >= 1UI
+            Dim tempVar1 = i
+            i = i - 1UI
+            t += arr(CInt(tempVar1))
+        End While
+
+        Return t
+    End Function
+
+    Public Sub Bump()
+        _b = CByte(_b + 1)
+        _u = _u - 1UI
+        _p = CUShort(_p + 1)
+    End Sub
+
+    Public Function M(c As Code) As Op
+        Return CType(Op.Add + (c - Code.A), Op)
+    End Function
+
+    Public Sub N(ByRef c As Code)
+        c = CType(c + ((Code.B - Code.A)), Code)
+    End Sub
+
+    Public Function Pick(k As Integer) As UShort
+        Dim tempVar2 As UShort
+        Select k
+            Case = 1
+                tempVar2 = &H5200
+            Case = 2
+                tempVar2 = &H100
+            Case Else
+                Throw New ArgumentException(""bad"")
+        End Select
+
+        Return tempVar2
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

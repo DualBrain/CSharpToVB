@@ -947,7 +947,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim resultIdentifier As VBS.IdentifierNameSyntax = Factory.IdentifierName(resultNameToken)
                 Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(node.Arms(0).Expression)
                 Dim asClause As VBS.AsClauseSyntax = Nothing
-                If typeInf.Type IsNot Nothing AndAlso Not typeInf.Type.IsErrorType Then
+                ' a number that the switch is converted to, like the ushort a ushort method returns, is what the result is kept as
+                Dim switchTarget As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                If switchTarget IsNot Nothing AndAlso typeInf.Type IsNot Nothing AndAlso
+                   switchTarget.SpecialType >= SpecialType.System_SByte AndAlso switchTarget.SpecialType <= SpecialType.System_UInt64 AndAlso
+                   typeInf.Type.SpecialType >= SpecialType.System_SByte AndAlso typeInf.Type.SpecialType <= SpecialType.System_UInt64 Then
+                    asClause = Factory.SimpleAsClause(switchTarget.ConvertToType.WithLeadingTrivia(SpaceTrivia))
+                ElseIf typeInf.Type IsNot Nothing AndAlso Not typeInf.Type.IsErrorType Then
                     If TypeOf typeInf.Type Is INamedTypeSymbol AndAlso typeInf.Type.IsTupleType Then
                         asClause = Factory.SimpleAsClause(typeInf.Type.ToString.ConvertCsStringToName.WithLeadingTrivia(SpaceTrivia))
                     Else

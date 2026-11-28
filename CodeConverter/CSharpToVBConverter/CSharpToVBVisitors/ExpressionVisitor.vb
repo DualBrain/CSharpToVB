@@ -541,6 +541,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             smallOperator = "Xor"
                     End Select
                 End If
+                If smallConversion Is Nothing AndAlso (node.IsKind(CS.SyntaxKind.AddAssignmentExpression) OrElse node.IsKind(CS.SyntaxKind.SubtractAssignmentExpression)) Then
+                    Dim enumType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Left).Type
+                    If enumType IsNot Nothing AndAlso enumType.TypeKind = TypeKind.Enum Then
+                        ' c += n on an enum is Integer math in VB, which takes a conversion to store it back
+                        Return Factory.SimpleAssignmentStatement(leftNode, Factory.ParseExpression($"CType({leftNode.WithoutTrivia} {If(node.IsKind(CS.SyntaxKind.AddAssignmentExpression), "+", "-")} ({rightNode.WithoutTrivia}), {enumType.ConvertToType.WithoutTrivia})"))
+                    End If
+                End If
                 If smallOperator IsNot Nothing Then
                     ' VB does the math of a Byte, SByte, Short or UShort as Integer, and it takes a conversion to store it back
                     Return Factory.SimpleAssignmentStatement(leftNode, Factory.ParseExpression($"{smallConversion}({leftNode.WithoutTrivia} {smallOperator} ({rightNode.WithoutTrivia}))"))
@@ -1385,6 +1392,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    (IsNullableValueType(node.Left) OrElse IsNullableValueType(node.Right)) AndAlso TypeOf converted Is ExpressionSyntax AndAlso Not IsConditionOfStatement(node) Then
                     ' A comparison with a missing value is False in C#, in VB it is Nothing
                     Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.ParenthesizedExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia), Factory.IdentifierName("GetValueOrDefault")), Factory.ArgumentList()).WithTriviaFrom(converted)
+                End If
+                If node.IsKind(CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression) AndAlso TypeOf converted Is ExpressionSyntax AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree Then
+                    ' an enum plus or minus a number is Integer math in VB, which takes a conversion to be the enum
+                    Dim resultType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                    If resultType IsNot Nothing AndAlso resultType.TypeKind = TypeKind.Enum Then
+                        Return Factory.CTypeExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia, resultType.ConvertToType.WithoutTrivia).WithTriviaFrom(converted)
+                    End If
                 End If
                 Return converted
             End Function
@@ -3321,6 +3335,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim wrappedIncrement As StatementSyntax = Me.TryWrapUncheckedIncrement(node, operand, operandText, isIncrement, valueUsed:=True)
                     If wrappedIncrement IsNot Nothing Then
                         incrementStatement = wrappedIncrement.WithTrailingEol
+                    Else
+                        Dim sizedIncrement As StatementSyntax = Me.TrySizedIncrement(operand, operandText, isIncrement)
+                        If sizedIncrement IsNot Nothing Then
+                            incrementStatement = sizedIncrement.WithTrailingEol
+                        End If
                     End If
                 End If
                 If isPostfix Then
@@ -3427,6 +3446,33 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Nothing
             End Function
 
+            ''' <summary>
+            ''' x += 1 for a Byte, SByte, Short or UShort is Integer math that has to be converted back, and an unsigned x takes an unsigned 1.
+            ''' </summary>
+            Private Function TrySizedIncrement(operand As CSS.ExpressionSyntax, vbOperand As ExpressionSyntax, isIncrement As Boolean) As StatementSyntax
+                If operand.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim operatorText As String = If(isIncrement, "+", "-")
+                Dim operandText As ExpressionSyntax = vbOperand.WithoutTrivia
+                Select Case _semanticModel.GetTypeInfo(operand).Type?.SpecialType
+                    Case SpecialType.System_SByte
+                        Return Factory.SimpleAssignmentStatement(operandText, Factory.ParseExpression($"CSByte({operandText} {operatorText} 1)"))
+                    Case SpecialType.System_Byte
+                        Return Factory.SimpleAssignmentStatement(operandText, Factory.ParseExpression($"CByte({operandText} {operatorText} 1)"))
+                    Case SpecialType.System_Int16
+                        Return Factory.SimpleAssignmentStatement(operandText, Factory.ParseExpression($"CShort({operandText} {operatorText} 1)"))
+                    Case SpecialType.System_UInt16
+                        Return Factory.SimpleAssignmentStatement(operandText, Factory.ParseExpression($"CUShort({operandText} {operatorText} 1)"))
+                    Case SpecialType.System_UInt32
+                        Return Factory.SimpleAssignmentStatement(operandText, Factory.ParseExpression($"{operandText} {operatorText} 1UI"))
+                    Case SpecialType.System_UInt64
+                        Return Factory.SimpleAssignmentStatement(operandText, Factory.ParseExpression($"{operandText} {operatorText} 1UL"))
+                    Case Else
+                        Return Nothing
+                End Select
+            End Function
+
             Public Overrides Function VisitPostfixUnaryExpression(node As CSS.PostfixUnaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If node.IsReturnValueDiscarded AndAlso node.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression) Then
                     Dim stored As StatementSyntax = Me.TryStoreIntoRefCall(node.Operand, TryCast(node.Operand.Accept(Me), ExpressionSyntax), If(node.IsKind(CS.SyntaxKind.PostIncrementExpression), "+", "-"), "1")
@@ -3469,6 +3515,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         ' ignore
                     End Try
 
+                    Dim sizedPostfix As StatementSyntax = Me.TrySizedIncrement(node.Operand, leftExpr, kind = VB.SyntaxKind.AddAssignmentStatement)
+                    If sizedPostfix IsNot Nothing Then
+                        Return sizedPostfix
+                    End If
                     Return Factory.AssignmentStatement(CS.CSharpExtensions.Kind(node).GetExpressionKind(),
                                                        leftExpr, kind.GetOperatorToken(isReferenceType:=False),
                                                        OneExpression)
@@ -3559,6 +3609,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                        Factory.ParseExpression(Me.ChrWText(node, codePoint.ToString))).WithConvertedTriviaFrom(node)
                 End If
                 If TypeOf node.Parent Is CSS.ExpressionStatementSyntax Then
+                    Dim sizedPrefix As StatementSyntax = Me.TrySizedIncrement(node.Operand, vbOperandExpression, kind = VB.SyntaxKind.AddAssignmentStatement)
+                    If sizedPrefix IsNot Nothing Then
+                        Return sizedPrefix.WithConvertedTriviaFrom(node)
+                    End If
                     Return Factory.AssignmentStatement(kind,
                                                        vbOperandExpression, kind.GetOperatorToken(isReferenceType:=False),
                                                        OneExpression).WithConvertedTriviaFrom(node)
