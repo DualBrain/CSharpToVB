@@ -2,31 +2,9 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
-Imports Microsoft.VisualBasic.ApplicationServices
 Imports Microsoft.Win32
 
 Friend Module BrowserUtilities
-
-    ''' <summary>
-    ''' Compare version of executable with ReadMe.MkDir from GitHub
-    ''' </summary>
-    ''' <param name="gitHubVersions"></param>
-    ''' <param name="appVersion"></param>
-    ''' <param name="converterVersion"></param>
-    ''' <returns>True if application version or converter version is different</returns>
-    ''' <remarks>Uses equality is comparison to allow testing before upload to GitHub</remarks>
-    Private Function IsNewerVersion(gitHubVersions() As String, appVersion As Version, converterVersion As Version) As Boolean
-        If gitHubVersions Is Nothing OrElse String.IsNullOrWhiteSpace(gitHubVersions(0)) Then
-            Return False
-        End If
-        If Version.Parse(gitHubVersions(0)) <> Version.Parse(appVersion.ToString) Then
-            Return True
-        End If
-        If gitHubVersions.Length = 1 Then
-            Return False
-        End If
-        Return Version.Parse(gitHubVersions(1)) <> Version.Parse(converterVersion.ToString)
-    End Function
 
     Private Sub LaunchBrowser(url As String)
         Using userChoiceKey As RegistryKey = Registry.CurrentUser.OpenSubKey("Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice")
@@ -60,58 +38,6 @@ Friend Module BrowserUtilities
                 Process.Start(info)
             End If
         End Using
-    End Sub
-
-    Friend Async Sub CheckForUpdatesAsync(mainForm As Form1, reportResults As Boolean)
-        Try
-            Dim responseBody As String = Await mainForm._client.GetStringAsync(Form1.ProjectGitHubReadMe)
-            Dim index As Integer
-            Dim versionStr As String = ""
-            For Each e As IndexClass(Of String) In responseBody.SplitLines().ToList().WithIndex()
-                Dim line As String = e.Value
-                If line.Contains("What's New in this release", StringComparison.Ordinal) Then
-                    If e.IsLast Then
-                        ThemedMsgBox("Failed while checking for new version: File '{Form1.ProjectGitHubUrl}blob/master/ReadMe.MD' is corrupt", MsgBoxStyle.Information, "Version Check Failed")
-                        Exit Sub
-                    End If
-                    e.MoveNext()
-                    line = e.Value
-                    index = line.IndexOf("New in ", StringComparison.OrdinalIgnoreCase)
-                    If index < 0 Then
-                        Exit Sub
-                    End If
-                    versionStr = line.Substring(index + "New In ".Length)
-                    Exit For
-                End If
-            Next
-
-            index = versionStr.IndexOf("<"c)
-            If index > 0 Then
-                versionStr = versionStr.Substring(0, index)
-            End If
-            Dim gitHubVersion() As String = versionStr.Split("/")
-            Dim codeConverterInfo As New AssemblyInfo(GetType(CodeWithOptions).Assembly)
-            If IsNewerVersion(gitHubVersion, My.Application.Info.Version, codeConverterInfo.Version) Then
-                mainForm.StatusStripUpdateAvailable.Visible = True
-                mainForm.StatusStripUpdateNotAvailable.Visible = False
-
-                If reportResults Then
-                    If ThemedMsgBox("There is a newer version available, do you want to install now?", MsgBoxStyle.YesNo, "Updates Available") = MsgBoxResult.Yes Then
-                        OpenUrlInBrowser(Form1.ProjectGitHubUrl)
-                    End If
-                End If
-            Else
-                mainForm.StatusStripUpdateAvailable.Visible = False
-                mainForm.StatusStripUpdateNotAvailable.Visible = True
-                If reportResults Then
-                    ThemedMsgBox("You are running latest version", MsgBoxStyle.OkOnly, "No Updates Available")
-                End If
-            End If
-        Catch ex As Exception
-            If reportResults Then
-                ThemedMsgBox("Failed while checking for new  version: " + ex.Message, MsgBoxStyle.Information, "Version Check Failed")
-            End If
-        End Try
     End Sub
 
     Friend Sub OpenUrlInBrowser(webAddress As String)

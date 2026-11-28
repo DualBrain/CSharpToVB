@@ -2,6 +2,8 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports ProgressReportLibrary
+
 ''' <summary>
 ''' A panel that is shown in the center of the main window while a conversion is running.
 ''' It shows what the conversion is doing, how far along it is overall, how long it has taken,
@@ -23,6 +25,7 @@ Public Class ProgressPanel
     Private ReadOnly _stopwatch As New Stopwatch
     Private _fullStatus As String = ""
     Private _progressText As String = ""
+    Private _hasOverallProgress As Boolean
 
     ''' <summary>
     ''' Raised when the user presses Abort.
@@ -84,6 +87,17 @@ Public Class ProgressPanel
     Public ReadOnly Property IsBusy As Boolean
 
     ''' <summary>
+    ''' The description of the last overall progress, for example "Processed 12 of 333 Files". It stays until the next <see cref="Begin"/>.
+    ''' </summary>
+    <System.ComponentModel.Browsable(False)>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
+    Public ReadOnly Property ProgressText As String
+        Get
+            Return _progressText
+        End Get
+    End Property
+
+    ''' <summary>
     ''' What is being done, for example "Converting folder". Goes back to "Working..." when the work finishes.
     ''' </summary>
     <System.ComponentModel.Browsable(False)>
@@ -104,6 +118,7 @@ Public Class ProgressPanel
         _IsBusy = True
         _fullStatus = ""
         _progressText = ""
+        _hasOverallProgress = False
         _statusLabel.Text = ""
         _detailLabel.Text = ""
         _abortButton.Text = "Abort"
@@ -142,6 +157,21 @@ Public Class ProgressPanel
     ''' <param name="maximum">How much there is to do. When it is not more than zero, the progress is shown as indeterminate.</param>
     ''' <param name="description">Describes the amounts, for example "Processed 12 of 333 Files".</param>
     Public Sub SetOverall(current As Long, maximum As Long, description As String)
+        _hasOverallProgress = True
+        Me.ShowAmount(current, maximum, description)
+    End Sub
+
+    ''' <summary>
+    ''' Takes the progress of the conversion of one file. It only shows when there is no overall progress,
+    ''' as with a snippet, because otherwise the overall progress is what matters.
+    ''' </summary>
+    Public Sub ReportStep(report As ProgressReport)
+        If Not _hasOverallProgress Then
+            Me.ShowAmount(report.Current, report.Maximum, "")
+        End If
+    End Sub
+
+    Private Sub ShowAmount(current As Long, maximum As Long, description As String)
         _progressText = If(description, "")
         If maximum <= 0 Then
             Me.SetIndeterminate()

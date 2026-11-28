@@ -178,9 +178,8 @@ Public Module ProcessProjectUtilities
             filesProcessed += 1
             mainForm.FileListListBox.Items.Add(New NumberedListItem($"{filesProcessed.ToString(CultureInfo.InvariantCulture),-5} {currentDocument.FilePath}", $"{targetFileWithPath}{Path.DirectorySeparatorChar}{Path.GetFileNameWithoutExtension(currentDocument.Name)}.vb"))
             mainForm.FileListListBox.SelectedIndex = mainForm.FileListListBox.Items.Count - 1
-            mainForm.StatusStripConversionFileProgressLabel.Text = $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} Files"
             mainForm.ProgressPanel1.SetStatus(currentDocument.FilePath)
-            mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, mainForm.StatusStripConversionFileProgressLabel.Text)
+            mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} Files")
             Application.DoEvents()
             If Not Await ProcessFileAsync(mainForm,
                                           currentDocument.FilePath,
@@ -306,7 +305,7 @@ Public Module ProcessProjectUtilities
                 Dim conversionComplete As Boolean = prompt.Length = 0
 
                 If conversionComplete Then
-                    prompt = $"{If(mainForm._cancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.StatusStripConversionFileProgressLabel.Text.ToLower(CultureInfo.CurrentCulture)} completed successfully."
+                    prompt = $"{If(mainForm._cancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.ProgressPanel1.ProgressText.ToLower(CultureInfo.CurrentCulture)} completed successfully."
                 End If
                 ThemedMsgBox(prompt,
                        MsgBoxStyle.OkOnly Or If(prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase), MsgBoxStyle.Critical, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,

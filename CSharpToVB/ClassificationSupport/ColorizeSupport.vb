@@ -47,8 +47,6 @@ Public Module ColorizeSupport
             End If
             Dim dias As IEnumerable(Of Diagnostic) = If(TryCast(failures, Diagnostic()), failures?.ToArray())
 
-            mainForm.StatusStripConversionProgressBar.Maximum = lines
-
             With conversionBuffer
                 .Clear()
                 .BackColor = GetColorFromName(ThemeDefaultColor).Background
@@ -58,7 +56,6 @@ Public Module ColorizeSupport
                     .SelectionColor = GetColorFromName(range.ClassificationType).Foreground
                     .AppendText(range.Text)
                     If range.Text.Contains(vbLf, StringComparison.OrdinalIgnoreCase) Then
-                        mainForm.StatusStripConversionProgressBar.Increment(range.Text.Count(CType(vbLf, Char)))
                         Application.DoEvents()
                     End If
                     If mainForm._cancellationTokenSource.IsCancellationRequested Then
@@ -102,7 +99,6 @@ Public Module ColorizeSupport
             conversionBuffer.Visible = True
             conversionBuffer.Refresh()
             Application.DoEvents()
-            mainForm.StatusStripConversionProgressBar.Clear()
             mainForm.ResizeRichTextBuffers()
             mainForm._inColorize = False
         End Try

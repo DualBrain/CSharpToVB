@@ -76,31 +76,6 @@
     <value>763, 17</value>
   </metadata>
   <assembly alias="System.Drawing" name="System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
-  <data name="StatusStripUpdateAvailable.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8
-        YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAHISURBVDhPtVNLSwJhFJ0stdLSilpUuhRS/AMtNNrYokUh
-        rWvdqp/Qv4latGoRSGZkBT3oMZFG0Asr7TW+xyw4nW8YKE0GCjpwud/3ce+55965I/0LTiYnkWpthdzZ
-        iQf6hakpiHdVVWe0ACNsBAK4aWtD3mRCxmpFhf6a98XhYY1EURSnFtgIG6OjWB4YwHV7O+5ZWbFY8EiS
-        Z/qEw4FoOAxDFZHxcex2d6Pa1ATFbEauuRkv9MmODlyQYG1sDKVSaV4P/4lIKIQsK4u+sy0tyJGoKkl4
-        4fmKBEucjR7aGGf9/ciy5xItz+ppSi+TQCiSSbDi92M9GLTr4V+grLn4xATknh5kWK3AhFeSVOgzbCHF
-        OSTYRmxwEJvT07UqTr1eyyZ7TzOgwKpPTBCJafpb8RV4Fi0cUMEWCyRdLuzMztaROJ14p9Q3Wo5WoAnp
-        dyR5YvIekyO9vdpZZqHjrq5agkt+Z5WVRDVVEFDJB71QobKVc5sNp0wUeyEGHO3rMx7mr8DFGPlu5XL5
-        KMlhFakgTqnHdju2h4Yg3utjdYpaFIvF2KHPhyRlixaOKH3f44F410OMQWZtVXfcbpzxZ1qlF3fDDfw7
-        JOkTu7of7jwWC+YAAAAASUVORK5CYII=
-</value>
-  </data>
-  <data name="StatusStripUpdateNotAvailable.Image" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
-    <value>
-        iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8
-        YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAEISURBVDhPtZLbioQwEET972HffBAU74r3u/juB+in9XiC
-        YVmYnSwMW9AQTaq6uhLrX3Cep9R1LWmaStu2sq6r3FtmbNsmZVnKMAyKvCyL+s6yzCxyHIfYtq0ITdPI
-        OI7SdZ30fS95nsu+7+9F2osUBIGyjANKk4uiUKL30ddI41imaVLWNZkRcEEmX4+HwcFFhIQI9vUYOCJQ
-        3/cNDq5DdNIBzvOsRKqqUmN4nve7AJ0oTUSIMFkzQhiGygEOb8o36IxNfZhDiCGAIME6jqPW8ZVTkiQ/
-        RUgYMqXnRxAX/MO+flSU67rvs/gY+g0QWhRFquu99Tdw9zxdRkDgZXAmMLfx6j6HZT0BEwQt0V+7K6cA
-        AAAASUVORK5CYII=
-</value>
-  </data>
   <metadata name="OpenFileDialog1.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>880, 17</value>
   </metadata>

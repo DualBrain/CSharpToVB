@@ -46,7 +46,7 @@ Friend Module MenuExtensions
             AddHandler clsItem.Click, clickEvent
             AddHandler clsItem.MouseDown, AddressOf FileMenuMRUList_MouseDown
             ' insert into DropDownItems list...
-            dropDownItems.Insert(dropDownItems.Count - 6, clsItem)
+            dropDownItems.Insert(dropDownItems.Count - 7, clsItem)
         Next
 
     End Sub

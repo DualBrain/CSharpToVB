@@ -4,7 +4,6 @@
 
 Imports System.ComponentModel
 Imports System.IO
-Imports System.Net.Http
 Imports System.Text
 Imports System.Threading
 Imports Microsoft.CodeAnalysis
@@ -15,13 +14,11 @@ Partial Public Class Form1
     Private Shared _loading As Boolean = True
     Private ReadOnly _frameworkTypeList As New List(Of ToolStripMenuItem)
     Private ReadOnly _frameworkVersionList As New Dictionary(Of String, (item As ToolStripMenuItem, Parent As ToolStripMenuItem))
-    Friend ReadOnly _client As New HttpClient()
     Friend _cancellationTokenSource As CancellationTokenSource
     Friend _doNotFailOnError As Boolean
     Friend _inColorize As Boolean
     Friend _requestToConvert As ConvertRequest
     Friend _resultOfConversion As ConversionResult
-    Public Const ProjectGitHubReadMe As String = "https://raw.githubusercontent.com/dualbrain/CSharpToVB/master/ReadMe.MD"
     Public Const ProjectGitHubUrl As String = "https://github.com/dualbrain/CSharpToVB/"
     Public CurrentThemeDictionary As Dictionary(Of String, ColorDescriptor)
 
@@ -306,7 +303,6 @@ Partial Public Class Form1
         Me.CurrentThemeDictionary = If(IsDarkMode, _darkModeColorDictionary, _lightModeColorDictionary)
         If IsDarkMode Then Me.UseDarkMenuIcons()
         _loading = False
-        CheckForUpdatesAsync(Me, reportResults:=False)
         Me.SplitContainer1.SplitterIncrement = Me.FileListListBox.ItemHeight + 2
         Me.ResizeRichTextBuffers()
         DefaultColor = CurrentThemeDictionary(ThemeDefaultColor)
@@ -424,22 +420,6 @@ Partial Public Class Form1
         Me.SetSearchControls()
     End Sub
 
-    Private Sub MainToolStripCompileButton_Click(sender As Object, e As EventArgs) Handles MainToolStripCompileButton.Click
-        Me.MenuCompile.PerformClick()
-    End Sub
-
-    Private Sub MenuCompile_EnabledChanged(sender As Object, e As EventArgs) Handles MenuCompile.EnabledChanged
-        Me.MainToolStripCompileButton.Enabled = Me.MenuCompile.Enabled
-    End Sub
-
-    Private Sub MainToolStripConvertButton_Click(sender As Object, e As EventArgs) Handles MainToolStripConvertButton.Click
-        Me.MenuConvertConvertSnippet.PerformClick()
-    End Sub
-
-    Private Sub MenuConvertConvertSnippet_EnabledChanged(sender As Object, e As EventArgs) Handles MenuConvertConvertSnippet.EnabledChanged
-        Me.MainToolStripConvertButton.Enabled = Me.MenuConvertConvertSnippet.Enabled
-    End Sub
-
     Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertSnippet.Click
         Await Me.ConvertSnippetAsync()
     End Sub
@@ -495,8 +475,42 @@ Partial Public Class Form1
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Sub
 
-    Private Async Sub MenuConvertFolder_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertFolder.Click
-        Me.MenuConvertConvertFolder.Enabled = False
+    ''' <summary>
+    ''' Looks for the project or solution that a folder holds. A solution is preferred to a project.
+    ''' </summary>
+    ''' <returns>
+    ''' Nothing when the folder has neither, so that its C# files are converted on their own,
+    ''' an empty string when there are several and none was chosen, otherwise the file to convert.
+    ''' </returns>
+    Private Function FindProjectOrSolution(folderName As String) As String
+        Dim candidates As String() = Directory.GetFiles(folderName, "*.sln")
+        If candidates.Length = 0 Then
+            candidates = Directory.GetFiles(folderName, "*.csproj")
+        End If
+        Select Case candidates.Length
+            Case 0
+                Return Nothing
+            Case 1
+                Return candidates(0)
+            Case Else
+                With Me.OpenFileDialog1
+                    .AddExtension = True
+                    .CheckFileExists = True
+                    .CheckPathExists = True
+                    .FileName = ""
+                    .Filter = "C# Project or Solution (*.csproj, *.sln)|*.csproj; *.sln"
+                    .FilterIndex = 0
+                    .InitialDirectory = folderName
+                    .Multiselect = False
+                    .Title = "More than one project or solution was found, select the one to convert"
+                    .ValidateNames = True
+                    Return If(.ShowDialog(Me) = DialogResult.OK, .FileName, "")
+                End With
+        End Select
+    End Function
+
+    Private Async Sub MenuFileOpenFolder_Click(sender As Object, e As EventArgs) Handles MenuFileOpenFolder.Click
+        Me.MenuFileOpenFolder.Enabled = False
         Me.LineNumbersForConversionInput.Visible = False
         Me.LineNumbersForConversionOutput.Visible = False
         Me.StatusStripCurrentFileName.Text = ""
@@ -508,10 +522,20 @@ Partial Public Class Form1
                 .SelectedPath = My.Settings.DefaultProjectDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
                 .ShowNewFolderButton = False
                 If .ShowDialog(Me) <> DialogResult.OK Then
-                    Me.MenuConvertConvertFolder.Enabled = True
+                    Me.MenuFileOpenFolder.Enabled = True
                     Exit Sub
                 End If
                 sourceFolderName = .SelectedPath
+                ' a folder that holds a project or solution is converted through it, so that its references and frameworks are used
+                Dim projectOrSolution As String = If(Directory.Exists(sourceFolderName), Me.FindProjectOrSolution(sourceFolderName), Nothing)
+                If projectOrSolution IsNot Nothing Then
+                    Me.MenuFileOpenFolder.Enabled = True
+                    If projectOrSolution.Length > 0 Then
+                        Me.StatusStripCurrentFileName.Text = $"Found {Path.GetFileName(projectOrSolution)}, converting it as a project"
+                        ProcessProjectOrSolutionAsync(Me, projectOrSolution)
+                    End If
+                    Exit Sub
+                End If
                 Dim fullFolderPath As (SolutionRoot As String, ProjectRelativePath As String) = Me.GetSavePath(.SelectedPath, promptIfDirExists:=True)
                 solutionSavePath = Path.Combine(fullFolderPath.SolutionRoot, fullFolderPath.ProjectRelativePath)
             End With
@@ -520,14 +544,14 @@ Partial Public Class Form1
             ThemedMsgBox($"{sourceFolderName} is not a directory.",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
                    Title:="Convert C# to Visual Basic")
-            Me.MenuConvertConvertFolder.Enabled = True
+            Me.MenuFileOpenFolder.Enabled = True
             Exit Sub
         End If
         If String.IsNullOrWhiteSpace(solutionSavePath) Then
             ThemedMsgBox($"Conversion aborted.",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
                    Title:="Convert C# to Visual Basic")
-            Me.MenuConvertConvertFolder.Enabled = True
+            Me.MenuFileOpenFolder.Enabled = True
             Exit Sub
         End If
         Dim lastFileNameWithPath As String = If(My.Settings.StartFolderConvertFromLastFile, My.Settings.MRU_Data.Last, "")
@@ -564,7 +588,7 @@ Partial Public Class Form1
                Title:="Convert C# To Visual Basic")
         Dim elapsed As TimeSpan = stats._elapsedTimer.Elapsed
         Me.StatusStripElapasedTimeLabel.Text = $"Elapsed Time - {elapsed.Hours}: {elapsed.Minutes}:{elapsed.Seconds}.{elapsed.Milliseconds}"
-        Me.MenuConvertConvertFolder.Enabled = True
+        Me.MenuFileOpenFolder.Enabled = True
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Sub
 
@@ -779,10 +803,6 @@ Partial Public Class Form1
         End Using
     End Sub
 
-    Private Sub MenuHelpCheckForUpdatesMenuItem_Click(sender As Object, e As EventArgs) Handles MenuHelpCheckForUpdatesMenuItem.Click
-        CheckForUpdatesAsync(Me, reportResults:=True)
-    End Sub
-
     Private Sub MenuHelpReportIssueMenuItem_Click(sender As Object, e As EventArgs) Handles MenuHelpReportIssueMenuItem.Click
         OpenUrlInBrowser($"{ProjectGitHubUrl}issues")
     End Sub
@@ -915,10 +935,6 @@ Partial Public Class Form1
         If e.Button = MouseButtons.Right Then
             Clipboard.SetText(text:=CType(sender, ToolStripStatusLabel).Text)
         End If
-    End Sub
-
-    Private Sub StatusStripUpdateAvailable_Click(sender As Object, e As EventArgs) Handles StatusStripUpdateAvailable.Click
-        OpenUrlInBrowser(ProjectGitHubUrl)
     End Sub
 
     Protected Overrides Sub OnLoad(e As EventArgs)
@@ -1081,10 +1097,10 @@ Partial Public Class Form1
             ' Position all 4 panels
             Dim halfClientWidth As Integer = (Me.SplitContainer1.ClientRectangle.Width - Me.SplitContainer1.SplitterWidth) \ 2
             Me.ConversionInputPanelEx.Width = halfClientWidth
-            Me.ConversionInputPanelEx.Height = Me.SplitContainer1.Panel1.ClientRectangle.Height - Me.CaptionPanel.Height
+            Me.ConversionInputPanelEx.Height = Me.SplitContainer1.Panel1.ClientRectangle.Height
             Me.ConversionOutputPanelEx.Left = halfClientWidth + Me.SplitContainer1.SplitterWidth + 2
             Me.ConversionOutputPanelEx.Width = halfClientWidth
-            Me.ConversionOutputPanelEx.Height = Me.SplitContainer1.Panel1.Height - Me.CaptionPanel.Height
+            Me.ConversionOutputPanelEx.Height = Me.SplitContainer1.Panel1.Height
             Me.FileListPanelEx.Width = halfClientWidth
             Me.FileListPanelEx.Height = Me.SplitContainer1.Panel2.Height
             Me.ErrorListPanelEx.Left = Me.ConversionOutputPanelEx.Left
