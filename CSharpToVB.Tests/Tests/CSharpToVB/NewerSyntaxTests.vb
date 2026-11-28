@@ -13148,7 +13148,7 @@ public class Program
         Dim u = 4294967291UI
         Console.WriteLine(x & "" "" & u)
         Dim l = CType(CType(4, Program.Level), Level)
-        Console.WriteLine(l)
+        Console.WriteLine(CObj(l))
         Dim arr As Integer() = New Integer(1) {}
         __InlineCompoundHelper(arr(Math.Abs(-1)), Integer.MaxValue, Function(__current, __operand)
                                                                         __current = CInt((((CLng(__current) + __operand) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
@@ -13249,23 +13249,23 @@ public class Program
         Dim w = Wide.Max
         Dim c = Count.Top
         Dim b1 = Bits.All
-        Console.WriteLine(CType(CByte((CInt(s) + 10) And &HFFL), Program.Small))
-        Console.WriteLine(Shift(Small.A, 20))
-        Console.WriteLine(CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide))
-        Console.WriteLine(CType(CInt((((CLng(1) + c) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L), Program.Count))
+        Console.WriteLine(CObj(CType(CByte((CInt(s) + 10) And &HFFL), Program.Small)))
+        Console.WriteLine(CObj(Shift(Small.A, 20)))
+        Console.WriteLine(CObj(CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) + 1) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide)))
+        Console.WriteLine(CObj(CType(CInt((((CLng(1) + c) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L), Program.Count)))
         Console.WriteLine(CInt(CType(CUShort((CInt(b1) + 1) And &HFFFFL), Program.Bits)))
         Console.WriteLine(CByte((CInt(Small.B) - s) And &HFFL))
         s = CType(CByte((CInt(s) + 12) And &HFFL), Program.Small)
-        Console.WriteLine(s)
+        Console.WriteLine(CObj(s))
         c = CType(CInt((((CLng(c) + 1) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L), Program.Count)
-        Console.WriteLine(c)
+        Console.WriteLine(CObj(c))
         w = CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) - 5) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide)
         w = CType(System.BitConverter.ToInt64(System.BitConverter.GetBytes(CULng((New System.Numerics.BigInteger(w) - 1) And &HFFFFFFFFFFFFFFFFUL)), 0), Program.Wide)
-        Console.WriteLine(w)
+        Console.WriteLine(CObj(w))
         b1 = CType(CUShort((CInt(b1) + 2) And &HFFFFL), Program.Bits)
-        Console.WriteLine(b1)
+        Console.WriteLine(CObj(b1))
         Dim t As Small = CType(CByte((CInt(s) - 1) And &HFFL), Program.Small)
-        Console.WriteLine(t)
+        Console.WriteLine(CObj(t))
     End Sub
 End Class")
         End Sub
@@ -17394,7 +17394,56 @@ Public Class Derived
         Dim d As New Derived
         Console.WriteLine(d.Run(1, 2))
         Console.WriteLine(d.Locals())
-        Console.WriteLine(d.Pick(1))
+        Console.WriteLine(CObj(d.Pick(1)))
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub EnumBoxedToObjectOverload()
+            TestConversionCSharpToVisualBasic("using System;
+
+public enum Color { Red, Green }
+
+public class Program
+{
+    static void Show(object value) { Console.WriteLine(""object "" + value); }
+    static void Show(int value) { Console.WriteLine(""int "" + value); }
+
+    public static void Main()
+    {
+        Color c = Color.Green;
+        Console.WriteLine(c);
+        Console.WriteLine(Color.Red);
+        Console.WriteLine(""{0}"", c);
+        Show(c);
+        Show((int)c);
+        Console.WriteLine(c.ToString());
+    }
+}",
+"Public Enum Color
+    Red
+    Green
+End Enum
+
+Public Class Program
+
+    Private Shared Sub Show(_value As Object)
+        Console.WriteLine(""object "" & Convert.ToString(_value))
+    End Sub
+
+    Private Shared Sub Show(_value As Integer)
+        Console.WriteLine(""int "" & _value)
+    End Sub
+
+    Public Shared Sub Main()
+        Dim c = Color.Green
+        Console.WriteLine(CObj(c))
+        Console.WriteLine(CObj(Color.Red))
+        Console.WriteLine(""{0}"", CObj(c))
+        Show(CObj(c))
+        Show(CInt(c))
+        Console.WriteLine(c.ToString())
     End Sub
 End Class")
         End Sub

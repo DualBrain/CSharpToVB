@@ -98,6 +98,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
 
+                    If TypeOf node.Parent Is CSS.ArgumentListSyntax AndAlso node.RefKindKeyword.IsKind(CS.SyntaxKind.None) AndAlso Not TypeOf argumentWithTrivia Is VBS.LambdaExpressionSyntax Then
+                        ' an enum given to an object parameter is boxed as the enum in C#, VB would pick an overload that takes its number, so the choice is made explicit
+                        Dim enumInfo As TypeInfo = _semanticModel.GetTypeInfo(csExpression)
+                        If enumInfo.Type?.TypeKind = TypeKind.Enum AndAlso enumInfo.ConvertedType?.SpecialType = SpecialType.System_Object Then
+                            Dim called As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node.Parent.Parent).Symbol, IMethodSymbol)
+                            If called IsNot Nothing AndAlso called.ContainingType.GetMembers(called.Name).OfType(Of IMethodSymbol).Count > 1 Then
+                                argumentWithTrivia = Factory.ParseExpression($"CObj({argumentWithTrivia.WithoutTrivia})").WithTriviaFrom(argumentWithTrivia)
+                            End If
+                        End If
+                    End If
+
                     If TypeOf node.Parent Is CSS.BracketedArgumentListSyntax Then
                         Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(csExpression)
                         If Not SymbolEqualityComparer.Default.Equals(typeInf.ConvertedType, typeInf.Type) Then
