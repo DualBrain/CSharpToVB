@@ -90,8 +90,6 @@ Public Module ProcessDirectoriesUtilities
                         Return False
                     End If
                     If mainForm IsNot Nothing Then
-                        Dim elapsed As TimeSpan = stats._elapsedTimer.Elapsed
-                        mainForm.StatusStripElapasedTimeLabel.Text = $"Elapsed Time - {elapsed.Hours}: {elapsed.Minutes}:{elapsed.Seconds}"
                         mainForm.ProgressPanel1.SetOverall(stats.FilesProcessed, stats.TotalFilesToProcess, $"Processed {stats.FilesProcessed:N0} of {stats.TotalFilesToProcess:N0} Files")
                         Application.DoEvents()
                     End If

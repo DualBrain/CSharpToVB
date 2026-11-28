@@ -542,7 +542,6 @@ Partial Public Class Form1
         End If
         Dim lastFileNameWithPath As String = Me.AskToResumeFolderConversion(sourceFolderName)
         Dim stats As New ProcessingStats(lastFileNameWithPath)
-        Me.StatusStripElapasedTimeLabel.Text = ""
         ' Create new stopwatch
         Dim prompt As String
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
@@ -559,7 +558,7 @@ Partial Public Class Form1
             If _cancellationTokenSource.Token.IsCancellationRequested Then
                 prompt = $"Conversion canceled, {stats.FilesProcessed} files completed successfully."
             Else
-                prompt = $"Conversion completed, {stats.FilesProcessed} files completed, with {My.Settings.IgnoreFileList.Count} files ignored."
+                prompt = $"Conversion completed, {stats.FilesProcessed} files completed, with {My.Settings.IgnoreFileList.Count} files ignored, in {stats._elapsedTimer.Elapsed:hh\:mm\:ss}."
             End If
         Else
             stats._elapsedTimer.Stop()
@@ -568,8 +567,6 @@ Partial Public Class Form1
         ThemedMsgBox(prompt,
                MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
                Title:="Convert C# To Visual Basic")
-        Dim elapsed As TimeSpan = stats._elapsedTimer.Elapsed
-        Me.StatusStripElapasedTimeLabel.Text = $"Elapsed Time - {elapsed.Hours}: {elapsed.Minutes}:{elapsed.Seconds}.{elapsed.Milliseconds}"
         Me.MenuFileOpenFolder.Enabled = True
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Sub
