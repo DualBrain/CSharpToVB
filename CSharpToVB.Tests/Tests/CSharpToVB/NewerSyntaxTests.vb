@@ -20873,6 +20873,64 @@ public class Shadow
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub EmptyCollectionExpressionUserConversionInComparisonAndNullCoalescedMemberAccess()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public enum Reg { A, HL }
+public struct Reg16
+{
+    public Reg Value;
+    public static implicit operator Reg(Reg16 r) => r.Value;
+}
+public class Gaps
+{
+    public int Count(Reg16 target)
+    {
+        Stack<int> stack = [];
+        stack.Push(1);
+        return target == Reg.HL ? stack.Count : 0;
+    }
+    public string Text(int? value, int other)
+    {
+        return (value ?? other).ToString();
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Enum Reg
+    A
+    HL
+End Enum
+
+Public Structure Reg16
+
+    Public Value As Reg
+    Public Shared Widening Operator CType(r As Reg16) As Reg
+        Return r.Value
+    End Operator
+
+End Structure
+
+Public Class Gaps
+
+    Public Function Count(target As Reg16) As Integer
+        Dim stack1 As New Stack(Of Integer)()
+        stack1.Push(1)
+        Return If(CType(target, Reg) = Reg.HL, stack1.Count, 0)
+    End Function
+
+    Public Function Text(_value As Integer?, other As Integer) As String
+        Dim tempVar = _value
+        ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression
+        If tempVar Is Nothing Then
+            tempVar = other
+        End If
+
+        Return tempVar.ToString()
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

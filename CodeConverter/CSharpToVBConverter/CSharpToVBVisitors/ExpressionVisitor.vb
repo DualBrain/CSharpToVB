@@ -1387,6 +1387,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If wrapped IsNot Nothing Then
                     Return wrapped.WithConvertedTriviaFrom(node)
                 End If
+                Dim userConverted As ExpressionSyntax = Me.TryConvertOperandsOfBuiltinComparison(node)
+                If userConverted IsNot Nothing Then
+                    Return userConverted.WithConvertedTriviaFrom(node)
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = WithVbPrecedence(Me.ConvertBinaryExpression(node))
                 If node.IsKind(CS.SyntaxKind.LessThanExpression, CS.SyntaxKind.LessThanOrEqualExpression, CS.SyntaxKind.GreaterThanExpression, CS.SyntaxKind.GreaterThanOrEqualExpression) AndAlso
                    (IsNullableValueType(node.Left) OrElse IsNullableValueType(node.Right)) AndAlso TypeOf converted Is ExpressionSyntax AndAlso Not IsConditionOfStatement(node) Then
@@ -1401,6 +1405,54 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 End If
                 Return converted
+            End Function
+
+            ''' <summary>
+            ''' C# converts an operand with a user defined conversion to the type of the comparison (a struct to the enum it holds),
+            ''' VB does not look for such a conversion to find an operator, so the conversion is written.
+            ''' </summary>
+            Private Function TryConvertOperandsOfBuiltinComparison(node As CSS.BinaryExpressionSyntax) As ExpressionSyntax
+                If Not node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression, CS.SyntaxKind.LessThanExpression, CS.SyntaxKind.LessThanOrEqualExpression, CS.SyntaxKind.GreaterThanExpression, CS.SyntaxKind.GreaterThanOrEqualExpression) OrElse
+                   node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim operatorMethod As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If operatorMethod Is Nothing OrElse operatorMethod.MethodKind <> MethodKind.BuiltinOperator Then
+                    Return Nothing
+                End If
+                Dim operands As New List(Of String)
+                Dim anyConverted As Boolean = False
+                For Each operand As CSS.ExpressionSyntax In {node.Left, node.Right}
+                    Dim operandNode As VB.VisualBasicSyntaxNode = operand.Accept(Me).WithoutTrivia
+                    Dim operandText As String = operandNode.ToString
+                    Dim operandInfo As TypeInfo = _semanticModel.GetTypeInfo(operand)
+                    If operandInfo.Type IsNot Nothing AndAlso operandInfo.ConvertedType IsNot Nothing AndAlso CS.CSharpExtensions.GetConversion(_semanticModel, operand).IsUserDefined Then
+                        operandText = $"CType({operandText}, {operandInfo.ConvertedType.ConvertToType.ToString})"
+                        anyConverted = True
+                    ElseIf Not (TypeOf operandNode Is IdentifierNameSyntax OrElse TypeOf operandNode Is MemberAccessExpressionSyntax OrElse TypeOf operandNode Is LiteralExpressionSyntax OrElse TypeOf operandNode Is InvocationExpressionSyntax) Then
+                        operandText = $"({operandText})"
+                    End If
+                    operands.Add(operandText)
+                Next
+                If Not anyConverted Then
+                    Return Nothing
+                End If
+                Dim vbOperator As String
+                Select Case node.Kind
+                    Case CS.SyntaxKind.EqualsExpression
+                        vbOperator = "="
+                    Case CS.SyntaxKind.NotEqualsExpression
+                        vbOperator = "<>"
+                    Case CS.SyntaxKind.LessThanExpression
+                        vbOperator = "<"
+                    Case CS.SyntaxKind.LessThanOrEqualExpression
+                        vbOperator = "<="
+                    Case CS.SyntaxKind.GreaterThanExpression
+                        vbOperator = ">"
+                    Case Else
+                        vbOperator = ">="
+                End Select
+                Return Factory.ParseExpression($"{operands(0)} {vbOperator} {operands(1)}")
             End Function
 
             Private Function IsNullableValueType(expression As CSS.ExpressionSyntax) As Boolean
@@ -2276,7 +2328,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim run As New List(Of String)
                 For Each element As CSS.CollectionElementSyntax In node.Elements
                     Dim spread As CSS.SpreadElementSyntax = TryCast(element, CSS.SpreadElementSyntax)
-                    Dim text As String = System.Text.RegularExpressions.Regex.Replace(If(spread IsNot Nothing, spread.Expression, DirectCast(element, CSS.ExpressionElementSyntax).Expression).Accept(Me).WithoutTrivia.NormalizeWhitespaceEx(useDefaultCasing:=True, indentation:="    ").ToString, "\s*[
+                    Dim text As String = System.Text.RegularExpressions.Regex.Replace(If(spread IsNot Nothing, spread.Expression, DirectCast(element, CSS.ExpressionElementSyntax).Expression).Accept(Me).WithoutTrivia.NormalizeWhitespaceEx(useDefaultCasing:=True, indentation:="    ").ToString, "\s*[
 ]+\s*", " ")
                     If spread Is Nothing Then
                         run.Add(text)
@@ -2348,6 +2400,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     ElseIf namedType.GetMembers("Add").Any Then
                         Return Factory.ParseExpression($"New {ConvertToType(namedType.ToMinimalDisplayString(_semanticModel, node.SpanStart))} From {{{items}}}")
+                    ElseIf elements.Count = 0 AndAlso namedType.Constructors.Any(Function(c As IMethodSymbol) c.Parameters.Length = 0 AndAlso c.DeclaredAccessibility = Accessibility.Public) Then
+                        ' an empty collection expression of a type that has no Add is just a new instance
+                        Return Factory.ParseExpression($"New {ConvertToType(namedType.ToMinimalDisplayString(_semanticModel, node.SpanStart))}()")
                     End If
                 End If
 
@@ -3220,10 +3275,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim binExpr As BinaryConditionalExpressionSyntax = DirectCast(expr, BinaryConditionalExpressionSyntax)
                             If binExpr.FirstExpression.IsKind(VB.SyntaxKind.IdentifierName) Then
                                 Dim firstIdentifier As IdentifierNameSyntax = DirectCast(binExpr.FirstExpression, IdentifierNameSyntax)
+                                ' the value is kept in a temporary, so the variable that is read is not changed, and the name that is returned is declared
                                 Dim ifStatement As IfStatementSyntax =
-                                   Factory.IfStatement(IfKeyword, Factory.IsExpression(left:=firstIdentifier, right:=NothingExpression), ThenKeyword).WithConvertedLeadingTriviaFrom(node)
+                                   Factory.IfStatement(IfKeyword, Factory.IsExpression(left:=uniqueIdentifier, right:=NothingExpression), ThenKeyword).WithConvertedLeadingTriviaFrom(node)
                                 Dim statements As New SyntaxList(Of StatementSyntax)
-                                statements = statements.Add(Factory.SimpleAssignmentStatement(left:=firstIdentifier, right:=binExpr.SecondExpression))
+                                statements = statements.Add(Factory.SimpleAssignmentStatement(left:=uniqueIdentifier, right:=binExpr.SecondExpression))
+                                statementWithIssue.AddMarker(FactoryDimStatement(uniqueName, asClause:=Nothing, Factory.EqualsValue(firstIdentifier)).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
 
                                 Dim ifBlockToBeAdded As StatementSyntax = Factory.MultiLineIfBlock(
                                                                     ifStatement:=ifStatement,
