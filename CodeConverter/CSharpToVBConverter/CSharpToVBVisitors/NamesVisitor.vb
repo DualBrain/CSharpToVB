@@ -201,7 +201,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim symbol As ISymbol = If(symbolInfo.Symbol, symbolInfo.CandidateSymbols.FirstOrDefault())
                 ' a local function becomes a lambda variable, which already is the delegate
                 If symbol IsNot Nothing AndAlso symbol.IsKind(SymbolKind.Method) AndAlso DirectCast(symbol, IMethodSymbol).MethodKind <> MethodKind.LocalFunction Then
-                    Dim [addressOf] As VBS.UnaryExpressionSyntax = Factory.AddressOfExpression(name)
+                    Dim [addressOf] As VBS.UnaryExpressionSyntax = Factory.AddressOfExpression(AddressOfKeyword.WithTrailingTrivia(SpaceTrivia), name)
                     Dim formalParameterTypeOrNull As VB.VisualBasicSyntaxNode = Me.GetFormalParameterTypeOrNull(originalName)
 
                     If formalParameterTypeOrNull IsNot Nothing Then

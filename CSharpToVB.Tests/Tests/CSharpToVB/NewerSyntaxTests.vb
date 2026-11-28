@@ -18555,6 +18555,357 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub LinqQueriesAndOperators()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public record Person(string Name, int Age, string City);
+
+public class Program
+{
+    public static void Main()
+    {
+        var people = new List<Person>
+        {
+            new(""Ann"", 30, ""Oslo""), new(""Bob"", 25, ""Rome""), new(""Cy"", 35, ""Oslo""),
+            new(""Di"", 28, ""Rome""), new(""Ed"", 41, ""Paris"")
+        };
+        var q1 = from p in people where p.Age > 26 orderby p.Name descending select p.Name;
+        Console.WriteLine(string.Join("","", q1));
+        var q2 = from p in people group p by p.City into g orderby g.Key select new { City = g.Key, Count = g.Count(), Avg = g.Average(x => x.Age) };
+        foreach (var r in q2) Console.WriteLine(r.City + "" "" + r.Count + "" "" + r.Avg);
+        var q3 = from p in people
+                 let decade = p.Age / 10
+                 where decade >= 3
+                 select (p.Name, decade);
+        foreach (var (n, d) in q3) Console.WriteLine(n + d);
+        var cities = new[] { new { Name = ""Oslo"", Country = ""NO"" }, new { Name = ""Rome"", Country = ""IT"" } };
+        var q4 = from p in people join c in cities on p.City equals c.Name select p.Name + c.Country;
+        Console.WriteLine(string.Join("","", q4));
+        var q5 = from p in people join c in cities on p.City equals c.Name into cs from c in cs.DefaultIfEmpty() select p.Name + (c?.Country ?? ""??"");
+        Console.WriteLine(string.Join("","", q5));
+        var q6 = from a in new[] { 1, 2 } from b in new[] { 10, 20 } select a * b;
+        Console.WriteLine(string.Join("","", q6));
+        var q7 = (from p in people orderby p.City, p.Age descending select p.Name).Skip(1).Take(3).ToList();
+        Console.WriteLine(string.Join("","", q7));
+        Console.WriteLine(people.Where(p => p.City == ""Oslo"").Sum(p => p.Age));
+        Console.WriteLine(people.Any(p => p.Age > 40) + "" "" + people.All(p => p.Age > 26));
+        Console.WriteLine(people.Select((p, i) => i + p.Name).Last());
+        var lookup = people.ToLookup(p => p.City);
+        Console.WriteLine(lookup[""Oslo""].Count());
+        var dict = people.ToDictionary(p => p.Name, p => p.Age);
+        Console.WriteLine(dict[""Cy""]);
+        Console.WriteLine(people.OrderBy(p => p.City).ThenByDescending(p => p.Age).First().Name);
+        Console.WriteLine(people.Max(p => p.Age) + "" "" + people.Min(p => p.Name));
+        var agg = people.Aggregate(0, (acc, p) => acc + p.Age);
+        Console.WriteLine(agg);
+        Console.WriteLine(string.Join("","", people.GroupBy(p => p.City).Select(g => g.Key + g.Count())));
+        Console.WriteLine(string.Join("","", Enumerable.Range(1, 5).Where(x => x % 2 == 1).Select(x => x * x)));
+        var anon = new { A = 1, B = ""x"" };
+        Console.WriteLine(anon);
+        Console.WriteLine(anon.A + anon.B);
+    }
+}",
+"' TODO TASK: VB has no direct equivalent to C# Records
+Imports System.Collections.Generic
+Imports System.Linq
+
+Public Class Person
+
+    Public Property Name As String
+
+    Public Property Age As Integer
+
+    Public Property City As String
+
+    Sub New(Name As String, Age As Integer, City As String)
+        Me.Name = Name
+        Me.Age = Age
+        Me.City = City
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Person
+        Return DirectCast(Me.MemberwiseClone, Person)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Person = TryCast(anotherObject, Person)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Person) As Boolean
+        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
+        If Not Me.Age.Equals(anotherRecord.Age) Then Return False
+        If Not Me.City.Equals(anotherRecord.City) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Person {{ Name = {Me.Name}, Age = {Me.Age}, City = {Me.City} }}""
+    End Function
+End Class
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Dim people As New List(Of Person) From { _
+            New Person(""Ann"", 30, ""Oslo""), New Person(""Bob"", 25, ""Rome""), New Person(""Cy"", 35, ""Oslo""),
+            New Person(""Di"", 28, ""Rome""), New Person(""Ed"", 41, ""Paris"")
+        }
+        Dim q1 As Collections.Generic.IEnumerable(Of String) = From p In people Where p.Age > 26 Order By p.Name Descending Select p.Name
+        Console.WriteLine(String.Join("","", q1))
+        Dim q2 = From p In people Group p By Key = p.City Into g = Group Order By Key Select New With {Key .City = Key, Key .Count = g.Count(), Key .Avg = g.Average(Function(x) x.Age)}
+        For Each r In q2
+            Console.WriteLine(r.City & "" "" & r.Count & "" "" & r.Avg)
+        Next
+
+        Dim q3 As Collections.Generic.IEnumerable(Of (Name As String, decade As Integer)) = From p In people
+                                                                                            Let decade = p.Age \ 10
+                                                                                            Where decade >= 3
+                                                                                            Select (p.Name, decade)
+        For Each tempTuple In q3
+            Dim n As String = tempTuple.Item1
+            Dim d As Integer = tempTuple.Item2
+            Console.WriteLine(n & d)
+        Next
+
+        Dim cities = {New With {Key .Name = ""Oslo"", Key .Country = ""NO""}, New With {Key .Name = ""Rome"", Key .Country = ""IT""}}
+        Dim q4 As Collections.Generic.IEnumerable(Of String) = From p In people Join c In cities On p.City Equals c.Name Select p.Name & c.Country
+        Console.WriteLine(String.Join("","", q4))
+        Dim q5 As Collections.Generic.IEnumerable(Of String) = From p In people Group Join c In cities On p.City Equals c.Name Into cs = Group From c In cs.DefaultIfEmpty() Select p.Name & (If(c?.Country, ""??""))
+        Console.WriteLine(String.Join("","", q5))
+        Dim q6 As Collections.Generic.IEnumerable(Of Integer) = From a In {1, 2} From b In {10, 20} Select a * b
+        Console.WriteLine(String.Join("","", q6))
+        Dim q7 = (From p In people Order By p.City, p.Age Descending Select p.Name).Skip(1).Take(3).ToList()
+        Console.WriteLine(String.Join("","", q7))
+        Console.WriteLine(people.Where(Function(p) p.City = ""Oslo"").Sum(Function(p) p.Age))
+        Console.WriteLine(people.Any(Function(p) p.Age > 40) & "" "" & people.All(Function(p) p.Age > 26))
+        Console.WriteLine(people.[Select](Function(p, i) i & p.Name).Last())
+        Dim lookup = people.ToLookup(Function(p) p.City)
+        Console.WriteLine(lookup(""Oslo"").Count())
+        Dim dict = people.ToDictionary(Function(p) p.Name, Function(p) p.Age)
+        Console.WriteLine(dict(""Cy""))
+        Console.WriteLine(people.OrderBy(Function(p) p.City).ThenByDescending(Function(p) p.Age).First().Name)
+        Console.WriteLine(people.Max(Function(p) p.Age) & "" "" & people.Min(Function(p) p.Name))
+        Dim agg = people.Aggregate(0, Function(acc, p) acc + p.Age)
+        Console.WriteLine(agg)
+        Console.WriteLine(String.Join("","", people.GroupBy(Function(p) p.City).[Select](Function(g) g.Key & g.Count())))
+        Console.WriteLine(String.Join("","", Enumerable.Range(1, 5).Where(Function(x) x Mod 2 = 1).[Select](Function(x) x * x)))
+        Dim anon As New With {Key .A = 1, Key .B = ""x""}
+        Console.WriteLine(anon)
+        Console.WriteLine(anon.A & anon.B)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub DelegatesAndEventsWithMethodGroups()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+
+public delegate int Op(int a, int b);
+public delegate void Notify(string msg);
+
+public class Counter
+{
+    public event EventHandler Changed;
+    public event Action<int> Reached;
+    public event Notify Said;
+    private int _n;
+    public int N
+    {
+        get => _n;
+        set { _n = value; Changed?.Invoke(this, EventArgs.Empty); if (_n == 3) Reached?.Invoke(_n); }
+    }
+    public void Say(string s) { Said?.Invoke(s); }
+    public static event Action Static;
+    public static void Fire() { Static?.Invoke(); }
+}
+
+public class Listener
+{
+    public int Hits;
+    public void OnChanged(object sender, EventArgs e) { Hits++; Console.WriteLine(""changed "" + ((Counter)sender).N); }
+    public static void OnStatic() { Console.WriteLine(""static""); }
+}
+
+public class Program
+{
+    static int Add(int a, int b) => a + b;
+    static int Mul(int a, int b) => a * b;
+
+    public static void Main()
+    {
+        Op op = Add;
+        Console.WriteLine(op(2, 3));
+        op = Mul;
+        Console.WriteLine(op(2, 3));
+        op += Add;
+        Console.WriteLine(op(4, 5));
+        Console.WriteLine(op.GetInvocationList().Length);
+        Op lam = (x, y) => x - y;
+        Console.WriteLine(lam(9, 4));
+        Func<int, int> sq = x => x * x;
+        Action<string> pr = Console.WriteLine;
+        pr(""sq "" + sq(7));
+        Predicate<int> even = x => x % 2 == 0;
+        Console.WriteLine(even(4) + "" "" + even(5));
+        Comparison<string> cmp = (a, b) => a.Length - b.Length;
+        var words = new List<string> { ""ccc"", ""a"", ""bb"" };
+        words.Sort(cmp);
+        Console.WriteLine(string.Join("","", words));
+
+        var c = new Counter();
+        var l = new Listener();
+        c.Changed += l.OnChanged;
+        c.Reached += n => Console.WriteLine(""reached "" + n);
+        c.Said += s => Console.WriteLine(""said "" + s);
+        Counter.Static += Listener.OnStatic;
+        c.N = 1; c.N = 3;
+        c.Say(""hi"");
+        Counter.Fire();
+        c.Changed -= l.OnChanged;
+        c.N = 4;
+        Console.WriteLine(l.Hits);
+        EventHandler h = delegate (object s, EventArgs e) { Console.WriteLine(""anon""); };
+        c.Changed += h;
+        c.N = 5;
+        Func<int, Func<int, int>> adder = a => b => a + b;
+        Console.WriteLine(adder(3)(4));
+        Action multi = () => Console.Write(""1"");
+        multi += () => Console.Write(""2"");
+        multi();
+        Console.WriteLine();
+        Delegate d = new Func<int>(() => 42);
+        Console.WriteLine(d.DynamicInvoke());
+    }
+}",
+"Imports System.Collections.Generic
+
+Public Delegate Function Op(a As Integer, b As Integer) As Integer
+
+Public Delegate Sub Notify(msg As String)
+
+Public Class Counter
+
+    Public Event Changed As EventHandler
+
+    Public Event Reached As Action(Of Integer)
+
+    Public Event Said As Notify
+
+    Private _n As Integer
+
+    Public Property N As Integer
+        Get
+            Return _n
+        End Get
+
+        Set(value As Integer)
+            _n = value
+            RaiseEvent Changed(Me, EventArgs.Empty)
+            If _n = 3 Then
+                RaiseEvent Reached(_n)
+            End If
+        End Set
+    End Property
+
+    Public Sub Say(s As String)
+        RaiseEvent Said(s)
+    End Sub
+
+    Public Shared Event [Static] As Action
+
+    Public Shared Sub Fire()
+        RaiseEvent [Static]()
+    End Sub
+End Class
+
+Public Class Listener
+
+    Public Hits As Integer
+
+    Public Sub OnChanged(sender As Object, e As EventArgs)
+        Hits += 1
+        Console.WriteLine(""changed "" & CType(sender, Counter).N)
+    End Sub
+
+    Public Shared Sub OnStatic()
+        Console.WriteLine(""static"")
+    End Sub
+End Class
+
+Public Class Program
+
+    Private Shared Function Add(a As Integer, b As Integer) As Integer
+        Return a + b
+    End Function
+
+    Private Shared Function Mul(a As Integer, b As Integer) As Integer
+        Return a * b
+    End Function
+
+    Public Shared Sub Main()
+        Dim op1 As Op = AddressOf Add
+        Console.WriteLine(op1(2, 3))
+        op1 = AddressOf Mul
+        Console.WriteLine(op1(2, 3))
+        op1 = CType([Delegate].Combine(op1, CType(AddressOf Add, Op)), Op)
+        Console.WriteLine(op1(4, 5))
+        Console.WriteLine(op1.GetInvocationList().Length)
+        Dim lam As Op = Function(x, y) x - y
+        Console.WriteLine(lam(9, 4))
+        Dim sq As Func(Of Integer, Integer) = Function(x) x * x
+        Dim pr As Action(Of String) = AddressOf Console.WriteLine
+        pr(""sq "" & sq(7))
+        Dim even As Predicate(Of Integer) = Function(x) x Mod 2 = 0
+        Console.WriteLine(even(4) & "" "" & even(5))
+        Dim cmp As Comparison(Of String) = Function(a, b) a.Length - b.Length
+        Dim words As New List(Of String) From {""ccc"", ""a"", ""bb""}
+        words.Sort(cmp)
+        Console.WriteLine(String.Join("","", words))
+
+        Dim c As New Counter
+        Dim l As New Listener
+        AddHandler c.Changed, AddressOf l.OnChanged
+        AddHandler c.Reached, Sub(n) Console.WriteLine(""reached "" & n)
+        AddHandler c.Said, Sub(s) Console.WriteLine(""said "" & s)
+        AddHandler Counter.[Static], AddressOf Listener.OnStatic
+        c.N = 1
+        c.N = 3
+        c.Say(""hi"")
+        Counter.Fire()
+        RemoveHandler c.Changed, AddressOf l.OnChanged
+        c.N = 4
+        Console.WriteLine(l.Hits)
+        Dim h As EventHandler = Sub(s As Object, e As EventArgs)
+                                    Console.WriteLine(""anon"")
+                                End Sub
+        AddHandler c.Changed, h
+        c.N = 5
+        Dim adder As Func(Of Integer, Func(Of Integer, Integer)) = Function(a) Function(b) a + b
+        Console.WriteLine(adder(3)(4))
+        Dim multi As Action = Sub() Console.Write(""1"")
+        multi = CType([Delegate].Combine(multi, CType(Sub() Console.Write(""2""), Action)), Action)
+        multi()
+        Console.WriteLine()
+        Dim d As [Delegate] = New Func(Of Integer)(Function() 42)
+        Console.WriteLine(d.DynamicInvoke())
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

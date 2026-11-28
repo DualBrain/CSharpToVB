@@ -2867,7 +2867,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Function ConvertMemberAccessAsValue(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertMemberAccessExpression(node)
                 ' var f = Console.ReadLine; is a method group, which VB only converts to a delegate with AddressOf
-                If TypeOf node.Parent Is CSS.EqualsValueClauseSyntax AndAlso TypeOf converted Is ExpressionSyntax AndAlso
+                Dim assignedMethodGroup As Boolean = TypeOf node.Parent Is CSS.AssignmentExpressionSyntax AndAlso DirectCast(node.Parent, CSS.AssignmentExpressionSyntax).Right Is node
+                If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse assignedMethodGroup) AndAlso TypeOf converted Is ExpressionSyntax AndAlso
                    TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IMethodSymbol Then
                     Return Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
                 End If
