@@ -20312,6 +20312,34 @@ Public MustInherit Class StackEntry0
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub TypeNameBesideLocalOfOtherCaseInAnotherMember()
+            TestConversionCSharpToVisualBasic("public class InstantiatedType { }
+public class Resolver
+{
+    public int Use(InstantiatedType inst, InstantiatedType other)
+    {
+        InstantiatedType instantiatedType = inst;
+        return instantiatedType == other ? 1 : 0;
+    }
+    private InstantiatedType Make(int n) { return new InstantiatedType(); }
+}",
+"Public Class InstantiatedType
+End Class
+
+Public Class Resolver
+
+    Public Function Use(inst As InstantiatedType, other As InstantiatedType) As Integer
+        Dim instantiatedType1 = inst
+        Return If(instantiatedType1 Is other, 1, 0)
+    End Function
+
+    Private Function Make(n As Integer) As InstantiatedType
+        Return New InstantiatedType
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

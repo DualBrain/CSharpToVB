@@ -148,6 +148,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return (Factory.Identifier(ident.Key), ident.Value.IsProperty)
                         End If
                         If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not (Not ident.Value.IsType AndAlso Me.IsMemberOfSourceType(csIdentifier)) Then
+                            If isQualifiedNameOrTypeName AndAlso Not ident.Value.IsType AndAlso Not Me.IsVariableNamedInMemberAround(csIdentifier) Then
+                                ' a variable in some other member has the name in another case, it does not reach this type name
+                                Return (Factory.Identifier(baseVbIdent).WithConvertedTriviaFrom(csIdentifier), False)
+                            End If
                             ' If we are here we have seen the variable in a different case so fix it
                             Dim uniqueName As String = Me.GetNewUniqueName(baseVbIdent, _usedIdentifiers, isQualifiedNameOrTypeName, GetScopingBlock(node))
                             If _usedIdentifiers(ident.Key).IsType Then
@@ -318,6 +322,29 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim declaration As CSS.PropertyDeclarationSyntax = TryCast(propertySymbol.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.PropertyDeclarationSyntax)
                     If declaration IsNot Nothing AndAlso declaration.AccessorList IsNot Nothing AndAlso Not propertySymbol.IsAbstract AndAlso Not declaration.Modifiers.Any(CS.SyntaxKind.PartialKeyword) AndAlso
                        declaration.AccessorList.Accessors.All(Function(a As CSS.AccessorDeclarationSyntax) a.Body Is Nothing AndAlso a.ExpressionBody Is Nothing) Then
+                        Return True
+                    End If
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' True if the member the identifier is in has a local, parameter or range variable of the same name in another case.
+            ''' </summary>
+            Private Function IsVariableNamedInMemberAround(id As SyntaxToken) As Boolean
+                If id.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return True
+                End If
+                Dim member As SyntaxNode = id.Parent?.AncestorsAndSelf().OfType(Of CSS.MemberDeclarationSyntax).FirstOrDefault
+                If member Is Nothing Then
+                    Return False
+                End If
+                For Each token As SyntaxToken In member.DescendantTokens().Where(Function(t As SyntaxToken) t.IsKind(CS.SyntaxKind.IdentifierToken) AndAlso t.ValueText.Equals(id.ValueText, StringComparison.OrdinalIgnoreCase))
+                    If token.Parent Is Nothing Then
+                        Continue For
+                    End If
+                    Dim declared As ISymbol = _semanticModel.GetDeclaredSymbol(token.Parent)
+                    If TypeOf declared Is ILocalSymbol OrElse TypeOf declared Is IParameterSymbol OrElse TypeOf declared Is IRangeVariableSymbol Then
                         Return True
                     End If
                 Next
