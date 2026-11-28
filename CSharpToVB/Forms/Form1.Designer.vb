@@ -103,6 +103,12 @@ Partial Class Form1
         Me.SaveFileDialog1 = New System.Windows.Forms.SaveFileDialog()
         Me.ContextMenuStrip1 = New System.Windows.Forms.ContextMenuStrip(Me.components)
         Me.ContextMenuUndo = New System.Windows.Forms.ToolStripMenuItem()
+        Me.ContextMenuCompile = New System.Windows.Forms.ToolStripMenuItem()
+        Me.ContextMenuSaveAs = New System.Windows.Forms.ToolStripMenuItem()
+        Me.ContextMenuClear = New System.Windows.Forms.ToolStripMenuItem()
+        Me.ContextMenuConvertSnippet = New System.Windows.Forms.ToolStripMenuItem()
+        Me.ContextMenuConvertTopLevel = New System.Windows.Forms.ToolStripMenuItem()
+        Me.ContextMenuSeparatorActions = New System.Windows.Forms.ToolStripSeparator()
         Me.ContextMenuRedo = New System.Windows.Forms.ToolStripMenuItem()
         Me.ContextMenuSeparator1 = New System.Windows.Forms.ToolStripSeparator()
         Me.ContextMenuCut = New System.Windows.Forms.ToolStripMenuItem()
@@ -696,11 +702,54 @@ Partial Class Form1
         '
         'ContextMenuStrip1
         '
-        Me.ContextMenuStrip1.ImageScalingSize = New System.Drawing.Size(36, 36)
-        Me.ContextMenuStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.ContextMenuUndo, Me.ContextMenuRedo, Me.ContextMenuSeparator1, Me.ContextMenuCut, Me.ContextMenuCopy, Me.ContextMenuPaste, Me.ContextMenuSelectAll})
+        Me.ContextMenuStrip1.ImageScalingSize = New System.Drawing.Size(16, 16)
+        Me.ContextMenuStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.ContextMenuCompile, Me.ContextMenuSaveAs, Me.ContextMenuClear, Me.ContextMenuConvertSnippet, Me.ContextMenuConvertTopLevel, Me.ContextMenuSeparatorActions, Me.ContextMenuUndo, Me.ContextMenuRedo, Me.ContextMenuSeparator1, Me.ContextMenuCut, Me.ContextMenuCopy, Me.ContextMenuPaste, Me.ContextMenuSelectAll})
         Me.ContextMenuStrip1.Name = "ContextMenuStrip1"
         Me.ContextMenuStrip1.RenderMode = System.Windows.Forms.ToolStripRenderMode.Professional
         Me.ContextMenuStrip1.Size = New System.Drawing.Size(165, 142)
+        '
+        'ContextMenuCompile
+        '
+        Me.ContextMenuCompile.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
+        Me.ContextMenuCompile.Name = "ContextMenuCompile"
+        Me.ContextMenuCompile.Size = New System.Drawing.Size(200, 22)
+        Me.ContextMenuCompile.Text = "Compile"
+        '
+        'ContextMenuSaveAs
+        '
+        Me.ContextMenuSaveAs.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
+        Me.ContextMenuSaveAs.Name = "ContextMenuSaveAs"
+        Me.ContextMenuSaveAs.ShortcutKeyDisplayString = "Alt+A"
+        Me.ContextMenuSaveAs.Size = New System.Drawing.Size(200, 22)
+        Me.ContextMenuSaveAs.Text = "Save As..."
+        '
+        'ContextMenuClear
+        '
+        Me.ContextMenuClear.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
+        Me.ContextMenuClear.Name = "ContextMenuClear"
+        Me.ContextMenuClear.Size = New System.Drawing.Size(200, 22)
+        Me.ContextMenuClear.Text = "Clear"
+        '
+        'ContextMenuConvertSnippet
+        '
+        Me.ContextMenuConvertSnippet.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
+        Me.ContextMenuConvertSnippet.Name = "ContextMenuConvertSnippet"
+        Me.ContextMenuConvertSnippet.ShortcutKeyDisplayString = "Ctrl+S"
+        Me.ContextMenuConvertSnippet.Size = New System.Drawing.Size(200, 22)
+        Me.ContextMenuConvertSnippet.Text = "Convert Snippet"
+        '
+        'ContextMenuConvertTopLevel
+        '
+        Me.ContextMenuConvertTopLevel.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
+        Me.ContextMenuConvertTopLevel.Name = "ContextMenuConvertTopLevel"
+        Me.ContextMenuConvertTopLevel.ShortcutKeyDisplayString = "Ctrl+T"
+        Me.ContextMenuConvertTopLevel.Size = New System.Drawing.Size(200, 22)
+        Me.ContextMenuConvertTopLevel.Text = "Convert Top-Level"
+        '
+        'ContextMenuSeparatorActions
+        '
+        Me.ContextMenuSeparatorActions.Name = "ContextMenuSeparatorActions"
+        Me.ContextMenuSeparatorActions.Size = New System.Drawing.Size(197, 6)
         '
         'ContextMenuUndo
         '
@@ -1024,6 +1073,12 @@ Partial Class Form1
 
     End Sub
 
+    Friend WithEvents ContextMenuCompile As ToolStripMenuItem
+    Friend WithEvents ContextMenuSaveAs As ToolStripMenuItem
+    Friend WithEvents ContextMenuClear As ToolStripMenuItem
+    Friend WithEvents ContextMenuConvertSnippet As ToolStripMenuItem
+    Friend WithEvents ContextMenuConvertTopLevel As ToolStripMenuItem
+    Friend WithEvents ContextMenuSeparatorActions As ToolStripSeparator
     Friend WithEvents ContextMenuCopy As ToolStripMenuItem
     Friend WithEvents ContextMenuCut As ToolStripMenuItem
     Friend WithEvents ContextMenuPaste As ToolStripMenuItem

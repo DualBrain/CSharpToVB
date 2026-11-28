@@ -137,6 +137,20 @@ Partial Public Class Form1
 
     Private Sub ContextMenuStrip1_Opening(sender As Object, e As CancelEventArgs) Handles ContextMenuStrip1.Opening
         Dim contextMenu As ContextMenuStrip = CType(sender, ContextMenuStrip)
+        ' the commands of a pane are only in its menu, and the lists only have the editing commands
+        Dim isCSharpPane As Boolean = Me.ContextMenuStrip1.SourceControl Is Me.ConversionInput
+        Dim isVisualBasicPane As Boolean = Me.ContextMenuStrip1.SourceControl Is Me.ConversionOutput
+        Me.ContextMenuClear.Visible = isCSharpPane
+        Me.ContextMenuConvertSnippet.Visible = isCSharpPane
+        Me.ContextMenuConvertTopLevel.Visible = isCSharpPane
+        Me.ContextMenuCompile.Visible = isVisualBasicPane
+        Me.ContextMenuSaveAs.Visible = isVisualBasicPane
+        Me.ContextMenuSeparatorActions.Visible = isCSharpPane OrElse isVisualBasicPane
+        Me.ContextMenuClear.Enabled = Me.ConversionInput.TextLength > 0
+        Me.ContextMenuConvertSnippet.Enabled = Me.MenuConvertConvertSnippet.Enabled
+        Me.ContextMenuConvertTopLevel.Enabled = Me.MenuConvertConvertTopLevelStmts.Enabled
+        Me.ContextMenuCompile.Enabled = Me.MenuCompile.Enabled
+        Me.ContextMenuSaveAs.Enabled = Me.MenuFileSaveAs.Enabled
         Dim sourceRtb As RichTextBox = TryCast(Me.ContextMenuStrip1.SourceControl, RichTextBox)
         If sourceRtb IsNot Nothing Then
             contextMenu.Items(contextMenu.IndexOf(NameOf(ContextMenuCopy))).Enabled = sourceRtb.TextLength > 0 And sourceRtb.SelectedText.Any
@@ -152,6 +166,27 @@ Partial Public Class Form1
             contextMenu.Items(contextMenu.IndexOf(NameOf(ContextMenuRedo))).Enabled = False
             contextMenu.Items(contextMenu.IndexOf(NameOf(ContextMenuUndo))).Enabled = False
         End If
+    End Sub
+
+    Private Sub ContextMenuClear_Click(sender As Object, e As EventArgs) Handles ContextMenuClear.Click
+        Me.ConversionInput.Clear()
+        Me.ConversionInput.Focus()
+    End Sub
+
+    Private Sub ContextMenuCompile_Click(sender As Object, e As EventArgs) Handles ContextMenuCompile.Click
+        Me.MenuCompile.PerformClick()
+    End Sub
+
+    Private Sub ContextMenuConvertSnippet_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertSnippet.Click
+        Me.MenuConvertConvertSnippet.PerformClick()
+    End Sub
+
+    Private Sub ContextMenuConvertTopLevel_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertTopLevel.Click
+        Me.MenuConvertConvertTopLevelStmts.PerformClick()
+    End Sub
+
+    Private Sub ContextMenuSaveAs_Click(sender As Object, e As EventArgs) Handles ContextMenuSaveAs.Click
+        Me.MenuFileSaveAs.PerformClick()
     End Sub
 
     Private Sub ContextMenuUndo_Click(sender As Object, e As EventArgs) Handles ContextMenuUndo.Click
@@ -302,6 +337,7 @@ Partial Public Class Form1
         UpdateColorDictionariesFromFile()
         Me.CurrentThemeDictionary = If(IsDarkMode, _darkModeColorDictionary, _lightModeColorDictionary)
         If IsDarkMode Then Me.UseDarkMenuIcons()
+        Me.ApplyContextMenuGlyphs()
         _loading = False
         Me.SplitContainer1.SplitterIncrement = Me.FileListListBox.ItemHeight + 2
         Me.ResizeRichTextBuffers()
@@ -1059,6 +1095,24 @@ Partial Public Class Form1
     ''' <summary>
     ''' The default menu icons are drawn for a light background; swap in the light-on-dark set.
     ''' </summary>
+    ''' <summary>
+    ''' Gives the items of the context menu glyphs in the color of the theme.
+    ''' </summary>
+    Private Sub ApplyContextMenuGlyphs()
+        Dim glyphColor As Color = If(IsDarkMode, Color.Gainsboro, Color.FromArgb(64, 64, 64))
+        Me.ContextMenuCompile.Image = CreateGlyphImage(&HE943, glyphColor)
+        Me.ContextMenuSaveAs.Image = CreateGlyphImage(&HE74E, glyphColor)
+        Me.ContextMenuClear.Image = CreateGlyphImage(&HE894, glyphColor)
+        Me.ContextMenuConvertSnippet.Image = CreateGlyphImage(&HE768, glyphColor)
+        Me.ContextMenuConvertTopLevel.Image = CreateGlyphImage(&HE72A, glyphColor)
+        Me.ContextMenuUndo.Image = CreateGlyphImage(&HE7A7, glyphColor)
+        Me.ContextMenuRedo.Image = CreateGlyphImage(&HE7A6, glyphColor)
+        Me.ContextMenuCut.Image = CreateGlyphImage(&HE8C6, glyphColor)
+        Me.ContextMenuCopy.Image = CreateGlyphImage(&HE8C8, glyphColor)
+        Me.ContextMenuPaste.Image = CreateGlyphImage(&HE77F, glyphColor)
+        Me.ContextMenuSelectAll.Image = CreateGlyphImage(&HE8B3, glyphColor)
+    End Sub
+
     Private Sub UseDarkMenuIcons()
         Me.MenuEditCopy.Image = Global.CSharpToVBApp.My.Resources.Resources.CopyDark
         Me.MenuEditCut.Image = Global.CSharpToVBApp.My.Resources.Resources.CutDark
