@@ -89,6 +89,8 @@ Partial Class Form1
         Me.MenuHelpReportIssueMenuItem = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuHelpCheckForUpdatesMenuItem = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuHelpAboutMenuItem = New System.Windows.Forms.ToolStripMenuItem()
+        Me.MainToolStrip = New System.Windows.Forms.ToolStrip()
+        Me.MainToolStripConvertButton = New System.Windows.Forms.ToolStripButton()
         Me.TSFindToolStrip = New System.Windows.Forms.ToolStrip()
         Me.TSFindFindWhatComboBox = New System.Windows.Forms.ToolStripComboBox()
         Me.TSFindSeparator1 = New System.Windows.Forms.ToolStripSeparator()
@@ -612,10 +614,28 @@ Partial Class Form1
         Me.MenuHelpAboutMenuItem.Size = New System.Drawing.Size(180, 22)
         Me.MenuHelpAboutMenuItem.Text = "About"
         '
+        'MainToolStrip
+        '
+        Me.MainToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MainToolStripConvertButton})
+        Me.MainToolStrip.Location = New System.Drawing.Point(0, 24)
+        Me.MainToolStrip.Name = "MainToolStrip"
+        Me.MainToolStrip.Size = New System.Drawing.Size(1923, 25)
+        Me.MainToolStrip.TabIndex = 7
+        '
+        'MainToolStripConvertButton
+        '
+        Me.MainToolStripConvertButton.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text
+        Me.MainToolStripConvertButton.Enabled = False
+        Me.MainToolStripConvertButton.Name = "MainToolStripConvertButton"
+        Me.MainToolStripConvertButton.Size = New System.Drawing.Size(53, 22)
+        Me.MainToolStripConvertButton.Text = "Convert"
+        Me.MainToolStripConvertButton.ToolTipText = "Convert the C# snippet to Visual Basic (Ctrl+S)"
+        '
         'TSFindToolStrip
         '
+        '
         Me.TSFindToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.TSFindFindWhatComboBox, Me.TSFindSeparator1, Me.TSFindLookInLabel, Me.TSFindLookInComboBox, Me.TSFindSeparator2, Me.TSFindFindPreviousButton, Me.TSFindFindNextButton, Me.TSFindSeparator3, Me.TSFindMatchCaseCheckBox, Me.TSFindMatchWholeWordCheckBox, Me.TSFindSeparator4, Me.TSFindClearHighlightsButton})
-        Me.TSFindToolStrip.Location = New System.Drawing.Point(0, 24)
+        Me.TSFindToolStrip.Location = New System.Drawing.Point(0, 49)
         Me.TSFindToolStrip.Name = "TSFindToolStrip"
         Me.TSFindToolStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.System
         Me.TSFindToolStrip.Size = New System.Drawing.Size(1923, 25)
@@ -1070,6 +1090,7 @@ Partial Class Form1
         Me.Controls.Add(Me.ButtonStopConversion)
         Me.Controls.Add(Me.SplitContainer1)
         Me.Controls.Add(Me.TSFindToolStrip)
+        Me.Controls.Add(Me.MainToolStrip)
         Me.Controls.Add(Me.MenuStrip1)
         Me.Controls.Add(Me.StatusStrip1)
         Me.Font = New System.Drawing.Font("Segoe UI", 9.0!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point)
@@ -1081,6 +1102,8 @@ Partial Class Form1
         Me.Text = "Convert C# to Visual Basic"
         Me.MenuStrip1.ResumeLayout(False)
         Me.MenuStrip1.PerformLayout()
+        Me.MainToolStrip.ResumeLayout(False)
+        Me.MainToolStrip.PerformLayout()
         Me.TSFindToolStrip.ResumeLayout(False)
         Me.TSFindToolStrip.PerformLayout()
         Me.ContextMenuStrip1.ResumeLayout(False)
@@ -1202,6 +1225,8 @@ Partial Class Form1
     Friend WithEvents TSFindSeparator2 As ToolStripSeparator
     Friend WithEvents TSFindSeparator3 As ToolStripSeparator
     Friend WithEvents TSFindSeparator4 As ToolStripSeparator
+    Friend WithEvents MainToolStrip As ToolStrip
+    Friend WithEvents MainToolStripConvertButton As ToolStripButton
     Friend WithEvents TSFindToolStrip As ToolStrip
     Friend WithEvents FileListPanelEx As Panel
     Friend WithEvents ErrorListPanelEx As Panel

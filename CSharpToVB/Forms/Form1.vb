@@ -90,7 +90,7 @@ Partial Public Class Form1
         sourceControl.Cut()
     End Sub
 
-    Private Sub ContextMenuPaste_Click(sender As Object, e As EventArgs) Handles ContextMenuPaste.Click
+    Private Async Sub ContextMenuPaste_Click(sender As Object, e As EventArgs) Handles ContextMenuPaste.Click
 
         Dim sourceControl As RichTextBox = TryCast(Me.ContextMenuStrip1.SourceControl, RichTextBox)
         If sourceControl Is Nothing Then
@@ -103,6 +103,7 @@ Partial Public Class Form1
         If sourceControl IsNot Nothing AndAlso (sourceControl.CanPaste(DataFormats.GetFormat(DataFormats.Rtf)) OrElse
                                                 sourceControl.CanPaste(DataFormats.GetFormat(DataFormats.Text))
                                                ) Then
+            Dim isWholeSnippet As Boolean = Me.IsWholeSnippetPaste(sourceControl, Clipboard.GetText(TextDataFormat.Text))
             _inColorize = True
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
             sourceControl.SelectedText = Clipboard.GetText(TextDataFormat.Text)
@@ -115,6 +116,9 @@ Partial Public Class Form1
                 End If
             End If
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            If isWholeSnippet Then
+                Await Me.ConvertSnippetAndCopyResultAsync()
+            End If
         End If
     End Sub
 
@@ -435,11 +439,51 @@ Partial Public Class Form1
         Me.SetSearchControls()
     End Sub
 
+    Private Sub MainToolStripConvertButton_Click(sender As Object, e As EventArgs) Handles MainToolStripConvertButton.Click
+        Me.MenuConvertConvertSnippet.PerformClick()
+    End Sub
+
+    Private Sub MenuConvertConvertSnippet_EnabledChanged(sender As Object, e As EventArgs) Handles MenuConvertConvertSnippet.EnabledChanged
+        Me.MainToolStripConvertButton.Enabled = Me.MenuConvertConvertSnippet.Enabled
+    End Sub
+
     Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertSnippet.Click
+        Await Me.ConvertSnippetAsync()
+    End Sub
+
+    Private Async Function ConvertSnippetAsync() As Task
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
         Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=False)
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
-    End Sub
+    End Function
+
+    ''' <summary>
+    ''' A paste is a whole snippet when it goes into the C# pane and either the pane is empty or all of its text is selected,
+    ''' so that the paste replaces everything.
+    ''' </summary>
+    Private Function IsWholeSnippetPaste(target As RichTextBox, pastedText As String) As Boolean
+        Return target Is Me.ConversionInput AndAlso
+               Not String.IsNullOrWhiteSpace(pastedText) AndAlso
+               (target.TextLength = 0 OrElse target.SelectionLength = target.TextLength)
+    End Function
+
+    ''' <summary>
+    ''' Converts the snippet in the C# pane and puts the Visual Basic result on the clipboard, as Ctrl+S followed by Ctrl+C would.
+    ''' </summary>
+    Private Async Function ConvertSnippetAndCopyResultAsync() As Task
+        Await Me.ConvertSnippetAsync()
+        If _requestToConvert.CancelToken.IsCancellationRequested OrElse
+           _resultOfConversion Is Nothing OrElse
+           _resultOfConversion.ResultStatus = ConversionResult.ResultTriState.Failure OrElse
+           String.IsNullOrWhiteSpace(Me.ConversionOutput.Text) Then
+            Exit Function
+        End If
+        Try
+            Clipboard.SetText(Me.ConversionOutput.Text)
+        Catch ex As System.Runtime.InteropServices.ExternalException
+            ' the clipboard is in use by another process; the result is still shown in the output pane
+        End Try
+    End Function
 
     Private Async Sub MenuConvertConvertTopLevelStmts_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertTopLevelStmts.Click
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
@@ -563,8 +607,9 @@ Partial Public Class Form1
         Me.TSFindToolStrip.Visible = Not Me.TSFindToolStrip.Visible
     End Sub
 
-    Private Sub MenuEditPaste_Click(sender As Object, e As EventArgs) Handles MenuEditPaste.Click
+    Private Async Sub MenuEditPaste_Click(sender As Object, e As EventArgs) Handles MenuEditPaste.Click
         If Me.CurrentBuffer IsNot Nothing Then
+            Dim isWholeSnippet As Boolean = Me.IsWholeSnippetPaste(Me.CurrentBuffer, Clipboard.GetText(TextDataFormat.Text))
             _inColorize = True
             Me.CurrentBuffer.SelectedText = Clipboard.GetText(TextDataFormat.Text)
             _inColorize = False
@@ -578,6 +623,9 @@ Partial Public Class Form1
             End If
             Me.CurrentBuffer.Focus()
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            If isWholeSnippet Then
+                Await Me.ConvertSnippetAndCopyResultAsync()
+            End If
         End If
     End Sub
 
