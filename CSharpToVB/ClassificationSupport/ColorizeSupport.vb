@@ -85,10 +85,6 @@ Public Module ColorizeSupport
                 For Each dia As Diagnostic In dias
                     mainForm.ErrorListListBox.Items.Add($"{dia.Id} Line = {dia.Location.GetLineSpan.StartLinePosition.Line + 1} {dia.GetMessage}")
                 Next
-                If failures?.Count > 0 Then
-                    mainForm.LineNumbersForConversionInput.Visible = True
-                    mainForm.LineNumbersForConversionOutput.Visible = True
-                End If
             End If
         Catch ex As OperationCanceledException
         Catch ex As ObjectDisposedException

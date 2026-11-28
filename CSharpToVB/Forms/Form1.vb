@@ -398,6 +398,7 @@ Partial Public Class Form1
         Me.ErrorListListBox.Items.Clear()
 
         If String.IsNullOrWhiteSpace(Me.ConversionOutput.Text) Then
+            Me.ApplyLineNumberPreferences()
             Exit Sub
         End If
         Me.ErrorListListBox.Text = ""
@@ -405,6 +406,7 @@ Partial Public Class Form1
             New KeyValuePair(Of String, Object)(My.Settings.Framework, True)
         }
         Compile_Colorize(Me, Me.ConversionOutput.Text, preprocessorSymbols)
+        Me.ApplyLineNumberPreferences()
     End Sub
 
     Private Async Sub MenuConvertConvertSnippet_Click(sender As Object, e As EventArgs) Handles ContextMenuConvertSnippet.Click

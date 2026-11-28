@@ -123,7 +123,7 @@ Friend Module ProcessFileUtilities
                        Title:="C# to Visual Basic")
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
-        mainForm.LineNumbersForConversionOutput.Visible = (Not doNotDisplayLineNumbers) OrElse My.Settings.ShowDestinationLineNumbers
+        mainForm.ApplyLineNumberPreferences()
     End Function
 
     ''' <summary>
