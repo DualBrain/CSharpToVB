@@ -19124,6 +19124,730 @@ Class Helper
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub ClassesInterfacesOperatorsAndPartials()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections;
+using System.Collections.Generic;
+
+public interface IAnimal { string Name { get; } string Speak(); }
+public interface IPet : IAnimal { void Feed(int amount); }
+public interface IFactory<out T> { T Create(); }
+
+public abstract class Animal : IAnimal
+{
+    public string Name { get; protected set; }
+    protected Animal(string name) { Name = name; }
+    public abstract string Speak();
+    public virtual string Describe() => Name + "" says "" + Speak();
+    public override string ToString() => ""Animal("" + Name + "")"";
+}
+
+public class Dog : Animal, IPet
+{
+    private int _fed;
+    public Dog(string name) : base(name) { }
+    public override string Speak() => ""woof"";
+    public void Feed(int amount) { _fed += amount; }
+    public int Fed => _fed;
+    public override string Describe() => base.Describe() + ""!"" + _fed;
+}
+
+public class Puppy : Dog
+{
+    public Puppy() : this(""pup"") { }
+    public Puppy(string n) : base(n) { }
+    public new string Speak() => ""yip"";
+    public sealed override string ToString() => ""Puppy:"" + base.ToString();
+}
+
+public class Logger : IAnimal, IDisposable
+{
+    string IAnimal.Name => ""logger"";
+    string IAnimal.Speak() => ""log"";
+    public string Speak() => ""public log"";
+    void IDisposable.Dispose() { Console.WriteLine(""disposed""); }
+}
+
+public class Matrix : IEnumerable<int>
+{
+    private readonly int[,] _d = new int[2, 2];
+    public int this[int r, int c] { get => _d[r, c]; set => _d[r, c] = value; }
+    public int this[string key] => key.Length;
+    public static Matrix operator +(Matrix a, Matrix b)
+    {
+        var m = new Matrix();
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) m[i, j] = a[i, j] + b[i, j];
+        return m;
+    }
+    public static bool operator ==(Matrix a, Matrix b) => ReferenceEquals(a, b) || (a[0, 0] == b[0, 0]);
+    public static bool operator !=(Matrix a, Matrix b) => !(a == b);
+    public override bool Equals(object o) => ReferenceEquals(this, o);
+    public override int GetHashCode() => 1;
+    public static implicit operator int(Matrix m) => m[0, 0];
+    public static Matrix operator -(Matrix a) { var m = new Matrix(); m[0, 0] = -a[0, 0]; return m; }
+    public static Matrix operator ++(Matrix a) { a[0, 0]++; return a; }
+    public IEnumerator<int> GetEnumerator() { foreach (var x in _d) yield return x; }
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+public partial class Part { public int A = 1; partial void Hook(); public void Run() { Hook(); Console.WriteLine(""run "" + A + B); } }
+public partial class Part { public int B = 2; partial void Hook() { Console.WriteLine(""hook""); } }
+
+public class Gen<T, U> where T : IAnimal where U : struct
+{
+    public T Item; public U Val;
+    public Gen(T t, U u) { Item = t; Val = u; }
+    public override string ToString() => Item.Name + ""/"" + Val;
+    public class Nested { public int Z = 9; }
+    public static int Counter;
+}
+
+public class Program
+{
+    public static void Main()
+    {
+        Animal a = new Dog(""rex"");
+        Console.WriteLine(a.Describe());
+        ((IPet)a).Feed(3);
+        Console.WriteLine(a.Describe());
+        var p = new Puppy();
+        Console.WriteLine(p.Speak() + ((Dog)p).Speak() + p);
+        IAnimal an = p;
+        Console.WriteLine(an.Speak() + an.Name);
+        var lg = new Logger();
+        Console.WriteLine(((IAnimal)lg).Speak() + lg.Speak() + ((IAnimal)lg).Name);
+        using (lg) { }
+        var m1 = new Matrix(); m1[0, 0] = 2; m1[1, 1] = 5;
+        var m2 = m1 + m1;
+        Console.WriteLine(m2[1, 1] + "" "" + m2[""abc""] + "" "" + (m1 == m2) + "" "" + (m1 != m2) + "" "" + (int)m2 + "" "" + (-m2)[0, 0]);
+        m2++;
+        Console.WriteLine(m2[0, 0]);
+        foreach (var x in m2) Console.Write(x + "";"");
+        Console.WriteLine();
+        new Part().Run();
+        var g = new Gen<Dog, int>(new Dog(""d""), 4);
+        Console.WriteLine(g + "" "" + new Gen<Dog, int>.Nested().Z);
+        Gen<Dog, int>.Counter++; Gen<Dog, long>.Counter += 5;
+        Console.WriteLine(Gen<Dog, int>.Counter + "" "" + Gen<Dog, long>.Counter);
+        IFactory<IAnimal> f = new Fac();
+        Console.WriteLine(f.Create().Speak());
+        object o = a;
+        Console.WriteLine((o as IPet)?.GetType().Name + (o is Puppy) + (o as string == null));
+    }
+    class Fac : IFactory<Dog> { public Dog Create() => new Dog(""f""); }
+}",
+"Imports System.Collections
+Imports System.Collections.Generic
+
+Public Interface IAnimal
+
+    ReadOnly Property Name As String
+    Function Speak() As String
+
+End Interface
+
+Public Interface IPet
+    Inherits IAnimal
+
+    Sub Feed(amount As Integer)
+
+End Interface
+
+Public Interface IFactory(Of Out T)
+
+    Function Create() As T
+
+End Interface
+
+Public MustInherit Class Animal
+    Implements IAnimal
+
+    Private _name As String
+
+    Public Property Name As String Implements IAnimal.Name
+        Get
+            Return _name
+        End Get
+
+        Protected Set(value As String)
+            _name = value
+        End Set
+    End Property
+
+    Protected Sub New(name1 As String)
+        Me.Name = name1
+    End Sub
+
+    Public MustOverride Function Speak() As String Implements IAnimal.Speak
+
+    Public Overridable Function Describe() As String
+        Return Name & "" says "" & Speak()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return ""Animal("" & Name & "")""
+    End Function
+End Class
+
+Public Class Dog
+    Inherits Animal
+    Implements IPet
+
+    Private _fed As Integer
+
+    Public Sub New(name As String)
+        MyBase.New(name)
+    End Sub
+
+    Public Overrides Function Speak() As String Implements IAnimal.Speak
+        Return ""woof""
+    End Function
+
+    Public Sub Feed(amount As Integer) Implements IPet.Feed
+        _fed += amount
+    End Sub
+
+    Public ReadOnly Property Fed As Integer
+        Get
+            Return _fed
+        End Get
+    End Property
+
+    Public Overrides Function Describe() As String
+        Return MyBase.Describe() & ""!"" & _fed
+    End Function
+End Class
+
+Public Class Puppy
+    Inherits Dog
+
+    Public Sub New()
+        Me.New(""pup"")
+    End Sub
+
+    Public Sub New(n As String)
+        MyBase.New(n)
+    End Sub
+
+    Public Shadows Function Speak() As String
+        Return ""yip""
+    End Function
+
+    Public NotOverridable Overrides Function ToString() As String
+        Return ""Puppy:"" & MyBase.ToString()
+    End Function
+End Class
+
+Public Class Logger
+    Implements IAnimal, IDisposable
+
+    Private ReadOnly Property IAnimal_Name As String Implements IAnimal.Name
+        Get
+            Return ""logger""
+        End Get
+    End Property
+
+    Private Function Speak1() As String Implements IAnimal.Speak
+        Return ""log""
+    End Function
+
+    Public Function Speak() As String
+        Return ""public log""
+    End Function
+
+    Private Sub Dispose() Implements IDisposable.Dispose
+        Console.WriteLine(""disposed"")
+    End Sub
+End Class
+
+Public Class Matrix
+    Implements IEnumerable(Of Integer)
+
+    Private ReadOnly _d As Integer(,) = New Integer(1, 1) {}
+
+    Default Public Property item(r As Integer, c As Integer) As Integer
+        Get
+            Return _d(r, c)
+        End Get
+
+        Set(value As Integer)
+            _d(r, c) = value
+        End Set
+    End Property
+
+    Default Public ReadOnly Property item(key As String) As Integer
+        Get
+            Return key.Length
+        End Get
+    End Property
+
+    Public Shared Operator +(a As Matrix, b As Matrix) As Matrix
+        Dim m As New Matrix
+        For i As Integer = 0 To 2 - 1
+            For j As Integer = 0 To 2 - 1
+                m(i, j) = a(i, j) + b(i, j)
+            Next
+        Next
+
+        Return m
+    End Operator
+
+    Public Shared Operator =(a As Matrix, b As Matrix) As Boolean
+        Return ReferenceEquals(a, b) OrElse (a(0, 0) = b(0, 0))
+    End Operator
+
+    Public Shared Operator <>(a As Matrix, b As Matrix) As Boolean
+        Return Not (a = b)
+    End Operator
+
+    Public Overrides Function Equals(o As Object) As Boolean
+        Return ReferenceEquals(Me, o)
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return 1
+    End Function
+
+    Public Shared Widening Operator CType(m As Matrix) As Integer
+        Return m(0, 0)
+    End Operator
+
+    Public Shared Operator -(a As Matrix) As Matrix
+        Dim m As New Matrix
+        m(0, 0) = -a(0, 0)
+        Return m
+    End Operator
+
+    Public Shared Function op_Increment(a As Matrix) As Matrix
+        a(0, 0) += 1
+        Return a
+    End Function
+
+    Public Iterator Function GetEnumerator() As IEnumerator(Of Integer) Implements Collections.Generic.IEnumerable(Of Integer).GetEnumerator
+        For Each x In _d
+            Yield x
+        Next
+    End Function
+
+    Private Function GetEnumerator1() As IEnumerator Implements Collections.IEnumerable.GetEnumerator
+        Return GetEnumerator()
+    End Function
+End Class
+
+Public Partial Class Part
+
+    Public A As Integer = 1
+
+    Private Partial Sub Hook()
+    End Sub
+
+    Public Sub Run()
+        Hook()
+        Console.WriteLine(""run "" & A & B)
+    End Sub
+End Class
+
+Public Partial Class Part
+
+    Public B As Integer = 2
+
+    Private Sub Hook()
+        Console.WriteLine(""hook"")
+    End Sub
+End Class
+
+Public Class Gen(Of T As IAnimal, U As Structure)
+
+    Public Item As T
+
+    Public Val As U
+
+    Public Sub New(t1 As T, u1 As U)
+        Item = t1
+        Val = u1
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return Item.Name & ""/"" & Convert.ToString(Val)
+    End Function
+
+    Public Class Nested
+
+        Public Z As Integer = 9
+    End Class
+
+    Public Shared Counter As Integer
+End Class
+
+Public Class Program
+
+    Public Shared Sub Main()
+        Dim a As Animal = New Dog(""rex"")
+        Console.WriteLine(a.Describe())
+        CType(a, IPet).Feed(3)
+        Console.WriteLine(a.Describe())
+        Dim p As New Puppy
+        Console.WriteLine(p.Speak() & CType(p, Dog).Speak() & Convert.ToString(p))
+        Dim an As IAnimal = p
+        Console.WriteLine(an.Speak() & an.Name)
+        Dim lg As New Logger
+        Console.WriteLine(CType(lg, IAnimal).Speak() & lg.Speak() & CType(lg, IAnimal).Name)
+        Using lg
+        End Using
+
+        Dim m1 As New Matrix
+        m1(0, 0) = 2
+        m1(1, 1) = 5
+        Dim m2 As Matrix = m1 + m1
+        ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression
+        Dim tempVar = -m2
+        Console.WriteLine(m2(1, 1) & "" "" & m2(""abc"") & "" "" & (m1 = m2) & "" "" & (m1 <> m2) & "" "" & CInt(m2) & "" "" & tempVar(0, 0))
+        m2 = Matrix.op_Increment(m2)
+        Console.WriteLine(m2(0, 0))
+        For Each x In m2
+            Console.Write(x & "";"")
+        Next
+
+        Console.WriteLine()
+        Call New Part().Run()
+        Dim g As New Gen(Of Dog, Integer)(New Dog(""d""), 4)
+        Console.WriteLine(Convert.ToString(g) & "" "" & New Gen(Of Dog, Integer).Nested().Z)
+        Gen(Of Dog, Integer).Counter += 1
+        Gen(Of Dog, Long).Counter += 5
+        Console.WriteLine(Gen(Of Dog, Integer).Counter & "" "" & Gen(Of Dog, Long).Counter)
+        Dim f As IFactory(Of IAnimal) = New Fac
+        Console.WriteLine(f.Create().Speak())
+        Dim o As Object = a
+        Console.WriteLine(TryCast(o, IPet)?.[GetType]().Name & (TypeOf o Is Puppy) & (TryCast(o, String) Is Nothing))
+    End Sub
+
+    Private Class Fac
+        Implements IFactory(Of Dog)
+
+        Public Function Create() As Dog Implements IFactory(Of Dog).Create
+            Return New Dog(""f"")
+        End Function
+    End Class
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub ExceptionFiltersAndFinallyFlow()
+            TestConversionCSharpToVisualBasic("using System;
+using System.IO;
+
+public class AppException : Exception
+{
+    public int Code { get; }
+    public AppException(string m, int code, Exception inner = null) : base(m, inner) { Code = code; }
+}
+
+public class Program
+{
+    static int depth;
+    static int Risky(int n)
+    {
+        try
+        {
+            if (n == 0) throw new InvalidOperationException(""zero"");
+            if (n == 1) throw new AppException(""one"", 11);
+            if (n == 2) return 2;
+            if (n == 3) throw new ArgumentNullException(""arg"");
+            return n * 10;
+        }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith(""z""))
+        {
+            Console.WriteLine(""caught "" + ex.Message);
+            return -1;
+        }
+        catch (AppException ex) when (ex.Code > 100)
+        {
+            return -2;
+        }
+        catch (AppException ex)
+        {
+            Console.WriteLine(""app "" + ex.Code);
+            throw new AppException(""wrapped"", 7, ex);
+        }
+        catch (ArgumentException)
+        {
+            Console.WriteLine(""arg"");
+            throw;
+        }
+        finally
+        {
+            depth++;
+            Console.WriteLine(""finally "" + n);
+        }
+    }
+
+    static string Flow(int n)
+    {
+        string r = """";
+        for (int i = 0; i < n; i++)
+        {
+            try
+            {
+                if (i == 1) continue;
+                if (i == 3) break;
+                r += i;
+            }
+            finally { r += ""f""; }
+        }
+        return r;
+    }
+
+    static int Nested()
+    {
+        try
+        {
+            try { throw new Exception(""inner""); }
+            finally { Console.WriteLine(""inner finally""); }
+        }
+        catch (Exception e) { Console.WriteLine(e.Message); return 5; }
+    }
+
+    public static void Main()
+    {
+        foreach (var n in new[] { 0, 2, 5 }) Console.WriteLine(Risky(n));
+        try { Risky(1); } catch (AppException e) { Console.WriteLine(e.Message + e.Code + e.InnerException.Message); }
+        try { Risky(3); } catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+        Console.WriteLine(Flow(5));
+        Console.WriteLine(Nested());
+        Console.WriteLine(depth);
+        try { int[] a = new int[2]; a[2] = 1; } catch (IndexOutOfRangeException) { Console.WriteLine(""range""); }
+        try { object s = ""x""; var i = (int)s; } catch (InvalidCastException) { Console.WriteLine(""cast""); }
+        try { checked { int big = int.MaxValue; big++; } } catch (OverflowException) { Console.WriteLine(""overflow""); }
+        try { Console.WriteLine(10 / int.Parse(""0"")); } catch (DivideByZeroException) { Console.WriteLine(""div""); }
+        using var sw = new StringWriter();
+        sw.Write(""abc"");
+        Console.WriteLine(sw.ToString());
+        lock (sw) { Console.WriteLine(""locked""); }
+        string t = ""q"";
+        Console.WriteLine(t ?? throw new Exception(""never""));
+    }
+}",
+"Imports System.IO
+
+Public Class AppException
+    Inherits Exception
+
+    Public ReadOnly Property Code As Integer
+
+    Public Sub New(m As String, code1 As Integer, Optional inner As Exception = Nothing)
+        MyBase.New(m, inner)
+        Me.Code = code1
+    End Sub
+End Class
+
+Public Class Program
+
+    Shared depth As Integer
+
+    Private Shared Function Risky(n As Integer) As Integer
+        Try
+            If n = 0 Then
+                Throw New InvalidOperationException(""zero"")
+            End If
+
+            If n = 1 Then
+                Throw New AppException(""one"", 11)
+            End If
+
+            If n = 2 Then
+                Return 2
+            End If
+
+            If n = 3 Then
+                Throw New ArgumentNullException(""arg"")
+            End If
+
+            Return n * 10
+        Catch ex As InvalidOperationException When ex.Message.StartsWith(""z"")
+            Console.WriteLine(""caught "" & ex.Message)
+            Return -1
+        Catch ex As AppException When ex.Code > 100
+            Return -2
+        Catch ex As AppException
+            Console.WriteLine(""app "" & ex.Code)
+            Throw New AppException(""wrapped"", 7, ex)
+        Catch __unusedArgumentException4__ As ArgumentException
+            Console.WriteLine(""arg"")
+            Throw
+        Finally
+            depth += 1
+            Console.WriteLine(""finally "" & n)
+        End Try
+    End Function
+
+    Private Shared Function Flow(n As Integer) As String
+        Dim r = """"
+        For i As Integer = 0 To n - 1
+            Try
+                If i = 1 Then
+                    Continue For
+                End If
+
+                If i = 3 Then
+                    Exit For
+                End If
+
+                r &= i
+            Finally
+                r &= ""f""
+            End Try
+        Next
+
+        Return r
+    End Function
+
+    Private Shared Function Nested() As Integer
+        Try
+            Try
+                Throw New Exception(""inner"")
+            Finally
+                Console.WriteLine(""inner finally"")
+            End Try
+        Catch e As Exception
+            Console.WriteLine(e.Message)
+            Return 5
+        End Try
+    End Function
+
+    Public Shared Sub Main()
+        For Each n In {0, 2, 5}
+            Console.WriteLine(Risky(n))
+        Next
+
+        Try
+            Risky(1)
+        Catch e As AppException
+            Console.WriteLine(e.Message & e.Code & e.InnerException.Message)
+        End Try
+
+        Try
+            Risky(3)
+        Catch e As Exception
+            Console.WriteLine(e.[GetType]().Name)
+        End Try
+
+        Console.WriteLine(Flow(5))
+        Console.WriteLine(Nested())
+        Console.WriteLine(depth)
+        Try
+            Dim a As Integer() = New Integer(1) {}
+            a(2) = 1
+        Catch __unusedIndexOutOfRangeException1__ As IndexOutOfRangeException
+            Console.WriteLine(""range"")
+        End Try
+
+        Try
+            Dim s As Object = ""x""
+            Dim i = DirectCast(s, Integer)
+        Catch __unusedInvalidCastException1__ As InvalidCastException
+            Console.WriteLine(""cast"")
+        End Try
+
+        Try
+            Dim big = Integer.MaxValue
+            big += 1
+
+            ' END TODO: Visual Basic Default Is checked math, check that this works for you!
+
+        Catch __unusedOverflowException1__ As OverflowException
+            Console.WriteLine(""overflow"")
+        End Try
+
+        Try
+            Console.WriteLine(10 \ Integer.Parse(""0""))
+        Catch __unusedDivideByZeroException1__ As DivideByZeroException
+            Console.WriteLine(""div"")
+        End Try
+
+        Using sw As New StringWriter
+            sw.Write(""abc"")
+            Console.WriteLine(sw.ToString())
+            SyncLock sw
+                Console.WriteLine(""locked"")
+            End SyncLock
+
+            Dim t = ""q""
+            If t Is Nothing Then Throw New Exception(""never"")
+            Console.WriteLine(t)
+        End Using
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub InterfacePropertyImplementedWithOtherSetterAccess()
+            TestConversionCSharpToVisualBasic("public interface IAnimal { string Name { get; } }
+public abstract class A1 : IAnimal { public string Name { get; protected set; } }
+public abstract class A2 : IAnimal { public string Name { get; set; } }
+public abstract class A3 : IAnimal { public string Name { get; private set; } }
+public class A4 : IAnimal { public string Name { get; protected set; } }",
+"Public Interface IAnimal
+
+    ReadOnly Property Name As String
+
+End Interface
+
+Public MustInherit Class A1
+    Implements IAnimal
+
+    Private _name As String
+
+    Public Property Name As String Implements IAnimal.Name
+        Get
+            Return _name
+        End Get
+
+        Protected Set(value As String)
+            _name = value
+        End Set
+    End Property
+End Class
+
+Public MustInherit Class A2
+    Implements IAnimal
+
+    Public Property Name As String Implements IAnimal.Name
+End Class
+
+Public MustInherit Class A3
+    Implements IAnimal
+
+    Private _name As String
+
+    Public Property Name As String Implements IAnimal.Name
+        Get
+            Return _name
+        End Get
+
+        Private Set(value As String)
+            _name = value
+        End Set
+    End Property
+End Class
+
+Public Class A4
+    Implements IAnimal
+
+    Private _name As String
+
+    Public Property Name As String Implements IAnimal.Name
+        Get
+            Return _name
+        End Get
+
+        Protected Set(value As String)
+            _name = value
+        End Set
+    End Property
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

@@ -1798,7 +1798,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                               parameterList:=Nothing,
                                                                               asClause,
                                                                               initializer:=Nothing,
-                                                                              implementsClause:=Nothing)
+                                                                              implementsClause:=implementsClauseOrNothing)
                                     Return Factory.PropertyBlock(propertyStatement.WithPrependedLeadingTrivia(propertyStatementLeadingTrivia).WithTrailingEol,
                                                              Factory.List(accessors),
                                                              endPropertyStatement.WithConvertedTrailingTriviaFrom(node)).
