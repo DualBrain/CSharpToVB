@@ -1687,6 +1687,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Dim isIterator As Boolean = False
                     Dim accessors As New List(Of VBS.AccessorBlockSyntax)
+                    Dim expressionOverrideHasSet As Boolean = False
                     Dim statements As SyntaxList(Of VBS.StatementSyntax)
                     Dim csModifiers As SyntaxTokenList = node.Modifiers
                     Dim asClause As VBS.SimpleAsClauseSyntax = Factory.SimpleAsClause(returnAttributes, typeNode.WithoutTrivia)
@@ -1742,6 +1743,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                         Factory.GetAccessorStatement.WithTrailingEol,
                                                         statements,
                                                         Factory.EndGetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), GetKeyword)))
+                        ' an expression bodied override of a property that can be set still needs the Set VB asks for
+                        If node.Modifiers.Any(CS.SyntaxKind.OverrideKeyword) AndAlso Not IsAssignableRefProperty(node) Then
+                            Dim overridden As IPropertySymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IPropertySymbol)?.OverriddenProperty
+                            If overridden IsNot Nothing AndAlso overridden.SetMethod IsNot Nothing AndAlso overridden.SetMethod.DeclaredAccessibility <> Accessibility.Private Then
+                                Dim valueParameter As VBS.ParameterSyntax = Factory.Parameter(Factory.ModifiedIdentifier("value")).WithAsClause(Factory.SimpleAsClause(DirectCast(node.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia.WithLeadingTrivia(SpaceTrivia)))
+                                accessors.Add(Factory.AccessorBlock(VB.SyntaxKind.SetAccessorBlock,
+                                                                    Factory.SetAccessorStatement(Factory.List(Of VBS.AttributeListSyntax)(), Factory.TokenList(), Factory.ParameterList(Factory.SingletonSeparatedList(valueParameter))).WithTrailingEol,
+                                                                    Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(Factory.ParseExpression($"MyBase.{propertyNameToken.ValueText}"), Factory.IdentifierName("value")).WithTrailingEol),
+                                                                    Factory.EndSetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SetKeyword)))
+                                expressionOverrideHasSet = True
+                            End If
+                        End If
                         ' ref int First => ref _first can be assigned through, so the VB property also gets a Set
                         If IsAssignableRefProperty(node) Then
                             Dim refTarget As VBS.ExpressionSyntax = DirectCast(DirectCast(node.ExpressionBody.Expression, CSS.RefExpressionSyntax).Expression.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia
@@ -1862,7 +1875,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         modifiers.Add(WriteOnlyKeyword)
                     End If
 
-                    If node.AccessorList Is Nothing AndAlso Not IsAssignableRefProperty(node) Then
+                    If node.AccessorList Is Nothing AndAlso Not IsAssignableRefProperty(node) AndAlso Not expressionOverrideHasSet Then
                         modifiers.Add(ReadOnlyKeyword)
                     End If
 

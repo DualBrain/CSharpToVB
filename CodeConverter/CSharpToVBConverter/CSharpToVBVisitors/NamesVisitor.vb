@@ -167,7 +167,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return (Factory.Identifier(firstSightClash).WithConvertedTriviaFrom(csIdentifier), False)
                 End If
                 Dim newIdentifier As String = baseVbIdent
-                If _globalSymbols.Contains(baseVbIdent, compareTypeOnly:=True, StringComparison.Ordinal) Then
+                If _globalSymbols.Contains(baseVbIdent, compareTypeOnly:=True, StringComparison.Ordinal) OrElse Me.IsNamedLikeBackingFieldOfAutoProperty(csIdentifier) Then
                     newIdentifier &= "1"
                 End If
                 If baseVbIdent.Equals("value", StringComparison.InvariantCulture) Then
@@ -300,6 +300,30 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' VB names are case insensitive, so a local or parameter x hides the field or property X of its type.
             ''' </summary>
             ''' <returns>The new name, or Nothing if the name is fine</returns>
+            ''' <summary>
+            ''' True for a field of the type that is named like the field VB makes for an auto property, _Name, as the case of the name does not tell them apart.
+            ''' </summary>
+            Private Function IsNamedLikeBackingFieldOfAutoProperty(id As SyntaxToken) As Boolean
+                If id.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse id.Parent Is Nothing Then
+                    Return False
+                End If
+                Dim field As IFieldSymbol = TryCast(If(TypeOf id.Parent Is CSS.VariableDeclaratorSyntax, _semanticModel.GetDeclaredSymbol(id.Parent), _semanticModel.GetSymbolInfo(id.Parent).Symbol), IFieldSymbol)
+                If field Is Nothing OrElse field.ContainingType Is Nothing OrElse field.IsImplicitlyDeclared Then
+                    Return False
+                End If
+                For Each propertySymbol As IPropertySymbol In field.ContainingType.GetMembers().OfType(Of IPropertySymbol)
+                    If Not String.Equals("_" & propertySymbol.Name, field.Name, StringComparison.OrdinalIgnoreCase) Then
+                        Continue For
+                    End If
+                    Dim declaration As CSS.PropertyDeclarationSyntax = TryCast(propertySymbol.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.PropertyDeclarationSyntax)
+                    If declaration IsNot Nothing AndAlso declaration.AccessorList IsNot Nothing AndAlso Not propertySymbol.IsAbstract AndAlso Not declaration.Modifiers.Any(CS.SyntaxKind.PartialKeyword) AndAlso
+                       declaration.AccessorList.Accessors.All(Function(a As CSS.AccessorDeclarationSyntax) a.Body Is Nothing AndAlso a.ExpressionBody Is Nothing) Then
+                        Return True
+                    End If
+                Next
+                Return False
+            End Function
+
             Private Function GetNameClashingWithMember(id As SyntaxToken) As String
                 Dim idParent As SyntaxNode = id.Parent
                 If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
@@ -1004,11 +1028,37 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return found.Any(Function(s As ISymbol) Not SymbolEqualityComparer.Default.Equals(s, symbol))
             End Function
 
+            ''' <summary>
+            ''' True if the first name of a qualified name is a namespace under the global namespace that a name in an enclosing namespace
+            ''' hides in VB, which does not tell upper and lower case apart, e.g. dnlib beside the namespace Dnlib.
+            ''' </summary>
+            Private Function IsGlobalNamespaceHiddenByCase(node As CSS.IdentifierNameSyntax) As Boolean
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim symbol As INamespaceSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, INamespaceSymbol)
+                If symbol Is Nothing OrElse symbol.ContainingNamespace Is Nothing OrElse Not symbol.ContainingNamespace.IsGlobalNamespace Then
+                    Return False
+                End If
+                Dim current As INamespaceSymbol = _semanticModel.GetEnclosingSymbol(node.SpanStart)?.ContainingNamespace
+                While current IsNot Nothing AndAlso Not current.IsGlobalNamespace
+                    If current.GetMembers().Any(Function(m As ISymbol) (TypeOf m Is INamespaceSymbol OrElse TypeOf m Is INamedTypeSymbol) AndAlso
+                                                    String.Equals(m.Name, symbol.Name, StringComparison.OrdinalIgnoreCase) AndAlso Not SymbolEqualityComparer.Default.Equals(m, symbol)) Then
+                        Return True
+                    End If
+                    current = current.ContainingNamespace
+                End While
+                Return False
+            End Function
+
             Public Overrides Function VisitQualifiedName(node As CSS.QualifiedNameSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
                 End If
                 Dim left As VB.VisualBasicSyntaxNode = node.Left.Accept(Me)
+                If TypeOf node.Left Is CSS.IdentifierNameSyntax AndAlso Not node.AncestorsAndSelf().OfType(Of CSS.UsingDirectiveSyntax).Any AndAlso TypeOf left Is VBS.SimpleNameSyntax AndAlso Me.IsGlobalNamespaceHiddenByCase(DirectCast(node.Left, CSS.IdentifierNameSyntax)) Then
+                    left = Factory.QualifiedName(Factory.GlobalName(), DirectCast(left, VBS.SimpleNameSyntax))
+                End If
                 Dim right As VB.VisualBasicSyntaxNode = node.Right.Accept(Me)
                 If node.AncestorsAndSelf().OfType(Of CSS.UsingDirectiveSyntax).Any Then
                     Return Factory.QualifiedName(DirectCast(left, VBS.NameSyntax), CType(right, VBS.SimpleNameSyntax))

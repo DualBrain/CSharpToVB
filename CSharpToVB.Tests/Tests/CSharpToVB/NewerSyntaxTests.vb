@@ -20212,6 +20212,106 @@ Public Class Program
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub OverrideGetOnlyAndFieldNamedLikeBackingField()
+            TestConversionCSharpToVisualBasic("namespace dnlib { public class Item { } }
+namespace App.Dnlib
+{
+    public class UsesIt { public dnlib.Item A; }
+}
+namespace Lib { public class Q { } }
+namespace App.Lib2
+{
+    public class Z { public global::Lib.Q Q; }
+}
+public class MethodBase0 { public virtual int Count { get; set; } public virtual System.Collections.Generic.IList<int> Items { get; set; } }
+public class Derived0 : MethodBase0
+{
+    int _count = 3;
+    public override int Count => _count;
+    public override System.Collections.Generic.IList<int> Items => new System.Collections.Generic.List<int>();
+}
+public abstract class StackEntry0
+{
+    public int TreeID { get; }
+    private static int _treeID = 0;
+    protected StackEntry0() { TreeID = _treeID++; }
+}",
+"Namespace dnlib
+
+    Public Class Item
+    End Class
+End Namespace
+
+Namespace App.Dnlib
+
+    Public Class UsesIt
+
+        Public A As Global.dnlib.Item
+    End Class
+End Namespace
+
+Namespace [Lib]
+
+    Public Class Q
+    End Class
+End Namespace
+
+Namespace App.Lib2
+
+    Public Class Z
+
+        Public Q As Global.[Lib].Q
+    End Class
+End Namespace
+
+Public Class MethodBase0
+
+    Public Overridable Property Count As Integer
+
+    Public Overridable Property Items As Collections.Generic.IList(Of Integer)
+End Class
+
+Public Class Derived0
+    Inherits MethodBase0
+
+    Private _count As Integer = 3
+
+    Public Overrides Property Count As Integer
+        Get
+            Return _count
+        End Get
+
+        Set(value As Integer)
+            MyBase.Count = value
+        End Set
+    End Property
+
+    Public Overrides Property Items As Collections.Generic.IList(Of Integer)
+        Get
+            Return New Collections.Generic.List(Of Integer)
+        End Get
+
+        Set(value As Collections.Generic.IList(Of Integer))
+            MyBase.Items = value
+        End Set
+    End Property
+End Class
+
+Public MustInherit Class StackEntry0
+
+    Public ReadOnly Property TreeID As Integer
+
+    Private Shared _treeID1 As Integer = 0
+
+    Protected Sub New()
+        Dim tempVar = _treeID1
+        _treeID1 += 1
+        TreeID = tempVar
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
