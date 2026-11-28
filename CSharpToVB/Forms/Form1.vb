@@ -247,8 +247,19 @@ Partial Public Class Form1
         Me.SetSearchControls()
     End Sub
 
+    ''' <summary>
+    ''' The version without its trailing zeros: v6, v6.1 or v6.1.2.
+    ''' </summary>
+    Private Shared Function ShortVersion(version As Version) As String
+        Dim build As Integer = Math.Max(version.Build, 0)
+        If build <> 0 Then Return $"v{version.Major}.{version.Minor}.{build}"
+        If version.Minor <> 0 Then Return $"v{version.Major}.{version.Minor}"
+        Return $"v{version.Major}"
+    End Function
+
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles Me.Load
         Dim placementRestored As Boolean = Me.RestoreWindowPlacement()
+        Me.StatusStripVersion.Text = ShortVersion(My.Application.Info.Version)
         Me.SplitContainer1.SplitterDistance = Me.SplitContainer1.Height - (Me.SplitContainer1.Panel2.Height + 15)
 
         ' Load all settings

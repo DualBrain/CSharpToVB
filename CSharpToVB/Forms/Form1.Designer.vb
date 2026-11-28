@@ -101,6 +101,7 @@ Partial Class Form1
         Me.StatusStrip1 = New System.Windows.Forms.StatusStrip()
         Me.StatusStripCurrentFileName = New System.Windows.Forms.ToolStripStatusLabel()
         Me.StatusStripSpacer = New System.Windows.Forms.ToolStripStatusLabel()
+        Me.StatusStripVersion = New System.Windows.Forms.ToolStripStatusLabel()
         Me.OpenFileDialog1 = New System.Windows.Forms.OpenFileDialog()
         Me.ProgressPanel1 = New CSharpToVBApp.ProgressPanel()
         Me.ToolTipFileList = New System.Windows.Forms.ToolTip(Me.components)
@@ -732,7 +733,7 @@ Partial Class Form1
         '
         'StatusStrip1
         '
-        Me.StatusStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.StatusStripCurrentFileName, Me.StatusStripSpacer})
+        Me.StatusStrip1.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.StatusStripCurrentFileName, Me.StatusStripSpacer, Me.StatusStripVersion})
         Me.StatusStrip1.Location = New System.Drawing.Point(0, 800)
         Me.StatusStrip1.Name = "StatusStrip1"
         Me.StatusStrip1.SizingGrip = False
@@ -754,6 +755,12 @@ Partial Class Form1
         Me.StatusStripSpacer.Name = "StatusStripSpacer"
         Me.StatusStripSpacer.Size = New System.Drawing.Size(840, 17)
         Me.StatusStripSpacer.Spring = True
+        '
+        'StatusStripVersion
+        '
+        Me.StatusStripVersion.Name = "StatusStripVersion"
+        Me.StatusStripVersion.Size = New System.Drawing.Size(0, 17)
+        Me.StatusStripVersion.TextAlign = System.Drawing.ContentAlignment.MiddleRight
         '
         'OpenFileDialog1
         '
@@ -870,6 +877,7 @@ Partial Class Form1
     Friend WithEvents StatusStrip1 As StatusStrip
     Friend WithEvents StatusStripCurrentFileName As ToolStripStatusLabel
     Friend WithEvents StatusStripSpacer As ToolStripStatusLabel
+    Friend WithEvents StatusStripVersion As ToolStripStatusLabel
     Friend WithEvents ToolTipErrorList As ToolTip
     Friend WithEvents ToolTipFileList As ToolTip
     Friend WithEvents TSFindClearHighlightsButton As ToolStripButton
