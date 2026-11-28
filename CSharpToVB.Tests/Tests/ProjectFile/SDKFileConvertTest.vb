@@ -1592,6 +1592,44 @@ EndGlobal
         End Sub
 
         <Fact>
+        Public Shared Sub ConvertSlnxFileTest()
+            Dim originalSolutionFile As XElement =
+<Solution>
+    <Folder Name="/Solution Items/">
+        <File Path="readme.txt"/>
+    </Folder>
+    <Project Path="src/Library/Library.csproj"/>
+    <Project Path="src/Tests/Tests.csproj">
+        <Build Project="false"/>
+    </Project>
+    <Project Path="tools/Native/Native.vcxproj"/>
+</Solution>
+            Dim tempDirectory As String = Path.Combine(Path.GetTempPath(), "Test" & Guid.NewGuid().ToString())
+            Dim sourceDirectory As String = Path.Combine(tempDirectory, "Source")
+            Dim destinationDirectory As String = Path.Combine(tempDirectory, "Source_vb")
+            Dim originalSolutionFileName As String = Path.Combine(sourceDirectory, "solution.slnx")
+            Dim destinationSolutionFileName As String = Path.Combine(destinationDirectory, "solution.slnx")
+            Try
+                Directory.CreateDirectory(sourceDirectory)
+                originalSolutionFile.Save(originalSolutionFileName)
+                File.WriteAllText(Path.Combine(sourceDirectory, "readme.txt"), "notes")
+                ConvertSlnxFile(originalSolutionFileName, destinationDirectory)
+                Assert.True(IsSolutionFile("solution.slnx"))
+                Assert.True(IsSolutionFile("solution.SLN"))
+                Assert.False(IsSolutionFile("project.csproj"))
+                Dim result As XElement = XElement.Load(destinationSolutionFileName)
+                Dim projectPaths As String() = result.Descendants("Project").Select(Function(p As XElement) p.Attribute("Path").Value).ToArray
+                Assert.Equal({"src/Library/Library.vbproj", "src/Tests/Tests.vbproj", "tools/Native/Native.vcxproj"}, projectPaths)
+                Assert.Equal("false", result.Descendants("Build").Single.Attribute("Project").Value)
+                Assert.Equal("notes", File.ReadAllText(Path.Combine(destinationDirectory, "readme.txt")))
+            Finally
+                If Directory.Exists(tempDirectory) Then
+                    Directory.Delete(tempDirectory, recursive:=True)
+                End If
+            End Try
+        End Sub
+
+        <Fact>
         Public Shared Sub ConvertWebProjectFileTest()
 
             Dim originalProjectFile As XElement =

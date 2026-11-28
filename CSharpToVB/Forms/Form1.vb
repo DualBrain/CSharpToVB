@@ -483,7 +483,7 @@ Partial Public Class Form1
     ''' an empty string when there are several and none was chosen, otherwise the file to convert.
     ''' </returns>
     Private Function FindProjectOrSolution(folderName As String) As String
-        Dim candidates As String() = Directory.GetFiles(folderName, "*.sln")
+        Dim candidates As String() = Directory.GetFiles(folderName, "*.sln").Concat(Directory.GetFiles(folderName, "*.slnx")).ToArray
         If candidates.Length = 0 Then
             candidates = Directory.GetFiles(folderName, "*.csproj")
         End If
@@ -498,7 +498,7 @@ Partial Public Class Form1
                     .CheckFileExists = True
                     .CheckPathExists = True
                     .FileName = ""
-                    .Filter = "C# Project or Solution (*.csproj, *.sln)|*.csproj; *.sln"
+                    .Filter = "C# Project or Solution (*.csproj, *.sln, *.slnx)|*.csproj; *.sln; *.slnx"
                     .FilterIndex = 0
                     .InitialDirectory = folderName
                     .Multiselect = False
@@ -759,7 +759,7 @@ Partial Public Class Form1
             .CheckFileExists = True
             .CheckPathExists = True
             .FileName = ""
-            .Filter = $"C# Project or Solution (*.csproj, *.sln)|*.csproj; *.sln"
+            .Filter = $"C# Project or Solution (*.csproj, *.sln, *.slnx)|*.csproj; *.sln; *.slnx"
             .FilterIndex = 0
             .Multiselect = False
             .ReadOnlyChecked = True

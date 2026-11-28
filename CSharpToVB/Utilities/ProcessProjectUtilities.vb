@@ -53,7 +53,7 @@ Public Module ProcessProjectUtilities
     End Function
 
     Friend Async Function GetManagerAsync(solutionPath As String) As Task(Of AnalyzerManager)
-        If solutionPath.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) Then
+        If IsSolutionFile(solutionPath) Then
             Return Await Task.Run(Function() New AnalyzerManager(solutionPath)).ConfigureAwait(True)
         End If
         Return Await Task.Run(Function() New AnalyzerManager()).ConfigureAwait(True)
@@ -227,7 +227,7 @@ Public Module ProcessProjectUtilities
             mainForm.UpdateProgress("")
 
             Dim prompt As String = "Conversion stopped."
-            If fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) Then
+            If IsSolutionFile(fileName) Then
                 mainForm.MenuFileLastSolution.Enabled = True
                 My.Settings.LastSolution = fileName
                 mainForm.MenuFileLastSolution.Text = $"Last Solution - {fileName}"
@@ -275,7 +275,11 @@ Public Module ProcessProjectUtilities
                         Exit For
                     End If
                 Next
-                ConvertSolutionFile(fileName, saveSolutionRoot, results.projectsToBeAdded)
+                If fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase) Then
+                    ConvertSlnxFile(fileName, saveSolutionRoot)
+                Else
+                    ConvertSolutionFile(fileName, saveSolutionRoot, results.projectsToBeAdded)
+                End If
                 If prompt.Length > 0 Then
                     ThemedMsgBox(prompt,
                            MsgBoxStyle.OkOnly Or If(prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase), MsgBoxStyle.Critical, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,

@@ -116,7 +116,7 @@ Public Module FilePathExtensions
         Debug.Assert(Directory.Exists(sourceRoot), $"{dirOrFileToBeTranslated} does Not exist")
 
         While systemRootDirectory <> currentDirectory
-            If Directory.GetFiles(currentDirectory, "*.sln").Any Then
+            If Directory.GetFiles(currentDirectory, "*.sln").Any OrElse Directory.GetFiles(currentDirectory, "*.slnx").Any Then
                 sourceRoot = Directory.GetParent(currentDirectory).FullName
                 Exit While
             End If

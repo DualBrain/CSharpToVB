@@ -4,6 +4,7 @@
 
 Imports System.IO
 Imports System.Text
+Imports System.Xml.Linq
 
 Public Module ConvertSolutionFileUtilities
 
@@ -111,6 +112,56 @@ Public Module ConvertSolutionFileUtilities
         End While
         Return Nothing
     End Function
+
+    ''' <summary>
+    ''' True for a solution file, in either the .sln or the .slnx format.
+    ''' </summary>
+    Public Function IsSolutionFile(fileName As String) As Boolean
+        Return fileName.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) OrElse
+               fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ''' <summary>
+    ''' Converts a solution file in the .slnx format. Its projects are listed by path, so the C# projects are
+    ''' pointed at the Visual Basic projects that take their place, and the solution items are copied.
+    ''' </summary>
+    Public Sub ConvertSlnxFile(solutionFilePath As String, saveSolutionRoot As String, Optional testing As Boolean = False)
+        If String.IsNullOrWhiteSpace(solutionFilePath) Then
+            Throw New ArgumentException($"'{NameOf(solutionFilePath)}' cannot be null or whitespace", NameOf(solutionFilePath))
+        End If
+
+        If String.IsNullOrEmpty(saveSolutionRoot) Then
+            Throw New ArgumentException($"'{NameOf(saveSolutionRoot)}' cannot be null or empty", NameOf(saveSolutionRoot))
+        End If
+
+        If Not File.Exists(solutionFilePath) Then
+            Throw New IOException($"Solution file '{solutionFilePath}' is missing in {NameOf(ConvertSlnxFile)}")
+        End If
+
+        Dim solution As XDocument = XDocument.Load(solutionFilePath, LoadOptions.PreserveWhitespace)
+        For Each project As XElement In solution.Descendants("Project")
+            Dim projectPath As XAttribute = project.Attribute("Path")
+            If projectPath IsNot Nothing AndAlso projectPath.Value.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) Then
+                projectPath.Value = Path.ChangeExtension(projectPath.Value, ".vbproj")
+            End If
+        Next
+        If Not testing Then
+            For Each solutionItem As XElement In solution.Descendants("File")
+                Dim fileName As String = solutionItem.Attribute("Path")?.Value
+                If String.IsNullOrWhiteSpace(fileName) Then
+                    Continue For
+                End If
+                Dim sourceFileFullPath As String = Path.Combine(Path.GetDirectoryName(solutionFilePath), fileName)
+                If File.Exists(sourceFileFullPath) Then
+                    Dim destinationFileFullPath As String = Path.Combine(saveSolutionRoot, fileName)
+                    Directory.CreateDirectory(Path.GetDirectoryName(destinationFileFullPath))
+                    File.Copy(sourceFileFullPath, destinationFileFullPath, overwrite:=True)
+                End If
+            Next
+        End If
+        Directory.CreateDirectory(saveSolutionRoot)
+        solution.Save(Path.Combine(saveSolutionRoot, Path.GetFileName(solutionFilePath)))
+    End Sub
 
     Public Sub ConvertSolutionFile(solutionFilePath As String, saveSolutionRoot As String, projectsToBeAdded As List(Of String), Optional testing As Boolean = False)
         If String.IsNullOrWhiteSpace(solutionFilePath) Then

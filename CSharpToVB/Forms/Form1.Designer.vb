@@ -822,7 +822,7 @@ Partial Class Form1
         Me.ConversionInput.Size = New System.Drawing.Size(948, 708)
         Me.ConversionInput.TabIndex = 0
         Me.ConversionInput.Text = ""
-        Me.ConversionInput.Watermark = "C#"
+        Me.ConversionInput.Watermark = "C# →"
         Me.ConversionInput.WordWrap = False
         '
         'LineNumbersForConversionInput
