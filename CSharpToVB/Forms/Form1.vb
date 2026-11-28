@@ -530,78 +530,86 @@ Partial Public Class Form1
     End Function
 
     Private Async Sub MenuFileOpenFolder_Click(sender As Object, e As EventArgs) Handles MenuFileOpenFolder.Click
-        Me.MenuFileOpenFolder.Enabled = False
-        Me.StatusStripCurrentFileName.Text = ""
         Dim sourceFolderName As String
-        Dim solutionSavePath As String
         Using browseFolderDialog As New FolderBrowserDialog
             With browseFolderDialog
                 .Description = $"Select folder to convert..."
                 .SelectedPath = My.Settings.DefaultProjectDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
                 .ShowNewFolderButton = False
                 If .ShowDialog(Me) <> DialogResult.OK Then
-                    Me.MenuFileOpenFolder.Enabled = True
                     Exit Sub
                 End If
                 sourceFolderName = .SelectedPath
-                ' a folder that holds a project or solution is converted through it, so that its references and frameworks are used
-                Dim projectOrSolution As String = If(Directory.Exists(sourceFolderName), Me.FindProjectOrSolution(sourceFolderName), Nothing)
-                If projectOrSolution IsNot Nothing Then
-                    Me.MenuFileOpenFolder.Enabled = True
-                    If projectOrSolution.Length > 0 Then
-                        Me.StatusStripCurrentFileName.Text = $"Found {Path.GetFileName(projectOrSolution)}, converting it as a project"
-                        ProcessProjectOrSolutionAsync(Me, projectOrSolution)
-                    End If
-                    Exit Sub
-                End If
-                Dim fullFolderPath As (SolutionRoot As String, ProjectRelativePath As String) = Me.GetSavePath(.SelectedPath, promptIfDirExists:=True)
-                solutionSavePath = Path.Combine(fullFolderPath.SolutionRoot, fullFolderPath.ProjectRelativePath)
             End With
         End Using
-        If Not Directory.Exists(sourceFolderName) Then
-            ThemedMsgBox($"{sourceFolderName} is not a directory.",
-                   MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
-                   Title:="Convert C# to Visual Basic")
-            Me.MenuFileOpenFolder.Enabled = True
-            Exit Sub
-        End If
-        If String.IsNullOrWhiteSpace(solutionSavePath) Then
-            ThemedMsgBox($"Conversion aborted.",
-                   MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
-                   Title:="Convert C# to Visual Basic")
-            Me.MenuFileOpenFolder.Enabled = True
-            Exit Sub
-        End If
-        Dim lastFileNameWithPath As String = Me.AskToResumeFolderConversion(sourceFolderName)
-        Dim stats As New ProcessingStats(lastFileNameWithPath)
-        ' Create new stopwatch
-        Dim prompt As String
-        SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
-        Me.ProgressPanel1.Title = "Converting folder"
-
-        If Await ProcessFilesAsync(Me,
-                                   sourceFolderName,
-                                   solutionSavePath,
-                                   sourceLanguageExtension:="cs",
-                                   stats,
-                                   cancelToken:=_cancellationTokenSource.Token
-                                  ).ConfigureAwait(True) Then
-            stats._elapsedTimer.Stop()
-            If _cancellationTokenSource.Token.IsCancellationRequested Then
-                prompt = $"Conversion canceled, {stats.FilesProcessed} files completed successfully."
-            Else
-                prompt = $"Conversion completed, {stats.FilesProcessed} files completed, with {My.Settings.IgnoreFileList.Count} files ignored, in {stats._elapsedTimer.Elapsed:hh\:mm\:ss}."
-            End If
-        Else
-            stats._elapsedTimer.Stop()
-            prompt = "Conversion stopped."
-        End If
-        ThemedMsgBox(prompt,
-               MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
-               Title:="Convert C# To Visual Basic")
-        Me.MenuFileOpenFolder.Enabled = True
-        SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+        Await Me.ConvertFolderAsync(sourceFolderName)
     End Sub
+
+    ''' <summary>
+    ''' Converts a folder, through the project or solution it holds when it has one,
+    ''' otherwise file by file. Used by the Open Folder menu and by dropping a folder.
+    ''' </summary>
+    Private Async Function ConvertFolderAsync(sourceFolderName As String) As Task
+        If Not Me.MenuFileOpenFolder.Enabled OrElse Me.ProgressPanel1.IsBusy Then
+            Exit Function
+        End If
+        Me.MenuFileOpenFolder.Enabled = False
+        Me.StatusStripCurrentFileName.Text = ""
+        Try
+            If Not Directory.Exists(sourceFolderName) Then
+                ThemedMsgBox($"{sourceFolderName} is not a directory.",
+                       MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
+                       Title:="Convert C# to Visual Basic")
+                Exit Function
+            End If
+            ' a folder that holds a project or solution is converted through it, so that its references and frameworks are used
+            Dim projectOrSolution As String = Me.FindProjectOrSolution(sourceFolderName)
+            If projectOrSolution IsNot Nothing Then
+                If projectOrSolution.Length > 0 Then
+                    Me.StatusStripCurrentFileName.Text = $"Found {Path.GetFileName(projectOrSolution)}, converting it as a project"
+                    ProcessProjectOrSolutionAsync(Me, projectOrSolution)
+                End If
+                Exit Function
+            End If
+            Dim fullFolderPath As (SolutionRoot As String, ProjectRelativePath As String) = Me.GetSavePath(sourceFolderName, promptIfDirExists:=True)
+            Dim solutionSavePath As String = Path.Combine(fullFolderPath.SolutionRoot, fullFolderPath.ProjectRelativePath)
+            If String.IsNullOrWhiteSpace(solutionSavePath) Then
+                ThemedMsgBox($"Conversion aborted.",
+                       MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground,
+                       Title:="Convert C# to Visual Basic")
+                Exit Function
+            End If
+            Dim lastFileNameWithPath As String = Me.AskToResumeFolderConversion(sourceFolderName)
+            Dim stats As New ProcessingStats(lastFileNameWithPath)
+            Dim prompt As String
+            SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
+            Me.ProgressPanel1.Title = "Converting folder"
+
+            If Await ProcessFilesAsync(Me,
+                                       sourceFolderName,
+                                       solutionSavePath,
+                                       sourceLanguageExtension:="cs",
+                                       stats,
+                                       cancelToken:=_cancellationTokenSource.Token
+                                      ).ConfigureAwait(True) Then
+                stats._elapsedTimer.Stop()
+                If _cancellationTokenSource.Token.IsCancellationRequested Then
+                    prompt = $"Conversion canceled, {stats.FilesProcessed} files completed successfully."
+                Else
+                    prompt = $"Conversion completed, {stats.FilesProcessed} files completed, with {My.Settings.IgnoreFileList.Count} files ignored, in {stats._elapsedTimer.Elapsed:hh\:mm\:ss}."
+                End If
+            Else
+                stats._elapsedTimer.Stop()
+                prompt = "Conversion stopped."
+            End If
+            ThemedMsgBox(prompt,
+                   MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
+                   Title:="Convert C# To Visual Basic")
+            SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+        Finally
+            Me.MenuFileOpenFolder.Enabled = True
+        End Try
+    End Function
 
     ''' <summary>
     ''' When the last file converted is in the folder, asks whether to carry on from it.
@@ -822,7 +830,8 @@ Partial Public Class Form1
 
     ''' <summary>
     ''' What a dropped file is for: a C# file is loaded into the editor, a project or solution
-    ''' (or a folder that holds one) is converted. Anything else is not taken.
+    ''' is converted, and so is a folder, through the project or solution it holds or file by file.
+    ''' Nothing is asked here, since this also runs while the item is dragged over the window.
     ''' </summary>
     Private Function GetDroppedItem(e As DragEventArgs) As String
         If Me.ProgressPanel1.IsBusy Then
@@ -834,8 +843,7 @@ Partial Public Class Form1
         End If
         Dim item As String = dropped(0)
         If Directory.Exists(item) Then
-            Dim found As String = Me.FindProjectOrSolution(item)
-            Return If(String.IsNullOrEmpty(found), Nothing, found)
+            Return item
         End If
         If item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) OrElse
            item.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) OrElse
@@ -870,7 +878,9 @@ Partial Public Class Form1
             End If
             Exit Sub
         End If
-        If item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) Then
+        If Directory.Exists(item) Then
+            Await Me.ConvertFolderAsync(item)
+        ElseIf item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) Then
             OpenSourceFile(Me, item)
             ' a dropped file replaces the whole snippet, so it is converted and copied as a paste of a whole snippet is
             If Me.ConversionInput.TextLength > 0 Then
