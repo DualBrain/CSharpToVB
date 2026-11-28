@@ -20628,6 +20628,62 @@ Public Class Finder
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub DelegatePropertyInvocationAndBranchesOfOtherTypes()
+            TestConversionCSharpToVisualBasic("using System;
+public class Base1 { }
+public class A1 : Base1 { }
+public class B1 : Base1 { }
+public class WalkData
+{
+    public Func<int, WalkData, bool>? Visitor { get; init; }
+    public Func<int, bool> Plain;
+}
+public class Walker
+{
+    private readonly WalkData _data = new WalkData();
+    public bool Visit(int use) { return _data.Visitor!(use, _data); }
+    public bool VisitPlain(int use) { return _data.Plain(use); }
+    public Base1 Pick(bool b) => b ? new A1() : new B1();
+}",
+"Public Class Base1
+End Class
+
+Public Class A1
+    Inherits Base1
+
+End Class
+
+Public Class B1
+    Inherits Base1
+
+End Class
+
+Public Class WalkData
+
+    Public Property Visitor As Func(Of Integer, WalkData, Boolean)
+
+    Public Plain As Func(Of Integer, Boolean)
+End Class
+
+Public Class Walker
+
+    Private ReadOnly _data As New WalkData
+
+    Public Function Visit(use As Integer) As Boolean
+        Return _data.Visitor(use, _data)
+    End Function
+
+    Public Function VisitPlain(use As Integer) As Boolean
+        Return _data.Plain(use)
+    End Function
+
+    Public Function Pick(b As Boolean) As Base1
+        Return If(b, CType(New A1, Base1), New B1)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

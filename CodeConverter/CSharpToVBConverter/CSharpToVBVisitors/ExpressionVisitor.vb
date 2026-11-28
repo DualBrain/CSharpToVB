@@ -1978,6 +1978,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             whenFalse = Factory.CTypeExpression(NothingExpression, resultType.ConvertToType).WithTriviaFrom(whenFalse)
                         End If
                     End If
+                    ' If(b, New A, New B) has no common type in VB, a branch is converted to the type the conditional has
+                    If whenTrue IsNot Nothing AndAlso whenFalse IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Not TypeOf whenTrue Is CTypeExpressionSyntax Then
+                        Dim typeOfTrue As ITypeSymbol = _semanticModel.GetTypeInfo(csWhenTrue).Type
+                        Dim typeOfFalse As ITypeSymbol = _semanticModel.GetTypeInfo(csWhenFalse).Type
+                        Dim typeOfBoth As ITypeSymbol = If(_semanticModel.GetTypeInfo(node).Type, _semanticModel.GetTypeInfo(node).ConvertedType)
+                        If typeOfTrue IsNot Nothing AndAlso typeOfFalse IsNot Nothing AndAlso typeOfBoth IsNot Nothing AndAlso
+                           typeOfTrue.IsReferenceType AndAlso typeOfFalse.IsReferenceType AndAlso typeOfBoth.IsReferenceType AndAlso
+                           typeOfTrue.TypeKind <> TypeKind.Error AndAlso typeOfFalse.TypeKind <> TypeKind.Error AndAlso typeOfBoth.TypeKind <> TypeKind.Error AndAlso
+                           Not SymbolEqualityComparer.Default.Equals(typeOfTrue, typeOfFalse) AndAlso Not SymbolEqualityComparer.Default.Equals(typeOfTrue, typeOfBoth) Then
+                            whenTrue = Factory.CTypeExpression(whenTrue.WithoutTrivia, typeOfBoth.ConvertToType.WithoutTrivia).WithTriviaFrom(whenTrue)
+                        End If
+                    End If
                     Return Factory.TernaryConditionalExpression(
                     ifKeywordWithTrivia,
                     openParenToken,
@@ -2694,8 +2706,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End Select
                 End If
                 Dim methodInfo As TypeInfo = _semanticModel.GetTypeInfo(node.Expression)
-                ' VB reads Prop(x) as an indexer call, so a property that returns a delegate needs an empty argument list first
-                If methodInfo.Type?.Name = "Func" AndAlso TypeOf _semanticModel.GetSymbolInfo(node.Expression).Symbol Is IPropertySymbol Then
+                ' VB reads Prop() as the call of the getter, so a property that returns a delegate takes a second empty argument list to invoke it (with arguments they apply to the delegate)
+                If methodInfo.Type?.Name = "Func" AndAlso node.ArgumentList.Arguments.Count = 0 AndAlso TypeOf _semanticModel.GetSymbolInfo(node.Expression).Symbol Is IPropertySymbol Then
                     Return Factory.InvocationExpression(invocationExpression.WithoutTrailingTrivia, Factory.ArgumentList()).WithTrailingTrivia(newTrailingTrivia)
                 End If
                 Return invocationExpression.WithTrailingTrivia(newTrailingTrivia)
