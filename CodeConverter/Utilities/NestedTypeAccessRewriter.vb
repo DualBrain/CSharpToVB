@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -33,6 +33,61 @@ Friend Class NestedTypeAccessRewriter
             result = node.ReplaceToken(first, first.WithLeadingTrivia(Factory.TriviaList()))
         End If
         Return setModifiers(result, getModifiers(result).Insert(0, privateToken))
+    End Function
+
+    ''' <summary>Members of an interface are public, VB does not accept the modifier there.</summary>
+    Private Shared Function IsInInterface(node As VisualBasicSyntaxNode) As Boolean
+        Return TypeOf node.Parent Is InterfaceBlockSyntax
+    End Function
+
+    Private Shared Function WithoutPublic(modifiers As SyntaxTokenList) As SyntaxTokenList
+        Dim publicToken As SyntaxToken = modifiers.FirstOrDefault(Function(m As SyntaxToken) m.IsKind(SyntaxKind.PublicKeyword))
+        If publicToken.IsKind(SyntaxKind.None) Then
+            Return modifiers
+        End If
+        Dim index As Integer = modifiers.IndexOf(publicToken)
+        Dim result As SyntaxTokenList = modifiers.RemoveAt(index)
+        If index < result.Count Then
+            ' what came before the removed token stays in front of the next one
+            result = result.Replace(result(index), result(index).WithLeadingTrivia(publicToken.LeadingTrivia))
+        End If
+        Return result
+    End Function
+
+    ''' <summary>NotOverridable is for a member that can be overridden further, a class that can't be inherited has none of those.</summary>
+    Private Shared Function WithoutNotOverridableInSealedClass(node As VisualBasicSyntaxNode, modifiers As SyntaxTokenList) As SyntaxTokenList
+        Dim sealedToken As SyntaxToken = modifiers.FirstOrDefault(Function(m As SyntaxToken) m.IsKind(SyntaxKind.NotOverridableKeyword))
+        Dim container As ClassBlockSyntax = TryCast(node.Parent?.Parent, ClassBlockSyntax)
+        If sealedToken.IsKind(SyntaxKind.None) OrElse container Is Nothing OrElse Not container.ClassStatement.Modifiers.Any(SyntaxKind.NotInheritableKeyword) Then
+            Return modifiers
+        End If
+        Return WithoutToken(modifiers, sealedToken)
+    End Function
+
+    Private Shared Function WithoutToken(modifiers As SyntaxTokenList, token As SyntaxToken) As SyntaxTokenList
+        Dim index As Integer = modifiers.IndexOf(token)
+        Dim result As SyntaxTokenList = modifiers.RemoveAt(index)
+        If index < result.Count Then
+            result = result.Replace(result(index), result(index).WithLeadingTrivia(token.LeadingTrivia))
+        End If
+        Return result
+    End Function
+
+    Public Overrides Function VisitMethodStatement(node As MethodStatementSyntax) As SyntaxNode
+        Dim visited As MethodStatementSyntax = DirectCast(MyBase.VisitMethodStatement(node), MethodStatementSyntax)
+        visited = visited.WithModifiers(WithoutNotOverridableInSealedClass(node, visited.Modifiers))
+        If IsInInterface(node) Then
+            Return visited.WithModifiers(WithoutPublic(visited.Modifiers))
+        End If
+        Return visited
+    End Function
+
+    Public Overrides Function VisitEventStatement(node As EventStatementSyntax) As SyntaxNode
+        Dim visited As EventStatementSyntax = DirectCast(MyBase.VisitEventStatement(node), EventStatementSyntax)
+        If IsInInterface(node) Then
+            Return visited.WithModifiers(WithoutPublic(visited.Modifiers))
+        End If
+        Return visited
     End Function
 
     Public Overrides Function VisitClassStatement(node As ClassStatementSyntax) As SyntaxNode
@@ -77,6 +132,10 @@ Friend Class NestedTypeAccessRewriter
 
     Public Overrides Function VisitPropertyStatement(node As PropertyStatementSyntax) As SyntaxNode
         Dim visited As PropertyStatementSyntax = DirectCast(MyBase.VisitPropertyStatement(node), PropertyStatementSyntax)
+        visited = visited.WithModifiers(WithoutNotOverridableInSealedClass(node, visited.Modifiers))
+        If IsInInterface(node) Then
+            Return visited.WithModifiers(WithoutPublic(visited.Modifiers))
+        End If
         If node.HasAnnotation(PrivateByDefault) AndAlso NeedsPrivate(node, node.Modifiers) AndAlso Not node.Modifiers.Any(SyntaxKind.OverridesKeyword) Then
             Return WithPrivate(visited, visited.AttributeLists, Function(n) n.Modifiers, Function(n, m) n.WithModifiers(m))
         End If

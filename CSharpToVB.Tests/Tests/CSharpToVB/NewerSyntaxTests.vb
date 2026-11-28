@@ -908,11 +908,8 @@ End Structure")
 }",
 "Public Class C
 
-    Private _x As Integer
-
     Public Sub New(x As Integer)
-        _x = x
-        Me.Y = _x
+        Me.Y = x
     End Sub
 
     Public ReadOnly Property Y As Integer
@@ -4000,12 +3997,12 @@ public class NullCondAssign59
 
     Public Property Name As String
 
-    Public Arr As Integer?()
+    Public Arr As Integer()
 End Class
 
 Public Class NullCondAssign59
 
-    Public Sub M(n As Node59, a As Integer?())
+    Public Sub M(n As Node59, a As Integer())
         If n IsNot Nothing Then n.V = 5
         If n IsNot Nothing Then n.[Next] = New Node59
         If n IsNot Nothing Then n.Name = ""x""
@@ -4291,13 +4288,9 @@ End Class")
 }",
 "Public Structure Vec49
 
-    Private m_x As Double
-    Private m_y As Double
     Public Sub New(x As Double, y As Double)
-        m_x = x
-        m_y = y
-        Me.X = m_x
-        Me.Y = m_y
+        Me.X = x
+        Me.Y = y
     End Sub
     Public Property X As Double
     Public Property Y As Double
@@ -19968,8 +19961,8 @@ Public Class Person
     Public Sub New(name As String, age As Integer)
         m_name = name
         m_age = age
-        Me.Name = m_name
-        Me.Age = m_age
+        Me.Name = name
+        Me.Age = age
     End Sub
 
     Public ReadOnly Property Name As String
@@ -19988,16 +19981,10 @@ End Class
 Public Class Student
     Inherits Person
 
-    Private _name As String
-
-    Private _age As Integer
-
     Private m_school As String
 
     Public Sub New(name As String, age As Integer, school As String)
         MyBase.New(name, age)
-        _name = name
-        _age = age
         m_school = school
     End Sub
 
@@ -20010,13 +19997,9 @@ End Class
 
 Public Structure Vec
 
-    Private m_x As Double
-    Private m_y As Double
     Public Sub New(x As Double, y As Double)
-        m_x = x
-        m_y = y
-        Me.X = m_x
-        Me.Y = m_y
+        Me.X = x
+        Me.Y = y
     End Sub
     Public ReadOnly Property X As Double
     Public ReadOnly Property Y As Double

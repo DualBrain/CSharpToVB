@@ -75,20 +75,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitNullableType(node As CSS.NullableTypeSyntax) As VB.VisualBasicSyntaxNode
                 Dim elementType As VB.VisualBasicSyntaxNode = node.ElementType.Accept(Me)
-                Dim arrayType As VBS.ArrayTypeSyntax = TryCast(elementType, VBS.ArrayTypeSyntax)
-                If arrayType IsNot Nothing Then
-                    Dim arrayElementType As VBS.TypeSyntax = arrayType.ElementType
-                    Dim elementTypeStr As String = arrayElementType.ToString
-                    If elementTypeStr.EndsWith("?"c, StringComparison.OrdinalIgnoreCase) Then
-                        arrayElementType = Factory.ParseTypeName(elementTypeStr.TrimEnd("?"c))
-                    End If
-                    If s_referenceTypes.Contains(elementTypeStr, StringComparer.OrdinalIgnoreCase) Then
-                        Return Factory.ArrayType(arrayElementType,
-                                                 arrayType.RankSpecifiers).WithConvertedTriviaFrom(node)
-
-                    End If
-                    Return Factory.ArrayType(Factory.NullableType(arrayElementType),
-                                             arrayType.RankSpecifiers).WithConvertedTriviaFrom(node)
+                If TypeOf elementType Is VBS.ArrayTypeSyntax Then
+                    ' T[]? is an array that may be missing, an array is a reference type and VB does not mark those
+                    Return elementType.WithConvertedTriviaFrom(node)
                 End If
                 Dim elementTypeInfo As ITypeSymbol = _semanticModel.GetTypeInfo(node.ElementType).Type
                 If elementTypeInfo IsNot Nothing AndAlso elementTypeInfo.TypeKind <> TypeKind.Error Then

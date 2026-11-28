@@ -32,11 +32,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitAttributeArgument(node As CSS.AttributeArgumentSyntax) As VB.VisualBasicSyntaxNode
                 Dim name As VBS.NameColonEqualsSyntax = Nothing
                 If node.NameColon IsNot Nothing Then
-                    name = Factory.NameColonEquals(DirectCast(node.NameColon.Name.Accept(Me), VBS.IdentifierNameSyntax))
-                    ' HACK for VB Error
-                    If name.ToString = "[error]:=" Then
-                        name = Nothing
-                    End If
+                    ' VB reads name:= in an attribute as setting a property or field, an argument of the constructor is given by its place
+                    name = Nothing
                 ElseIf node.NameEquals IsNot Nothing Then
                     name = Factory.NameColonEquals(DirectCast(node.NameEquals.Name.Accept(Me), VBS.IdentifierNameSyntax))
                 End If

@@ -339,14 +339,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         ' it only matters when the member is used by its simple name next to the variable
                         Dim owner As SyntaxNode = symbol.ContainingSymbol?.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax
-                        Return owner IsNot Nothing AndAlso owner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
+                        Return owner IsNot Nothing AndAlso owner.SyntaxTree Is _semanticModel.SyntaxTree AndAlso owner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
                             Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText.Equals(m.Name, StringComparison.Ordinal) AndAlso
                                                                     SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol, m))
                     End Function)
                 If Not clashes Then
                     ' a type used by its simple name next to the variable is hidden by it, Color.Red is read as a member of the parameter color
                     Dim typeOwner As SyntaxNode = symbol.ContainingSymbol?.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax
-                    clashes = typeOwner IsNot Nothing AndAlso typeOwner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
+                    clashes = typeOwner IsNot Nothing AndAlso typeOwner.SyntaxTree Is _semanticModel.SyntaxTree AndAlso typeOwner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
                         Function(n As CSS.IdentifierNameSyntax) String.Equals(n.Identifier.ValueText, symbol.Name, StringComparison.OrdinalIgnoreCase) AndAlso
                                                                 Not String.Equals(n.Identifier.ValueText, symbol.Name, StringComparison.Ordinal) AndAlso
                                                                 TypeOf _semanticModel.GetSymbolInfo(n).Symbol Is INamedTypeSymbol)
@@ -585,6 +585,42 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return parameter
             End Function
 
+            ''' <summary>
+            ''' Greater than zero while an initializer is converted to be written in the constructor.
+            ''' </summary>
+            Private _primaryInitializerDepth As Integer
+
+            Private ReadOnly _primaryParameterNames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
+
+            Friend Function InitializerUsesPrimaryConstructorParameter(initializer As CSS.EqualsValueClauseSyntax) As Boolean
+                Return initializer IsNot Nothing AndAlso
+                       initializer.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(Function(i As CSS.IdentifierNameSyntax) Me.GetPrimaryConstructorParameter(i) IsNot Nothing)
+            End Function
+
+            ''' <summary>
+            ''' Whether a member of the type reads the parameter other than in an initializer, which is where the parameter has to be kept in a field.
+            ''' </summary>
+            Private Function IsPrimaryConstructorParameterCaptured(node As CSS.TypeDeclarationSyntax, parameter As IParameterSymbol) As Boolean
+                If parameter Is Nothing Then
+                    Return True
+                End If
+                For Each member As CSS.MemberDeclarationSyntax In node.Members
+                    For Each identifier As CSS.IdentifierNameSyntax In member.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)
+                        If Not SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(identifier).Symbol, parameter) Then
+                            Continue For
+                        End If
+                        Dim holder As CSS.EqualsValueClauseSyntax = identifier.Ancestors().OfType(Of CSS.EqualsValueClauseSyntax).FirstOrDefault
+                        Dim isMovedInitializer As Boolean = holder IsNot Nothing AndAlso
+                            ((TypeOf holder.Parent Is CSS.VariableDeclaratorSyntax AndAlso TypeOf holder.Parent.Parent?.Parent Is CSS.FieldDeclarationSyntax AndAlso Not DirectCast(holder.Parent.Parent.Parent, CSS.FieldDeclarationSyntax).Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not DirectCast(holder.Parent.Parent.Parent, CSS.FieldDeclarationSyntax).Modifiers.Any(CS.SyntaxKind.ConstKeyword)) OrElse
+                             (TypeOf holder.Parent Is CSS.PropertyDeclarationSyntax AndAlso Not DirectCast(holder.Parent, CSS.PropertyDeclarationSyntax).Modifiers.Any(CS.SyntaxKind.StaticKeyword)))
+                        If Not isMovedInitializer Then
+                            Return True
+                        End If
+                    Next
+                Next
+                Return False
+            End Function
+
             Private Function PropertyInitializerUsesPrimaryConstructorParameter(node As CSS.PropertyDeclarationSyntax) As Boolean
                 Return node.Initializer IsNot Nothing AndAlso
                        node.Initializer.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(Function(i As CSS.IdentifierNameSyntax) Me.GetPrimaryConstructorParameter(i) IsNot Nothing)
@@ -621,8 +657,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     constructorStatements = constructorStatements.Add(Factory.ExpressionStatement(baseNew))
                 End If
 
-                For Each vbParameter As VBS.ParameterSyntax In vbParameters.Parameters
+                For Each parameterEntry As IndexClass(Of VBS.ParameterSyntax) In vbParameters.Parameters.WithIndex
+                    Dim vbParameter As VBS.ParameterSyntax = parameterEntry.Value
                     Dim parameterName As String = vbParameter.Identifier.Identifier.ValueText
+                    Dim csParameterSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(csParameters.Parameters(parameterEntry.Index))
+                    If csParameterSymbol IsNot Nothing Then
+                        _primaryParameterNames(csParameterSymbol) = parameterName
+                    End If
+                    If Not Me.IsPrimaryConstructorParameterCaptured(node, TryCast(_semanticModel.GetDeclaredSymbol(csParameters.Parameters(parameterEntry.Index)), IParameterSymbol)) Then
+                        Continue For
+                    End If
                     Dim fieldName As String = PrimaryConstructorFieldName(parameterName, TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol))
                     Dim asClause As VBS.SimpleAsClauseSyntax = TryCast(vbParameter.AsClause, VBS.SimpleAsClauseSyntax)
                     Dim declarator As VBS.VariableDeclaratorSyntax = Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(Factory.Identifier(fieldName))),
@@ -640,19 +684,32 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' VB runs property initializers before the constructor body, so those that use a parameter are assigned in the constructor.
                 For Each propertyNode As CSS.PropertyDeclarationSyntax In node.Members.OfType(Of CSS.PropertyDeclarationSyntax)
                     If Me.PropertyInitializerUsesPrimaryConstructorParameter(propertyNode) Then
+                        _primaryInitializerDepth += 1
+                        Dim propertyValue As VBS.ExpressionSyntax = DirectCast(propertyNode.Initializer.Value.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia
+                        _primaryInitializerDepth -= 1
                         constructorStatements = constructorStatements.Add(Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
                                                                                                       Factory.SimpleMemberAccessExpression(MeExpression, Factory.IdentifierName(propertyNode.Identifier.ValueText)),
                                                                                                       EqualsToken,
-                                                                                                      DirectCast(propertyNode.Initializer.Value.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia))
+                                                                                                      propertyValue))
                     End If
                 Next
-                ' VB runs field initializers before the constructor body, so an initializer that uses a parameter would see an unassigned field.
-                Dim initializerUsesParameter As Boolean = node.Members.OfType(Of CSS.BaseFieldDeclarationSyntax).Any(
-                    Function(f As CSS.BaseFieldDeclarationSyntax) f.DescendantNodes().OfType(Of CSS.EqualsValueClauseSyntax).Any(
-                        Function(v As CSS.EqualsValueClauseSyntax) v.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(Function(i As CSS.IdentifierNameSyntax) Me.GetPrimaryConstructorParameter(i) IsNot Nothing)))
-                If initializerUsesParameter Then
-                    result(0) = result(0).WithPrependedLeadingTrivia(Factory.CommentTrivia("' TODO: a member initializer uses a primary constructor parameter. In VB it runs before the constructor body, move it into the constructor."), VbEolTrivia)
-                End If
+                ' the same goes for fields, whose initializers are left out where the field is declared
+                For Each fieldNode As CSS.FieldDeclarationSyntax In node.Members.OfType(Of CSS.FieldDeclarationSyntax)
+                    If fieldNode.Modifiers.Any(CS.SyntaxKind.StaticKeyword) OrElse fieldNode.Modifiers.Any(CS.SyntaxKind.ConstKeyword) Then
+                        Continue For
+                    End If
+                    For Each variable As CSS.VariableDeclaratorSyntax In fieldNode.Declaration.Variables
+                        If Me.InitializerUsesPrimaryConstructorParameter(variable.Initializer) Then
+                            _primaryInitializerDepth += 1
+                            Dim fieldValue As VBS.ExpressionSyntax = DirectCast(variable.Initializer.Value.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia
+                            _primaryInitializerDepth -= 1
+                            constructorStatements = constructorStatements.Add(Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement,
+                                                                                                          Factory.SimpleMemberAccessExpression(MeExpression, Factory.IdentifierName(Me.GenerateSafeVbToken(variable.Identifier, variable))),
+                                                                                                          EqualsToken,
+                                                                                                          fieldValue))
+                        End If
+                    Next
+                Next
                 result.Add(Factory.ConstructorBlock(Factory.SubNewStatement(attributeLists:=Nothing,
                                                                             modifiers:=Factory.TokenList(PublicKeyword),
                                                                             vbParameters.WithoutTrivia
@@ -745,6 +802,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return aliasedType.ConvertToType().WithConvertedTriviaFrom(node)
                 End If
                 Dim primaryConstructorParameter As IParameterSymbol = Me.GetPrimaryConstructorParameter(node)
+                If primaryConstructorParameter IsNot Nothing AndAlso _primaryInitializerDepth > 0 Then
+                    ' an initializer that is written in the constructor reads the parameter itself
+                    Dim parameterVbName As String = Nothing
+                    If _primaryParameterNames.TryGetValue(primaryConstructorParameter, parameterVbName) Then
+                        Return Factory.IdentifierName(Factory.Identifier(parameterVbName).WithConvertedTriviaFrom(node.Identifier))
+                    End If
+                End If
                 If primaryConstructorParameter IsNot Nothing Then
                     Return Factory.IdentifierName(Factory.Identifier(PrimaryConstructorFieldName(primaryConstructorParameter.Name, primaryConstructorParameter.ContainingSymbol.ContainingType)).WithConvertedTriviaFrom(node.Identifier))
                 End If

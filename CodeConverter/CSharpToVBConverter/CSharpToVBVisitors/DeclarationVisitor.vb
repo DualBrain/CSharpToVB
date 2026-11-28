@@ -698,6 +698,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     declarators = Factory.SeparatedList(declarators.Select(Function(d As VBS.VariableDeclaratorSyntax) d.WithInitializer(Nothing)))
                     newLeadingTrivia = newLeadingTrivia.AddRange({Factory.CommentTrivia("' TODO: Visual Basic does not allow initializers on structure fields, set the value in a constructor"), VbEolTrivia})
                 End If
+                ' an initializer that uses a primary constructor parameter is assigned in the constructor, where the parameter is in scope
+                If TypeOf node.Parent Is CSS.TypeDeclarationSyntax AndAlso DirectCast(node.Parent, CSS.TypeDeclarationSyntax).ParameterList IsNot Nothing AndAlso
+                   Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not node.Modifiers.Any(CS.SyntaxKind.ConstKeyword) AndAlso declarators.Count = node.Declaration.Variables.Count Then
+                    declarators = Factory.SeparatedList(declarators.Select(Function(d As VBS.VariableDeclaratorSyntax, index As Integer) If(Me.InitializerUsesPrimaryConstructorParameter(node.Declaration.Variables(index).Initializer), d.WithInitializer(Nothing), d)))
+                End If
                 Dim fieldDeclaration As VBS.FieldDeclarationSyntax
                 Dim modifiers As SyntaxTokenList = Factory.TokenList(modifierList)
                 fieldDeclaration = Factory.FieldDeclaration(attributes, modifiers, declarators).WithLeadingTrivia(newLeadingTrivia)
@@ -1816,14 +1821,30 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     Dim isWriteOnly As Boolean = False
+                    ' C# can override only one accessor of a property, in VB an override has the accessors the property it overrides has
+                    Dim overriddenProperty As IPropertySymbol = If(node.Modifiers.Any(CS.SyntaxKind.OverrideKeyword), TryCast(_semanticModel.GetDeclaredSymbol(node), IPropertySymbol)?.OverriddenProperty, Nothing)
                     If node.AccessorList IsNot Nothing AndAlso csAccessors.Count = 1 Then
                         Select Case csAccessors(0).Keyword.RawKind
                             Case CS.SyntaxKind.GetKeyword
-                                If Not csModifiers.Any(CS.SyntaxKind.ReadOnlyKeyword) Then
+                                If overriddenProperty IsNot Nothing AndAlso overriddenProperty.SetMethod IsNot Nothing AndAlso overriddenProperty.SetMethod.DeclaredAccessibility <> Accessibility.Private Then
+                                    Dim valueType As VBS.TypeSyntax = typeNode.WithoutTrivia
+                                    Dim valueParameter As VBS.ParameterSyntax = Factory.Parameter(Factory.ModifiedIdentifier("value")).WithAsClause(Factory.SimpleAsClause(valueType.WithLeadingTrivia(SpaceTrivia)))
+                                    accessors.Add(Factory.AccessorBlock(VB.SyntaxKind.SetAccessorBlock,
+                                                                        Factory.SetAccessorStatement(Factory.List(Of VBS.AttributeListSyntax)(), Factory.TokenList(), Factory.ParameterList(Factory.SingletonSeparatedList(valueParameter))).WithTrailingEol,
+                                                                        Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(Factory.ParseExpression($"MyBase.{propertyNameToken.ValueText}"), Factory.IdentifierName("value")).WithTrailingEol),
+                                                                        Factory.EndSetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SetKeyword)))
+                                ElseIf Not csModifiers.Any(CS.SyntaxKind.ReadOnlyKeyword) Then
                                     csModifiers = csModifiers.Add(s_csReadOnlyKeyword)
                                 End If
                             Case CS.SyntaxKind.SetKeyword
-                                isWriteOnly = True
+                                If overriddenProperty IsNot Nothing AndAlso overriddenProperty.GetMethod IsNot Nothing AndAlso overriddenProperty.GetMethod.DeclaredAccessibility <> Accessibility.Private Then
+                                    accessors.Insert(0, Factory.AccessorBlock(VB.SyntaxKind.GetAccessorBlock,
+                                                                              Factory.GetAccessorStatement.WithTrailingEol,
+                                                                              Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(Factory.ParseExpression($"MyBase.{propertyNameToken.ValueText}")).WithTrailingEol),
+                                                                              Factory.EndGetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), GetKeyword)))
+                                Else
+                                    isWriteOnly = True
+                                End If
                             Case Else
                                 _reportException?.Invoke(UnreachableException)
                         End Select
@@ -1881,7 +1902,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                 propertyNameToken.WithTrailingTrivia(SpaceTrivia),
                                                                 parameterList:=Nothing,
                                                                 asClause,
-                                                                initializer.WithTrailingEol,
+                                                                If(implementsClauseOrNothing Is Nothing OrElse initializer Is Nothing, initializer.WithTrailingEol, initializer.WithTrailingTrivia(SpaceTrivia)),
                                                                 implementsClauseOrNothing
                                                                 ).WithPrependedLeadingTrivia(prependedTrivia).WithTrailingEol
                     If Not node.IsParentKind(CS.SyntaxKind.InterfaceDeclaration) AndAlso Not csModifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) Then
