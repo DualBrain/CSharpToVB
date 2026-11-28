@@ -46,7 +46,7 @@ Friend Module MenuExtensions
             AddHandler clsItem.Click, clickEvent
             AddHandler clsItem.MouseDown, AddressOf FileMenuMRUList_MouseDown
             ' insert into DropDownItems list...
-            dropDownItems.Insert(dropDownItems.Count - 10, clsItem)
+            dropDownItems.Insert(dropDownItems.Count - 6, clsItem)
         Next
 
     End Sub
@@ -96,7 +96,7 @@ Friend Module MenuExtensions
 
         ' show separator...
         If My.Settings.MRU_Data.Count > 0 Then
-            mainForm.MenuFileLastFolder.Text = Path.GetDirectoryName(My.Settings.MRU_Data.Last)
+            mainForm.MenuFileLastFolder.Text = $"Last Folder - {Path.GetDirectoryName(My.Settings.MRU_Data.Last)}"
             mainForm.MenuFileLastFolder.Visible = True
             mainForm.MenuFileSep1.Visible = True
             mainForm.MenuFileSep2.Visible = True

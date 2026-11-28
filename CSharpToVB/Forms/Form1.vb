@@ -439,6 +439,14 @@ Partial Public Class Form1
         Me.SetSearchControls()
     End Sub
 
+    Private Sub MainToolStripCompileButton_Click(sender As Object, e As EventArgs) Handles MainToolStripCompileButton.Click
+        Me.MenuCompile.PerformClick()
+    End Sub
+
+    Private Sub MenuCompile_EnabledChanged(sender As Object, e As EventArgs) Handles MenuCompile.EnabledChanged
+        Me.MainToolStripCompileButton.Enabled = Me.MenuCompile.Enabled
+    End Sub
+
     Private Sub MainToolStripConvertButton_Click(sender As Object, e As EventArgs) Handles MainToolStripConvertButton.Click
         Me.MenuConvertConvertSnippet.PerformClick()
     End Sub
@@ -673,7 +681,10 @@ Partial Public Class Form1
     End Sub
 
     Private Async Sub MenuFileLastFolder_Click(sender As Object, e As EventArgs) Handles MenuFileLastFolder.Click
-        Dim folderName As String = CType(sender, ToolStripMenuItem).Text
+        If My.Settings.MRU_Data Is Nothing OrElse My.Settings.MRU_Data.Count = 0 Then
+            Exit Sub
+        End If
+        Dim folderName As String = Path.GetDirectoryName(My.Settings.MRU_Data.Last)
         If Directory.Exists(folderName) Then
             Dim fullFolderPath As (SolutionRoot As String, ProjectRelativePath As String) = Me.GetSavePath(folderName, promptIfDirExists:=True)
             Dim targetSavePath As String = Path.Combine(fullFolderPath.SolutionRoot, fullFolderPath.ProjectRelativePath)
@@ -1082,10 +1093,10 @@ Partial Public Class Form1
             ' Position all 4 panels
             Dim halfClientWidth As Integer = (Me.SplitContainer1.ClientRectangle.Width - Me.SplitContainer1.SplitterWidth) \ 2
             Me.ConversionInputPanelEx.Width = halfClientWidth
-            Me.ConversionInputPanelEx.Height = Me.SplitContainer1.Panel1.ClientRectangle.Height
+            Me.ConversionInputPanelEx.Height = Me.SplitContainer1.Panel1.ClientRectangle.Height - Me.CaptionPanel.Height
             Me.ConversionOutputPanelEx.Left = halfClientWidth + Me.SplitContainer1.SplitterWidth + 2
             Me.ConversionOutputPanelEx.Width = halfClientWidth
-            Me.ConversionOutputPanelEx.Height = Me.SplitContainer1.Panel1.Height
+            Me.ConversionOutputPanelEx.Height = Me.SplitContainer1.Panel1.Height - Me.CaptionPanel.Height
             Me.FileListPanelEx.Width = halfClientWidth
             Me.FileListPanelEx.Height = Me.SplitContainer1.Panel2.Height
             Me.ErrorListPanelEx.Left = Me.ConversionOutputPanelEx.Left

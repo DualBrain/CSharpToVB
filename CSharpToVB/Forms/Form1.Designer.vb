@@ -38,12 +38,11 @@ Partial Class Form1
         Me.MenuFileSaveSnippet = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileSep1 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuFileSep2 = New System.Windows.Forms.ToolStripSeparator()
-        Me.MenuFileLabelLastFolder = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileLastFolder = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuFileSep3 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuFileConvertProject = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileLastProject = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileLastSolution = New System.Windows.Forms.ToolStripMenuItem()
+        Me.MenuFileRecent = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileSaveAs = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileSep4 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuFileExit = New System.Windows.Forms.ToolStripMenuItem()
@@ -91,6 +90,7 @@ Partial Class Form1
         Me.MenuHelpAboutMenuItem = New System.Windows.Forms.ToolStripMenuItem()
         Me.MainToolStrip = New System.Windows.Forms.ToolStrip()
         Me.MainToolStripConvertButton = New System.Windows.Forms.ToolStripButton()
+        Me.MainToolStripCompileButton = New System.Windows.Forms.ToolStripButton()
         Me.TSFindToolStrip = New System.Windows.Forms.ToolStrip()
         Me.TSFindFindWhatComboBox = New System.Windows.Forms.ToolStripComboBox()
         Me.TSFindSeparator1 = New System.Windows.Forms.ToolStripSeparator()
@@ -117,6 +117,9 @@ Partial Class Form1
         Me.ButtonStopConversion = New System.Windows.Forms.Button()
         Me.LabelErrorCount = New System.Windows.Forms.Label()
         Me.SplitContainer1 = New System.Windows.Forms.SplitContainer()
+        Me.CaptionPanel = New System.Windows.Forms.TableLayoutPanel()
+        Me.CaptionInputLabel = New System.Windows.Forms.Label()
+        Me.CaptionOutputLabel = New System.Windows.Forms.Label()
         Me.ConversionInputPanelEx = New System.Windows.Forms.Panel()
         Me.ConversionInput = New System.Windows.Forms.RichTextBox()
         Me.LineNumbersForConversionInput = New CSharpToVBApp.LineNumbersForRichTextBox()
@@ -167,9 +170,8 @@ Partial Class Form1
         '
         'MenuFile
         '
-        Me.MenuFile.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFileOpen, Me.MenuFileLoadLastSnippet, Me.MenuFileSaveSnippet, Me.MenuFileSep1, Me.MenuFileSep2, Me.MenuFileLabelLastFolder, Me.MenuFileLastFolder, Me.MenuFileSep3, Me.MenuFileConvertProject, Me.MenuFileLastProject, Me.MenuFileLastSolution, Me.MenuFileSaveAs, Me.MenuFileSep4, Me.MenuFileExit})
+        Me.MenuFile.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFileOpen, Me.MenuFileLoadLastSnippet, Me.MenuFileSaveSnippet, Me.MenuFileSep1, Me.MenuFileSep2, Me.MenuFileConvertProject, Me.MenuFileRecent, Me.MenuFileSaveAs, Me.MenuFileSep4, Me.MenuFileExit})
         Me.MenuFile.Name = "MenuFile"
-        Me.MenuFile.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.F), System.Windows.Forms.Keys)
         Me.MenuFile.Size = New System.Drawing.Size(37, 20)
         Me.MenuFile.Text = "&File"
         '
@@ -209,24 +211,12 @@ Partial Class Form1
         Me.MenuFileSep2.Name = "MenuFileSep2"
         Me.MenuFileSep2.Size = New System.Drawing.Size(286, 6)
         '
-        'MenuFileLabelLastFolder
-        '
-        Me.MenuFileLabelLastFolder.Enabled = False
-        Me.MenuFileLabelLastFolder.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuFileLabelLastFolder.Name = "MenuFileLabelLastFolder"
-        Me.MenuFileLabelLastFolder.Size = New System.Drawing.Size(289, 22)
-        Me.MenuFileLabelLastFolder.Text = "Last Converted Folder"
-        '
         'MenuFileLastFolder
         '
         Me.MenuFileLastFolder.Name = "MenuFileLastFolder"
+        Me.MenuFileLastFolder.Text = "Last Folder"
         Me.MenuFileLastFolder.Size = New System.Drawing.Size(289, 22)
         Me.MenuFileLastFolder.Visible = False
-        '
-        'MenuFileSep3
-        '
-        Me.MenuFileSep3.Name = "MenuFileSep3"
-        Me.MenuFileSep3.Size = New System.Drawing.Size(286, 6)
         '
         'MenuFileConvertProject
         '
@@ -252,6 +242,13 @@ Partial Class Form1
         Me.MenuFileLastSolution.Name = "MenuFileLastSolution"
         Me.MenuFileLastSolution.Size = New System.Drawing.Size(289, 22)
         Me.MenuFileLastSolution.Text = "Open Last Solution"
+        '
+        'MenuFileRecent
+        '
+        Me.MenuFileRecent.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFileLastFolder, Me.MenuFileLastProject, Me.MenuFileLastSolution})
+        Me.MenuFileRecent.Name = "MenuFileRecent"
+        Me.MenuFileRecent.Size = New System.Drawing.Size(289, 22)
+        Me.MenuFileRecent.Text = "&Recent"
         '
         'MenuFileSaveAs
         '
@@ -280,7 +277,6 @@ Partial Class Form1
         '
         Me.MenuEdit.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuEditFind, Me.MenuEditSep1, Me.MenuEditUndo, Me.MenuEditRedo, Me.MenuEditSep2, Me.MenuEditCut, Me.MenuEditCopy, Me.MenuEditPaste, Me.MenuEditSelectAll})
         Me.MenuEdit.Name = "MenuEdit"
-        Me.MenuEdit.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.E), System.Windows.Forms.Keys)
         Me.MenuEdit.Size = New System.Drawing.Size(39, 20)
         Me.MenuEdit.Text = "&Edit"
         '
@@ -368,14 +364,14 @@ Partial Class Form1
         Me.MenuCompile.Enabled = False
         Me.MenuCompile.Name = "MenuCompile"
         Me.MenuCompile.Size = New System.Drawing.Size(64, 20)
-        Me.MenuCompile.Text = "Compile"
+        Me.MenuCompile.Text = "&Compile"
         '
         'MenuConvert
         '
         Me.MenuConvert.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuConvertConvertFolder, Me.MenuConvertConvertSnippet, Me.MenuConvertConvertTopLevelStmts, Me.MenuConvertSep1, Me.MenuConvertStartFolderConvertFromLastFile})
         Me.MenuConvert.Name = "MenuConvert"
         Me.MenuConvert.Size = New System.Drawing.Size(61, 20)
-        Me.MenuConvert.Text = "Convert"
+        Me.MenuConvert.Text = "Co&nvert"
         '
         'MenuConvertConvertFolder
         '
@@ -423,7 +419,6 @@ Partial Class Form1
         '
         Me.MenuOptions.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuOptionsDelayBetweenConversions, Me.MenuOptionsSep1, Me.MenuOptionsAddFilesToIgnoreFilesEithErrorsList, Me.MenuOptionsEditIgnoreFilesWithErrorsList, Me.MenuOptionsSep2, Me.MenuOptionsFolderConversionsOptions, Me.MenuOptionsPauseConvertOnSuccess, Me.MenuOptionsSep3, Me.MenuOptionsDefaultFramework, Me.MenuOptionsAdvanced})
         Me.MenuOptions.Name = "MenuOptions"
-        Me.MenuOptions.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.O), System.Windows.Forms.Keys)
         Me.MenuOptions.Size = New System.Drawing.Size(61, 20)
         Me.MenuOptions.Text = "&Options"
         '
@@ -564,7 +559,6 @@ Partial Class Form1
         Me.MenuView.CheckOnClick = True
         Me.MenuView.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuViewShowSourceLineNumbers, Me.MenuViewShowDestinationLineNumbers})
         Me.MenuView.Name = "MenuView"
-        Me.MenuView.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.V), System.Windows.Forms.Keys)
         Me.MenuView.Size = New System.Drawing.Size(44, 20)
         Me.MenuView.Text = "&View"
         '
@@ -588,7 +582,6 @@ Partial Class Form1
         '
         Me.MenuHelp.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuHelpReportIssueMenuItem, Me.MenuHelpCheckForUpdatesMenuItem, Me.MenuHelpAboutMenuItem})
         Me.MenuHelp.Name = "MenuHelp"
-        Me.MenuHelp.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.H), System.Windows.Forms.Keys)
         Me.MenuHelp.Size = New System.Drawing.Size(44, 20)
         Me.MenuHelp.Text = "&Help"
         '
@@ -598,13 +591,13 @@ Partial Class Form1
         Me.MenuHelpReportIssueMenuItem.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
         Me.MenuHelpReportIssueMenuItem.Name = "MenuHelpReportIssueMenuItem"
         Me.MenuHelpReportIssueMenuItem.Size = New System.Drawing.Size(180, 22)
-        Me.MenuHelpReportIssueMenuItem.Text = "Report A Problem..."
+        Me.MenuHelpReportIssueMenuItem.Text = "Report a Problem..."
         '
         'MenuHelpCheckForUpdatesMenuItem
         '
         Me.MenuHelpCheckForUpdatesMenuItem.Name = "MenuHelpCheckForUpdatesMenuItem"
         Me.MenuHelpCheckForUpdatesMenuItem.Size = New System.Drawing.Size(180, 22)
-        Me.MenuHelpCheckForUpdatesMenuItem.Text = "Check For Updates"
+        Me.MenuHelpCheckForUpdatesMenuItem.Text = "Check for Updates"
         '
         'MenuHelpAboutMenuItem
         '
@@ -612,11 +605,12 @@ Partial Class Form1
         Me.MenuHelpAboutMenuItem.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
         Me.MenuHelpAboutMenuItem.Name = "MenuHelpAboutMenuItem"
         Me.MenuHelpAboutMenuItem.Size = New System.Drawing.Size(180, 22)
-        Me.MenuHelpAboutMenuItem.Text = "About"
+        Me.MenuHelpAboutMenuItem.Text = "About..."
         '
         'MainToolStrip
         '
-        Me.MainToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MainToolStripConvertButton})
+        Me.MainToolStripStopHost = New System.Windows.Forms.ToolStripControlHost(Me.ButtonStopConversion)
+        Me.MainToolStrip.Items.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MainToolStripConvertButton, Me.MainToolStripCompileButton, Me.MainToolStripStopHost})
         Me.MainToolStrip.Location = New System.Drawing.Point(0, 24)
         Me.MainToolStrip.Name = "MainToolStrip"
         Me.MainToolStrip.Size = New System.Drawing.Size(1923, 25)
@@ -630,6 +624,22 @@ Partial Class Form1
         Me.MainToolStripConvertButton.Size = New System.Drawing.Size(53, 22)
         Me.MainToolStripConvertButton.Text = "Convert"
         Me.MainToolStripConvertButton.ToolTipText = "Convert the C# snippet to Visual Basic (Ctrl+S)"
+        '
+        'MainToolStripCompileButton
+        '
+        Me.MainToolStripCompileButton.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text
+        Me.MainToolStripCompileButton.Enabled = False
+        Me.MainToolStripCompileButton.Name = "MainToolStripCompileButton"
+        Me.MainToolStripCompileButton.Size = New System.Drawing.Size(53, 22)
+        Me.MainToolStripCompileButton.Text = "Compile"
+        Me.MainToolStripCompileButton.ToolTipText = "Compile the Visual Basic result and list any errors"
+        '
+        'MainToolStripStopHost
+        '
+        Me.MainToolStripStopHost.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right
+        Me.MainToolStripStopHost.AutoSize = False
+        Me.MainToolStripStopHost.Name = "MainToolStripStopHost"
+        Me.MainToolStripStopHost.Size = New System.Drawing.Size(110, 22)
         '
         'TSFindToolStrip
         '
@@ -822,6 +832,39 @@ Partial Class Form1
         Me.LabelErrorCount.TabIndex = 5
         Me.LabelErrorCount.Text = "Number of Errors:"
         '
+        'CaptionPanel
+        '
+        Me.CaptionPanel.ColumnCount = 2
+        Me.CaptionPanel.ColumnStyles.Add(New System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50.0!))
+        Me.CaptionPanel.ColumnStyles.Add(New System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50.0!))
+        Me.CaptionPanel.Controls.Add(Me.CaptionInputLabel, 0, 0)
+        Me.CaptionPanel.Controls.Add(Me.CaptionOutputLabel, 1, 0)
+        Me.CaptionPanel.Dock = System.Windows.Forms.DockStyle.Top
+        Me.CaptionPanel.Margin = New System.Windows.Forms.Padding(0)
+        Me.CaptionPanel.Name = "CaptionPanel"
+        Me.CaptionPanel.RowCount = 1
+        Me.CaptionPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100.0!))
+        Me.CaptionPanel.Size = New System.Drawing.Size(1923, 20)
+        Me.CaptionPanel.TabIndex = 27
+        '
+        'CaptionInputLabel
+        '
+        Me.CaptionInputLabel.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.CaptionInputLabel.Margin = New System.Windows.Forms.Padding(0)
+        Me.CaptionInputLabel.Name = "CaptionInputLabel"
+        Me.CaptionInputLabel.Padding = New System.Windows.Forms.Padding(4, 0, 0, 0)
+        Me.CaptionInputLabel.Text = "C# source"
+        Me.CaptionInputLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        '
+        'CaptionOutputLabel
+        '
+        Me.CaptionOutputLabel.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.CaptionOutputLabel.Margin = New System.Windows.Forms.Padding(0)
+        Me.CaptionOutputLabel.Name = "CaptionOutputLabel"
+        Me.CaptionOutputLabel.Padding = New System.Windows.Forms.Padding(4, 0, 0, 0)
+        Me.CaptionOutputLabel.Text = "Visual Basic result"
+        Me.CaptionOutputLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft
+        '
         'SplitContainer1
         '
         Me.SplitContainer1.BackColor = System.Drawing.SystemColors.Control
@@ -835,6 +878,7 @@ Partial Class Form1
         '
         Me.SplitContainer1.Panel1.Controls.Add(Me.ConversionInputPanelEx)
         Me.SplitContainer1.Panel1.Controls.Add(Me.ConversionOutputPanelEx)
+        Me.SplitContainer1.Panel1.Controls.Add(Me.CaptionPanel)
         '
         'SplitContainer1.Panel2
         '
@@ -1087,7 +1131,6 @@ Partial Class Form1
         Me.Controls.Add(Me.ProjectConversionInitProgressBar)
         Me.Controls.Add(Me.ProjectConversionInitProgressLabel)
         Me.Controls.Add(Me.LabelErrorCount)
-        Me.Controls.Add(Me.ButtonStopConversion)
         Me.Controls.Add(Me.SplitContainer1)
         Me.Controls.Add(Me.TSFindToolStrip)
         Me.Controls.Add(Me.MainToolStrip)
@@ -1135,6 +1178,9 @@ Partial Class Form1
     Friend WithEvents ConversionInputPanelEx As Panel
     Friend WithEvents ConversionOutput As RichTextBox
     Friend WithEvents ConversionOutputPanelEx As Panel
+    Friend WithEvents CaptionInputLabel As Label
+    Friend WithEvents CaptionOutputLabel As Label
+    Friend WithEvents CaptionPanel As TableLayoutPanel
     Friend WithEvents ErrorListListBox As ListBox
     Friend WithEvents FileListListBox As ListBox
     Friend WithEvents InputFolderBrowserDialog1 As FolderBrowserDialog
@@ -1161,17 +1207,16 @@ Partial Class Form1
     Friend WithEvents MenuFile As ToolStripMenuItem
     Friend WithEvents MenuFileConvertProject As ToolStripMenuItem
     Friend WithEvents MenuFileExit As ToolStripMenuItem
-    Friend WithEvents MenuFileLabelLastFolder As ToolStripMenuItem
     Friend WithEvents MenuFileLastFolder As ToolStripMenuItem
     Friend WithEvents MenuFileLastProject As ToolStripMenuItem
     Friend WithEvents MenuFileLastSolution As ToolStripMenuItem
+    Friend WithEvents MenuFileRecent As ToolStripMenuItem
     Friend WithEvents MenuFileLoadLastSnippet As ToolStripMenuItem
     Friend WithEvents MenuFileOpen As ToolStripMenuItem
     Friend WithEvents MenuFileSaveAs As ToolStripMenuItem
     Friend WithEvents MenuFileSaveSnippet As ToolStripMenuItem
     Friend WithEvents MenuFileSep1 As ToolStripSeparator
     Friend WithEvents MenuFileSep2 As ToolStripSeparator
-    Friend WithEvents MenuFileSep3 As ToolStripSeparator
     Friend WithEvents MenuFileSep4 As ToolStripSeparator
     Friend WithEvents MenuHelp As ToolStripMenuItem
     Friend WithEvents MenuHelpAboutMenuItem As ToolStripMenuItem
@@ -1227,6 +1272,8 @@ Partial Class Form1
     Friend WithEvents TSFindSeparator4 As ToolStripSeparator
     Friend WithEvents MainToolStrip As ToolStrip
     Friend WithEvents MainToolStripConvertButton As ToolStripButton
+    Friend WithEvents MainToolStripCompileButton As ToolStripButton
+    Friend WithEvents MainToolStripStopHost As ToolStripControlHost
     Friend WithEvents TSFindToolStrip As ToolStrip
     Friend WithEvents FileListPanelEx As Panel
     Friend WithEvents ErrorListPanelEx As Panel
