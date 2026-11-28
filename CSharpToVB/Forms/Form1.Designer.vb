@@ -589,6 +589,7 @@ Partial Class Form1
         '
         'ConversionInputPanelEx
         '
+        Me.ConversionInputPanelEx.AllowDrop = True
         Me.ConversionInputPanelEx.Controls.Add(Me.ConversionInput)
         Me.ConversionInputPanelEx.Controls.Add(Me.LineNumbersForConversionInput)
         Me.ConversionInputPanelEx.Dock = System.Windows.Forms.DockStyle.Left
@@ -603,6 +604,7 @@ Partial Class Form1
         '
         'ConversionInput
         '
+        Me.ConversionInput.AllowDrop = True
         Me.ConversionInput.BorderStyle = System.Windows.Forms.BorderStyle.None
         Me.ConversionInput.ContextMenuStrip = Me.ContextMenuStrip1
         Me.ConversionInput.DetectUrls = False

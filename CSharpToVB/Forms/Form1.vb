@@ -11,7 +11,7 @@ Imports Microsoft.VisualBasic.FileIO
 
 Partial Public Class Form1
     Private Shared _loading As Boolean = True
-    Friend _cancellationTokenSource As CancellationTokenSource
+    Friend _cancellationTokenSource As New CancellationTokenSource
     Friend _doNotFailOnError As Boolean
     Friend _inColorize As Boolean
     Friend _requestToConvert As ConvertRequest
@@ -263,6 +263,7 @@ Partial Public Class Form1
             My.Settings.IgnoreFileList = New Specialized.StringCollection
         End If
 
+        ConversionResult.IndentationSize = My.Settings.IndentationSize
         Me.UpdateLastFileMenu()
         Me.TSFindFindWhatComboBox.TsFindWhatMruUpdateUi()
 
@@ -759,6 +760,100 @@ Partial Public Class Form1
             End If
             ProcessProjectOrSolutionAsync(Me, .FileName)
         End With
+    End Sub
+
+    ''' <summary>
+    ''' The paths in a drop. Explorer drops files, VS Code drops its own list of files, and other editors
+    ''' drop the path as text or as a file URI.
+    ''' </summary>
+    Private Shared Function GetDroppedPaths(data As IDataObject) As List(Of String)
+        Dim paths As New List(Of String)
+        Dim files As String() = TryCast(data.GetData(DataFormats.FileDrop), String())
+        If files IsNot Nothing Then
+            paths.AddRange(files)
+        End If
+        If paths.Count = 0 AndAlso data.GetDataPresent("CodeFiles") Then
+            Try
+                Dim listed As String() = System.Text.Json.JsonSerializer.Deserialize(Of String())(Convert.ToString(data.GetData("CodeFiles")))
+                paths.AddRange(listed.Where(Function(f As String) File.Exists(f) OrElse Directory.Exists(f)))
+            Catch ex As Exception
+                ' not a list of files, the other formats are tried
+            End Try
+        End If
+        If paths.Count = 0 AndAlso data.GetDataPresent(DataFormats.UnicodeText) Then
+            For Each line As String In Convert.ToString(data.GetData(DataFormats.UnicodeText)).Split({vbCr, vbLf}, StringSplitOptions.RemoveEmptyEntries)
+                Dim candidate As String = line.Trim().Trim(ChrW(34))
+                Dim fileUri As Uri = Nothing
+                If Uri.TryCreate(candidate, UriKind.Absolute, fileUri) AndAlso fileUri.IsFile Then
+                    candidate = fileUri.LocalPath
+                End If
+                If candidate.Length < 260 AndAlso Path.IsPathRooted(candidate) AndAlso (File.Exists(candidate) OrElse Directory.Exists(candidate)) Then
+                    paths.Add(candidate)
+                End If
+            Next
+        End If
+        Return paths
+    End Function
+
+    ''' <summary>
+    ''' What a dropped file is for: a C# file is loaded into the editor, a project or solution
+    ''' (or a folder that holds one) is converted. Anything else is not taken.
+    ''' </summary>
+    Private Function GetDroppedItem(e As DragEventArgs) As String
+        If Me.ProgressPanel1.IsBusy Then
+            Return Nothing
+        End If
+        Dim dropped As List(Of String) = GetDroppedPaths(e.Data)
+        If dropped.Count <> 1 Then
+            Return Nothing
+        End If
+        Dim item As String = dropped(0)
+        If Directory.Exists(item) Then
+            Dim found As String = Me.FindProjectOrSolution(item)
+            Return If(String.IsNullOrEmpty(found), Nothing, found)
+        End If
+        If item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) OrElse
+           item.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) OrElse
+           IsSolutionFile(item) Then
+            Return item
+        End If
+        Return Nothing
+    End Function
+
+    Private Sub ConversionInput_DragEnter(sender As Object, e As DragEventArgs) Handles ConversionInput.DragEnter, ConversionInputPanelEx.DragEnter
+        If Me.GetDroppedItem(e) IsNot Nothing Then
+            e.Effect = DragDropEffects.Copy
+        ElseIf sender Is Me.ConversionInputPanelEx OrElse e.Data.GetDataPresent(DataFormats.FileDrop) Then
+            e.Effect = DragDropEffects.None
+        End If
+    End Sub
+
+    Private Async Sub ConversionInput_DragDrop(sender As Object, e As DragEventArgs) Handles ConversionInput.DragDrop, ConversionInputPanelEx.DragDrop
+        Dim item As String = Me.GetDroppedItem(e)
+        If item Is Nothing Then
+            ' dropped text is treated as a paste: the editor takes it and, when it is a whole snippet, it is converted and copied
+            Dim droppedText As String = TryCast(e.Data.GetData(DataFormats.UnicodeText), String)
+            If Me.IsWholeSnippetPaste(Me.ConversionInput, droppedText) Then
+                If Me.ConversionInput.TextLength > 0 Then
+                    Me.ConversionInput.Clear()
+                End If
+                ' the editor inserts the text itself once this handler is done
+                Await Task.Delay(150)
+                If Me.ConversionInput.TextLength > 0 Then
+                    Await Me.ConvertSnippetAndCopyResultAsync()
+                End If
+            End If
+            Exit Sub
+        End If
+        If item.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) Then
+            OpenSourceFile(Me, item)
+            ' a dropped file replaces the whole snippet, so it is converted and copied as a paste of a whole snippet is
+            If Me.ConversionInput.TextLength > 0 Then
+                Await Me.ConvertSnippetAndCopyResultAsync()
+            End If
+        Else
+            ProcessProjectOrSolutionAsync(Me, item)
+        End If
     End Sub
 
     Private Sub ContextMenuSaveAs_Click(sender As Object, e As EventArgs) Handles ContextMenuSaveAs.Click

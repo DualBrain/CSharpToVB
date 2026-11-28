@@ -107,7 +107,10 @@ Public Module RangeSupport
                 document = project.AddDocument("name.vb", sourceCode)
             End If
 
-            document = Formatter.FormatAsync(document).Result
+            ' converted Visual Basic is already formatted, formatting it again would undo its indentation
+            If language = LanguageNames.CSharp Then
+                document = Formatter.FormatAsync(document).Result
+            End If
             Dim text As SourceText = document.GetTextAsync().Result
             Dim classifiedSpans As List(Of ClassifiedSpan) = Classifier.GetClassifiedSpansAsync(document, TextSpan.FromBounds(0, text.Length)).Result.AdjustAdditiveSpans()
             Dim ranges As IEnumerable(Of Range) = From span As ClassifiedSpan In classifiedSpans

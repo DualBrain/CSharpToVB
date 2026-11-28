@@ -58,7 +58,8 @@ Public Module ColorizeSupport
                     If range.Text.Contains(vbLf, StringComparison.OrdinalIgnoreCase) Then
                         Application.DoEvents()
                     End If
-                    If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                    ' a cancel only matters while a conversion is running, loading a file outside of one is never canceled
+                    If mainForm.ProgressPanel1.IsBusy AndAlso mainForm._cancellationTokenSource.IsCancellationRequested Then
                         Exit Sub
                     End If
                     Application.DoEvents()

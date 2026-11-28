@@ -12,7 +12,57 @@ Public Class ConversionResult
 
     Private _filteredListOfFailures As List(Of Diagnostic)
 
+    ''' <summary>
+    ''' The number of spaces of one level of indentation in the generated Visual Basic. The converter itself indents by 4.
+    ''' </summary>
+    Public Shared Property IndentationSize As Integer = 4
+
     Friend Sub New(convertedTree As SyntaxNode, inputLanguage As String, outputLanguage As String, vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)))
+        Me.Build(convertedTree, inputLanguage, outputLanguage, vbPreprocessorSymbols)
+        If IndentationSize <> 4 AndAlso IndentationSize > 0 AndAlso Not String.IsNullOrEmpty(Me.ConvertedCode) Then
+            Try
+                Me.ConvertedCode = ReindentCode(Me.ConvertedCode, IndentationSize)
+                    Catch ex As Exception
+                        ' the code is left as it was formatted
+            End Try
+        End If
+    End Sub
+
+    ''' <summary>
+    ''' Changes the width of the indentation of the code. Lines that continue a multi-line literal are left as they are.
+    ''' </summary>
+    Public Shared Function ReindentCode(code As String, spacesPerLevel As Integer) As String
+        Dim tree As SyntaxTree = VB.VisualBasicSyntaxTree.ParseText(code)
+        Dim text As SourceText = tree.GetText()
+        Dim protectedLines As New HashSet(Of Integer)
+        For Each token As SyntaxToken In tree.GetRoot().DescendantTokens()
+            Dim span As TextSpan = token.Span
+            If span.IsEmpty Then Continue For
+            Dim firstLine As Integer = text.Lines.GetLineFromPosition(span.Start).LineNumber
+            Dim lastLine As Integer = text.Lines.GetLineFromPosition(span.End - 1).LineNumber
+            For line As Integer = firstLine + 1 To lastLine
+                protectedLines.Add(line)
+            Next
+        Next
+        Dim builder As New System.Text.StringBuilder(code.Length)
+        For Each line As TextLine In text.Lines
+            Dim lineText As String = text.ToString(line.SpanIncludingLineBreak)
+            Dim content As String = lineText.TrimStart(" "c, ChrW(9))
+            If protectedLines.Contains(line.LineNumber) OrElse content.Length = 0 OrElse content.StartsWith(vbCr, StringComparison.Ordinal) OrElse content.StartsWith(vbLf, StringComparison.Ordinal) Then
+                builder.Append(lineText)
+                Continue For
+            End If
+            Dim indent As String = lineText.Substring(0, lineText.Length - content.Length)
+            Dim width As Integer = 0
+            For Each c As Char In indent
+                width += If(c = ChrW(9), 4, 1)
+            Next
+            builder.Append(New String(" "c, (width * spacesPerLevel + 2) \ 4)).Append(content)
+        Next
+        Return builder.ToString()
+    End Function
+
+    Private Sub Build(convertedTree As SyntaxNode, inputLanguage As String, outputLanguage As String, vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)))
         Me.Exceptions = New List(Of Exception)
         Me.SourceLanguage = inputLanguage
         Me.ResultStatus = ResultTriState.Success
@@ -68,7 +118,7 @@ Public Class ConversionResult
 
     End Enum
 
-    Public ReadOnly Property ConvertedCode As String
+    Public Property ConvertedCode As String
 
     Public Property ConvertedTree As VB.VisualBasicSyntaxNode
 
