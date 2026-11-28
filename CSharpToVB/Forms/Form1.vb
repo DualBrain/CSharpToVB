@@ -307,6 +307,7 @@ Partial Public Class Form1
         Me.LineNumbersForConversionInput.Visible = My.Settings.ShowSourceLineNumbers
         Me.LineNumbersForConversionOutput.Visible = My.Settings.ShowDestinationLineNumbers
         Me.SplitContainer1.SplitterIncrement = Me.FileListListBox.ItemHeight + 2
+        Me.CreateEditorDivider()
         Me.ResizeRichTextBuffers()
         DefaultColor = CurrentThemeDictionary(ThemeDefaultColor)
     End Sub
@@ -1122,6 +1123,40 @@ Partial Public Class Form1
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Sub
 
+    ' The share of the width the C# side has. Resizing keeps it, so both sides grow and shrink together.
+    Private _splitRatio As Double = 0.5
+    Private ReadOnly _editorDivider As New Panel With {.Cursor = Cursors.VSplit, .Dock = DockStyle.Fill}
+    Private Const DividerWidth As Integer = 6
+
+    Private Sub CreateEditorDivider()
+        _splitRatio = Math.Min(0.85, Math.Max(0.15, My.Settings.SplitRatio))
+        _editorDivider.BackColor = Me.ConversionInputPanelEx.BackColor
+        Me.SplitContainer1.Panel1.Controls.Add(_editorDivider)
+        _editorDivider.BringToFront()
+        AddHandler _editorDivider.MouseMove, AddressOf Me.EditorDivider_MouseMove
+        AddHandler _editorDivider.MouseUp, AddressOf Me.EditorDivider_MouseUp
+        AddHandler _editorDivider.MouseEnter, Sub() _editorDivider.BackColor = SystemColors.Highlight
+        AddHandler _editorDivider.MouseLeave, Sub() _editorDivider.BackColor = Me.ConversionInputPanelEx.BackColor
+        AddHandler _editorDivider.DoubleClick, Sub()
+                                                   _splitRatio = 0.5
+                                                   My.Settings.SplitRatio = _splitRatio
+                                                   Me.ResizeRichTextBuffers()
+                                               End Sub
+    End Sub
+
+    Private Sub EditorDivider_MouseMove(sender As Object, e As MouseEventArgs)
+        If e.Button <> MouseButtons.Left Then Exit Sub
+        Dim total As Integer = Me.SplitContainer1.Panel1.ClientSize.Width
+        If total <= DividerWidth Then Exit Sub
+        Dim x As Integer = Me.SplitContainer1.Panel1.PointToClient(Cursor.Position).X - DividerWidth \ 2
+        _splitRatio = Math.Min(0.85, Math.Max(0.15, x / (total - DividerWidth)))
+        Me.ResizeRichTextBuffers()
+    End Sub
+
+    Private Sub EditorDivider_MouseUp(sender As Object, e As MouseEventArgs)
+        My.Settings.SplitRatio = _splitRatio
+    End Sub
+
     Friend Sub ResizeRichTextBuffers()
         If _loading OrElse _inColorize Then
             Exit Sub
@@ -1129,16 +1164,16 @@ Partial Public Class Form1
         Try
             _loading = True
             ' Position all 4 panels
-            Dim halfClientWidth As Integer = (Me.SplitContainer1.ClientRectangle.Width - Me.SplitContainer1.SplitterWidth) \ 2
+            Dim total As Integer = Me.SplitContainer1.ClientRectangle.Width - DividerWidth
+            Dim halfClientWidth As Integer = CInt(total * _splitRatio)
+            Dim rightWidth As Integer = total - halfClientWidth
             Me.ConversionInputPanelEx.Width = halfClientWidth
             Me.ConversionInputPanelEx.Height = Me.SplitContainer1.Panel1.ClientRectangle.Height
-            Me.ConversionOutputPanelEx.Left = halfClientWidth + Me.SplitContainer1.SplitterWidth + 2
-            Me.ConversionOutputPanelEx.Width = halfClientWidth
+            Me.ConversionOutputPanelEx.Width = rightWidth
             Me.ConversionOutputPanelEx.Height = Me.SplitContainer1.Panel1.Height
             Me.FileListPanelEx.Width = halfClientWidth
             Me.FileListPanelEx.Height = Me.SplitContainer1.Panel2.Height
-            Me.ErrorListPanelEx.Left = Me.ConversionOutputPanelEx.Left
-            Me.ErrorListPanelEx.Width = halfClientWidth
+            Me.ErrorListPanelEx.Width = rightWidth
             Me.ErrorListPanelEx.Height = Me.SplitContainer1.Panel2.Height
 
             ' the editors fill what the line numbers, which are docked on their left, leave free
