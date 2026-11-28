@@ -379,7 +379,8 @@ Partial Class Form1
         '
         Me.MenuConvertConvertFolder.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
         Me.MenuConvertConvertFolder.Name = "MenuConvertConvertFolder"
-        Me.MenuConvertConvertFolder.ShortcutKeys = CType((System.Windows.Forms.Keys.Control Or System.Windows.Forms.Keys.F), System.Windows.Forms.Keys)
+        Me.MenuConvertConvertFolder.ShortcutKeys = CType(((System.Windows.Forms.Keys.Control Or System.Windows.Forms.Keys.Shift) _
+            Or System.Windows.Forms.Keys.F), System.Windows.Forms.Keys)
         Me.MenuConvertConvertFolder.Size = New System.Drawing.Size(237, 22)
         Me.MenuConvertConvertFolder.Text = "Convert Folder"
         '
