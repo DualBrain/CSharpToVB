@@ -73,7 +73,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Dim indexedType As ITypeSymbol = _semanticModel.GetTypeInfo(elementAccessExpression.Expression).Type
                                 Dim countName As String = "Length"
                                 If indexedType IsNot Nothing AndAlso TypeOf indexedType IsNot IArrayTypeSymbol AndAlso indexedType.SpecialType <> SpecialType.System_String AndAlso
-                                   indexedType.GetMembers("Count").OfType(Of IPropertySymbol).Any Then
+                                   indexedType.GetMembers("Count").OfType(Of IPropertySymbol).Concat(indexedType.AllInterfaces.SelectMany(Function(i As INamedTypeSymbol) i.GetMembers("Count").OfType(Of IPropertySymbol))).Any Then
                                     countName = "Count"
                                 End If
                                 Dim indexedExpression As String = elementAccessExpression.Expression.Accept(Me).WithoutTrivia.ToString
@@ -119,7 +119,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     If node.NameColon IsNot Nothing Then
-                        name = Factory.NameColonEquals(DirectCast(node.NameColon.Name.Accept(Me), VBS.IdentifierNameSyntax))
+                        name = Factory.NameColonEquals(Me.ConvertParameterNameOfArgument(node.NameColon))
                     End If
 
                     If argumentWithTrivia.HasLeadingTrivia Then

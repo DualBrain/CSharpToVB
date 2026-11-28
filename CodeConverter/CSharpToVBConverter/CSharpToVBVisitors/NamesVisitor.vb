@@ -148,8 +148,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return (Factory.Identifier(ident.Key), ident.Value.IsProperty)
                         End If
                         If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not (Not ident.Value.IsType AndAlso Me.IsMemberOfSourceType(csIdentifier)) Then
-                            If isQualifiedNameOrTypeName AndAlso Not ident.Value.IsType AndAlso Not Me.IsVariableNamedInMemberAround(csIdentifier) Then
-                                ' a variable in some other member has the name in another case, it does not reach this type name
+                            If Not ident.Value.IsType AndAlso Me.IsTypeNameInSource(csIdentifier) Then
+                                ' a variable with the name in another case is the one that is renamed, the type keeps its name
                                 Return (Factory.Identifier(baseVbIdent).WithConvertedTriviaFrom(csIdentifier), False)
                             End If
                             ' If we are here we have seen the variable in a different case so fix it
@@ -329,26 +329,32 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
-            ''' True if the member the identifier is in has a local, parameter or range variable of the same name in another case.
+            ''' The name of the parameter that a named argument sets, which is the name the parameter was given where it is declared.
             ''' </summary>
-            Private Function IsVariableNamedInMemberAround(id As SyntaxToken) As Boolean
-                If id.SyntaxTree IsNot _semanticModel.SyntaxTree Then
-                    Return True
+            Private Function ConvertParameterNameOfArgument(nameColon As CSS.NameColonSyntax) As VBS.IdentifierNameSyntax
+                Dim converted As VBS.IdentifierNameSyntax = DirectCast(nameColon.Name.Accept(Me), VBS.IdentifierNameSyntax)
+                If nameColon.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return converted
                 End If
-                Dim member As SyntaxNode = id.Parent?.AncestorsAndSelf().OfType(Of CSS.MemberDeclarationSyntax).FirstOrDefault
-                If member Is Nothing Then
+                Dim parameter As IParameterSymbol = TryCast(_semanticModel.GetSymbolInfo(nameColon.Name).Symbol, IParameterSymbol)
+                Dim declaration As CSS.ParameterSyntax = TryCast(parameter?.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.ParameterSyntax)
+                If declaration Is Nothing OrElse Not _semanticModel.Compilation.ContainsSyntaxTree(declaration.SyntaxTree) Then
+                    Return converted
+                End If
+                Dim callerModel As SemanticModel = _semanticModel
+                Try
+                    _semanticModel = callerModel.Compilation.GetSemanticModel(declaration.SyntaxTree)
+                    Return Factory.IdentifierName(Me.GenerateSafeVbToken(declaration.Identifier, declaration).WithConvertedTriviaFrom(nameColon.Name.Identifier))
+                Finally
+                    _semanticModel = callerModel
+                End Try
+            End Function
+
+            Private Function IsTypeNameInSource(id As SyntaxToken) As Boolean
+                If id.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse id.Parent Is Nothing Then
                     Return False
                 End If
-                For Each token As SyntaxToken In member.DescendantTokens().Where(Function(t As SyntaxToken) t.IsKind(CS.SyntaxKind.IdentifierToken) AndAlso t.ValueText.Equals(id.ValueText, StringComparison.OrdinalIgnoreCase))
-                    If token.Parent Is Nothing Then
-                        Continue For
-                    End If
-                    Dim declared As ISymbol = _semanticModel.GetDeclaredSymbol(token.Parent)
-                    If TypeOf declared Is ILocalSymbol OrElse TypeOf declared Is IParameterSymbol OrElse TypeOf declared Is IRangeVariableSymbol Then
-                        Return True
-                    End If
-                Next
-                Return False
+                Return TypeOf _semanticModel.GetSymbolInfo(id.Parent).Symbol Is INamedTypeSymbol
             End Function
 
             Private Function GetNameClashingWithMember(id As SyntaxToken) As String

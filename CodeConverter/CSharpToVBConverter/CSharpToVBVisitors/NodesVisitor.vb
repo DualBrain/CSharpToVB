@@ -156,7 +156,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private ReadOnly _globalStatements As New List(Of VBS.StatementSyntax)
             Private ReadOnly _globalMethods As New List(Of VBS.StatementSyntax)
             Friend ReadOnly _eventList As New Dictionary(Of String, Boolean)
-            Friend ReadOnly _semanticModel As SemanticModel
+            ''' <summary>
+            ''' The model of the tree being converted, it is swapped for a moment to read a name that is decided in the tree of another file.
+            ''' </summary>
+            Friend _semanticModel As SemanticModel
             Friend _neededEndUsingCount As Integer
             Friend _usedIdentifiers As Dictionary(Of String, SymbolTableEntry)
             Public ReadOnly _allImports As New List(Of VBS.ImportsStatementSyntax)()

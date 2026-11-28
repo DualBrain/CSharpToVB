@@ -20340,6 +20340,74 @@ Public Class Resolver
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub SampleOneFromLargeProject()
+            TestConversionCSharpToVisualBasic("public class Ent { }
+public class NoEnt : Ent { }
+public class T1
+{
+    public bool A(Ent x) => x is not NoEnt;
+    public bool B(Ent x) { if (x is not NoEnt) return true; return false; }
+    public bool C(Ent x) => x is NoEnt;
+    public uint D(uint u) { u -= 1; ushort s = 3; s += 1; return u + s; }
+    public int E(long n) { var a = new Ent[n]; return a.Length; }
+    public void F() { System.Console.Error.WriteLine(""x""); }
+    public ushort H(ushort a, ushort b) { return (ushort)(a + b); }
+    public void I(System.Collections.Generic.IList<int> l, int[] arr) { var z = l[^1]; var y = arr[^1]; }
+}",
+"Public Class Ent
+End Class
+
+Public Class NoEnt
+    Inherits Ent
+
+End Class
+
+Public Class T1
+
+    Public Function A(x As Ent) As Boolean
+        Return Not TypeOf x Is NoEnt
+    End Function
+
+    Public Function B(x As Ent) As Boolean
+        If Not TypeOf x Is NoEnt Then
+            Return True
+        End If
+
+        Return False
+    End Function
+
+    Public Function C(x As Ent) As Boolean
+        Return TypeOf x Is NoEnt
+    End Function
+
+    Public Function D(u As UInteger) As UInteger
+        u -= 1UI
+        Dim s As UShort = 3
+        s = CUShort(s + (1))
+        Return u + s
+    End Function
+
+    Public Function E(n As Long) As Integer
+        Dim a1 As Ent() = New Ent(CInt(n - 1)) {}
+        Return a1.Length
+    End Function
+
+    Public Sub F()
+        Console.[Error].WriteLine(""x"")
+    End Sub
+
+    Public Function H(a1 As UShort, b1 As UShort) As UShort
+        Return CUShort((a1 + b1))
+    End Function
+
+    Public Sub I(l As Collections.Generic.IList(Of Integer), arr As Integer())
+        Dim z = l(l.Count - 1)
+        Dim y = arr(arr.Length - 1)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

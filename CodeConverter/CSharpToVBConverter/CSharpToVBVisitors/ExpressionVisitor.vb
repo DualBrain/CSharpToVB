@@ -774,8 +774,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' Shared by new T[n] and stackalloc T[n]: VB has no stack allocation, so the stackalloc form becomes a normal array.
             ''' </summary>
+            ''' <summary>
+            ''' C# takes a long or unsigned size for an array, VB takes an Integer only.
+            ''' </summary>
+            Private Function NarrowArrayBoundToInteger(size As CSS.ExpressionSyntax, upperBound As ExpressionSyntax) As ExpressionSyntax
+                If size.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return upperBound
+                End If
+                Select Case _semanticModel.GetTypeInfo(size).Type?.SpecialType
+                    Case SpecialType.System_Int64, SpecialType.System_UInt64, SpecialType.System_UInt32
+                        Return Factory.ParseExpression($"CInt({upperBound.WithoutTrivia})").WithTriviaFrom(upperBound)
+                    Case Else
+                        Return upperBound
+                End Select
+            End Function
+
             Friend Function ConvertArrayCreation(node As CS.CSharpSyntaxNode, arrayTypeSyntax As CSS.ArrayTypeSyntax, csInitializer As CSS.InitializerExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Dim upperBoundArguments As IEnumerable(Of ArgumentSyntax) = arrayTypeSyntax.RankSpecifiers.First()?.Sizes.Where(Function(s As CSS.ExpressionSyntax) Not (TypeOf s Is CSS.OmittedArraySizeExpressionSyntax)).Select(Function(s As CSS.ExpressionSyntax) DirectCast(Factory.SimpleArgument(Me.ReduceArrayUpperBoundExpression(s)), ArgumentSyntax))
+                Dim upperBoundArguments As IEnumerable(Of ArgumentSyntax) = arrayTypeSyntax.RankSpecifiers.First()?.Sizes.Where(Function(s As CSS.ExpressionSyntax) Not (TypeOf s Is CSS.OmittedArraySizeExpressionSyntax)).Select(Function(s As CSS.ExpressionSyntax) DirectCast(Factory.SimpleArgument(Me.NarrowArrayBoundToInteger(s, Me.ReduceArrayUpperBoundExpression(s))), ArgumentSyntax))
                 Dim cleanUpperBounds As New List(Of ArgumentSyntax)
                 For Each argument As ArgumentSyntax In upperBoundArguments
                     If argument.ToString <> "-1" Then

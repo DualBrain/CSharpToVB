@@ -749,6 +749,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                      _semanticModel.GetConstantValue(DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression).HasValue
                                     Dim negatedConstant As CSS.ExpressionSyntax = DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression
                                     Return Factory.ParseExpression($"Not ({Me.ConstantPatternCondition(negatedConstant, vbExpr.WithoutTrivia.ToString, negatedConstant.Accept(Me).WithoutTrivia.ToString)})")
+                                Case TypeOf unaryPattern.Pattern Is CSS.ConstantPatternSyntax AndAlso
+                                     TypeOf _semanticModel.GetSymbolInfo(DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression).Symbol Is ITypeSymbol
+                                    ' x is not T, where T parses as a constant, is a type test
+                                    Dim notTypeName As VBS.ExpressionSyntax = DirectCast(DirectCast(unaryPattern.Pattern, CSS.ConstantPatternSyntax).Expression.Accept(Me), VBS.ExpressionSyntax)
+                                    Return Factory.ParseExpression($"Not TypeOf {vbExpr.WithoutTrivia} Is {notTypeName.WithoutTrivia}")
                                 Case TypeOf unaryPattern.Pattern Is CSS.ConstantPatternSyntax
                                     Return Factory.IsNotExpression(left:=vbExpr, right:=DirectCast(unaryPattern.Pattern.Accept(Me), VBS.ExpressionSyntax))
                                 Case TypeOf unaryPattern.Pattern Is CSS.ParenthesizedPatternSyntax
