@@ -787,6 +787,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' Name of the private field that holds a primary constructor parameter.
             ''' </summary>
             Private Shared Function PrimaryConstructorFieldName(parameterName As String, containingType As INamedTypeSymbol) As String
+                ' an escaped name ([next]) is a name of its own as part of the longer one
+                parameterName = parameterName.TrimStart("["c).TrimEnd("]"c)
                 ' VB names are case insensitive: a property X gets a backing field _X, which would clash with _x
                 If containingType IsNot Nothing AndAlso containingType.GetMembers().OfType(Of IPropertySymbol).Any(Function(p As IPropertySymbol) String.Equals(p.Name, parameterName, StringComparison.OrdinalIgnoreCase)) Then
                     Return $"m_{parameterName}"

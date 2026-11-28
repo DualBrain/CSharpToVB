@@ -213,10 +213,13 @@ Public Module ConvertLiteralSupport
                 Return Factory.TrueLiteralExpression(TrueKeyword)
             Case CS.SyntaxKind.CharacterLiteralToken
                 If AscW(CChar(value)) = &H201C Then
-                    Return Factory.LiteralExpression(VB.SyntaxKind.CharacterLiteralExpression, Factory.Literal($"{UnicodeOpenQuote}{UnicodeOpenQuote}"))
+                    Return Factory.ParseExpression($"""{UnicodeOpenQuote}{UnicodeOpenQuote}""c")
                 End If
                 If AscW(CChar(value)) = &H201D Then
-                    Return Factory.LiteralExpression(VB.SyntaxKind.CharacterLiteralExpression, Factory.Literal($"{UnicodeCloseQuote}{UnicodeCloseQuote}"))
+                    Return Factory.ParseExpression($"""{UnicodeCloseQuote}{UnicodeCloseQuote}""c")
+                End If
+                If AscW(CChar(value)) = &HFF02 Then
+                    Return Factory.ParseExpression($"""{UnicodeFullWidthQuotationMark}{UnicodeFullWidthQuotationMark}""c")
                 End If
                 If token.Text.StartsWith("'\u", StringComparison.OrdinalIgnoreCase) Then
                     Return Factory.ParseExpression($"ChrW(&H{token.Text.RemoveAll("'").Substring(2)})")

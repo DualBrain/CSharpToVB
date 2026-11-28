@@ -511,6 +511,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim vbSyntaxNode As VB.VisualBasicSyntaxNode = node.Initializer?.Accept(Me)
                 Dim attributeLists As SyntaxList(Of VBS.AttributeListSyntax) = Nothing
                 Dim argumentList As VBS.ArgumentListSyntax = CType(node.ArgumentList.Accept(Me), VBS.ArgumentListSyntax)
+                If node.Initializer IsNot Nothing AndAlso argumentList IsNot Nothing AndAlso argumentList.CloseParenToken.TrailingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.EndOfLineTrivia)) Then
+                    ' From and With follow the arguments on their line
+                    argumentList = argumentList.WithCloseParenToken(argumentList.CloseParenToken.WithTrailingTrivia(SpaceTrivia))
+                End If
                 ' new() takes its type from the target
                 Dim createdType As VBS.TypeSyntax = PredefinedTypeObject
                 Dim createdTypeSymbol As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type

@@ -21286,6 +21286,105 @@ Public Structure Slice
 End Structure")
         End Sub
 
+        <Fact>
+        Public Shared Sub QuoteCharLiteralsTargetTypedCollectionAndEscapedPrimaryParameter()
+            TestConversionCSharpToVisualBasic("using System.Collections.Generic;
+public class Quotes
+{
+    public static readonly Dictionary<char, string> Map = new()
+    {
+        { 'ï¼‚', ""\"""" },
+        { 'â€œ', ""x"" },
+        { 'ï¼ƒ', ""#"" },
+    };
+    public static bool IsFull(char c) => c == 'ï¼‚';
+}
+public class Tree<T>
+{
+    public Tree(int a, int b) { }
+    public void Add(string s, T t) { }
+}
+public class Holder
+{
+    private static readonly Tree<int> Tags = new(67, 96)
+    {
+        { ""address"", 0 },
+        { ""article"", 1 },
+    };
+}
+public static class Mod
+{
+    private static readonly string[] Table = new string[4];
+    static Mod()
+    {
+        for (int i = 0; i < Table.Length; i++) Table[i] = ""x"";
+    }
+}
+public class Rw(string? next)
+{
+    private readonly string? _x = next;
+    public string Get() => next is null ? """" : next;
+}",
+"Imports System.Collections.Generic
+
+Public Class Quotes
+
+    Public Shared ReadOnly Map As New Dictionary(Of Char, String)() From { _
+        {""ï""c, """"""""},
+        {""â""c, ""x""},
+        {""ï""c, ""#""}
+    }
+
+    Public Shared Function IsFull(c As Char) As Boolean
+        Return c = ""ï""c
+    End Function
+End Class
+
+Public Class Tree(Of T)
+
+    Public Sub New(a As Integer, b As Integer)
+    End Sub
+
+    Public Sub Add(s As String, t1 As T)
+    End Sub
+End Class
+
+Public Class Holder
+
+    Private Shared ReadOnly Tags As New Tree(Of Integer)(67, 96) From { _
+        {""address"", 0},
+        {""article"", 1}
+    }
+End Class
+
+Public Module [Mod]
+
+    Private ReadOnly Table As String() = New String(3) {}
+    Private Sub New()
+        For i As Integer = 0 To Table.Length - 1
+            Table(i) = ""x""
+        Next
+    End Sub
+
+End Module
+
+Public Class Rw
+
+    Private _next As String
+
+    Public Sub New([next] As String)
+        _next = [next]
+        Me._x = [next]
+    End Sub
+
+    Private ReadOnly _x As String
+
+    Public Function [Get]() As String
+        Return If(_next Is Nothing, """", _next)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
