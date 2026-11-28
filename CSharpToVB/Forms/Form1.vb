@@ -472,17 +472,26 @@ Partial Public Class Form1
     ''' </summary>
     Private Async Function ConvertSnippetAndCopyResultAsync() As Task
         Await Me.ConvertSnippetAsync()
-        If _requestToConvert.CancelToken.IsCancellationRequested OrElse
-           _resultOfConversion Is Nothing OrElse
+        If _requestToConvert.CancelToken.IsCancellationRequested Then
+            Exit Function
+        End If
+        If _resultOfConversion Is Nothing OrElse
            _resultOfConversion.ResultStatus = ConversionResult.ResultTriState.Failure OrElse
            String.IsNullOrWhiteSpace(Me.ConversionOutput.Text) Then
+            Me.StatusStripCurrentFileName.Text = "Conversion failed, nothing was copied to the clipboard"
             Exit Function
         End If
         Try
             Clipboard.SetText(Me.ConversionOutput.Text)
         Catch ex As System.Runtime.InteropServices.ExternalException
             ' the clipboard is in use by another process; the result is still shown in the output pane
+            Me.StatusStripCurrentFileName.Text = "The clipboard is in use by another program, nothing was copied"
+            Exit Function
         End Try
+        Dim errorCount As Integer = _resultOfConversion.GetFilteredListOfFailures().Count
+        Me.StatusStripCurrentFileName.Text = If(errorCount = 0,
+                                                "Copied to clipboard, compiled with no errors",
+                                                $"Copied to clipboard, {errorCount} compile {If(errorCount = 1, "error", "errors")}")
     End Function
 
     Private Async Sub MenuConvertConvertTopLevelStmts_Click(sender As Object, e As EventArgs) Handles MenuConvertConvertTopLevelStmts.Click
