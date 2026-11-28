@@ -21258,6 +21258,46 @@ Public Class Holder
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub ConditionalModifierOfAPropertyWithTheSymbolDefined()
+            TestConversionCSharpToVisualBasic("#define NET
+public struct Slice
+{
+    public int Start;
+#if NET
+    public
+#else
+    internal
+#endif
+    readonly int Current
+    {
+        get
+        {
+            return Start;
+        }
+    }
+}",
+"#Const NET = True
+
+Public Structure Slice
+
+    Public Start As Integer
+#If NET
+    Public ReadOnly Property Current As Integer
+        Get
+            Return Start
+        End Get
+    End Property
+#Else
+' TODO: inactive branch not converted:
+
+'     internal
+
+#End If
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

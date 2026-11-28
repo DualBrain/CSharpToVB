@@ -477,6 +477,33 @@ Public Module SyntaxNodeExtensions
     End Function
 
     ''' <summary>
+    ''' A conditional directive that follows something on its line is moved to a line of its own, VB needs it at the start of a line.
+    ''' </summary>
+    Private Function IsConditionalDirective(trivia As SyntaxTrivia) As Boolean
+        Return trivia.IsKind(VB.SyntaxKind.IfDirectiveTrivia, VB.SyntaxKind.ElseIfDirectiveTrivia, VB.SyntaxKind.ElseDirectiveTrivia, VB.SyntaxKind.EndIfDirectiveTrivia,
+                             VB.SyntaxKind.RegionDirectiveTrivia, VB.SyntaxKind.EndRegionDirectiveTrivia)
+    End Function
+
+    <Extension>
+    Friend Function WithDirectivesOnLinesOfTheirOwn(Of T As SyntaxNode)(node As T) As T
+        If node Is Nothing Then
+            Return Nothing
+        End If
+        Dim trailingTrivia As SyntaxTriviaList = node.GetTrailingTrivia
+        If Not trailingTrivia.Any(Function(candidate As SyntaxTrivia) IsConditionalDirective(candidate)) Then
+            Return node
+        End If
+        Dim result As New SyntaxTriviaList
+        For Each trivia As SyntaxTrivia In trailingTrivia
+            If IsConditionalDirective(trivia) AndAlso result.Any AndAlso Not result.Last.IsKind(VB.SyntaxKind.EndOfLineTrivia) Then
+                result = result.Add(VbEolTrivia)
+            End If
+            result = result.Add(trivia)
+        Next
+        Return node.WithTrailingTrivia(result)
+    End Function
+
+    ''' <summary>
     ''' Make sure the node (usually a statement) ends with an EOL and possibly whitespace
     ''' </summary>
     ''' <typeparam name="T"></typeparam>
@@ -577,7 +604,12 @@ Public Module SyntaxNodeExtensions
                                      VB.SyntaxKind.ElseIfDirectiveTrivia,
                                      VB.SyntaxKind.ElseDirectiveTrivia,
                                      VB.SyntaxKind.EndIfDirectiveTrivia,
-                                     VB.SyntaxKind.IfDirectiveTrivia
+                                     VB.SyntaxKind.IfDirectiveTrivia,
+                                     VB.SyntaxKind.DisabledTextTrivia
+                                    If newTrailingTrivia.Any AndAlso Not newTrailingTrivia.Last.IsKind(VB.SyntaxKind.EndOfLineTrivia) AndAlso Not e.Value.IsKind(VB.SyntaxKind.DisabledTextTrivia) Then
+                                        ' a directive is on a line of its own
+                                        newTrailingTrivia = newTrailingTrivia.Add(VbEolTrivia)
+                                    End If
                                     newTrailingTrivia = newTrailingTrivia.Add(e.Value)
                                 Case Else
                                     Throw UnexpectedValue($"{nextTrivia.RawKind}")

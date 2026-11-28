@@ -1981,7 +1981,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                Factory.List(accessors),
                                                endPropertyStatement.WithTrailingEol).
                                         WithAppendedTrailingTrivia(typeLeadingTrivia).
-                                        RestructureAttributesAndModifiers(attributes.Any, modifiers.Any).NormalizeWhitespaceEx(useDefaultCasing:=True).WithTrailingEol
+                                        RestructureAttributesAndModifiers(attributes.Any, modifiers.Any).NormalizeWhitespaceEx(useDefaultCasing:=True).WithTrailingEol.WithDirectivesOnLinesOfTheirOwn
                 Finally
                     _neededEndUsingCount = savedNeedEndUsingCount
                 End Try
