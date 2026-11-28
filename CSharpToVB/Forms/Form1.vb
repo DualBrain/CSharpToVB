@@ -412,10 +412,22 @@ Partial Public Class Form1
         Await Me.ConvertSnippetAsync()
     End Sub
 
-    Private Async Function ConvertSnippetAsync() As Task
+    ''' <summary>
+    ''' A file with statements outside of any type (no Main, no enclosing class) is a top level program.
+    ''' </summary>
+    Private Shared Function HasTopLevelStatements(code As String) As Boolean
+        Try
+            Dim root As Microsoft.CodeAnalysis.SyntaxNode = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(code).GetRoot()
+            Return root.ChildNodes().OfType(Of Microsoft.CodeAnalysis.CSharp.Syntax.GlobalStatementSyntax)().Any()
+        Catch ex As Exception
+            Return False
+        End Try
+    End Function
+
+    Private Async Function ConvertSnippetAsync(Optional wrap As Boolean = False) As Task
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
-        Me.ProgressPanel1.Title = "Converting snippet"
-        Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=False)
+        Me.ProgressPanel1.Title = If(wrap, "Converting top level statements", "Converting snippet")
+        Await Me.ConvertSnippetOfTopLevelStmt(Me.ConversionInput.Text, wrapTopLevelStatements:=wrap)
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
     End Function
 
@@ -432,8 +444,28 @@ Partial Public Class Form1
     ''' <summary>
     ''' Converts the snippet in the C# pane and puts the Visual Basic result on the clipboard, as Ctrl+S followed by Ctrl+C would.
     ''' </summary>
-    Private Async Function ConvertSnippetAndCopyResultAsync() As Task
-        Await Me.ConvertSnippetAsync()
+    Private Async Function ConvertSnippetAndCopyResultAsync(Optional isFile As Boolean = False) As Task
+        Dim wrap As Boolean = False
+        If HasTopLevelStatements(Me.ConversionInput.Text) Then
+            If isFile Then
+                ' a file of statements is a program
+                wrap = True
+            Else
+                ' pasted statements are a snippet as well as the body of a program, only the user knows which
+                Select Case ThemedMsgBox("The code has statements outside of any type, it can be converted as a top level program " &
+                                         "(placed in Module Program and Sub Main) or as a snippet (the statements are left as they are)." & vbCrLf & vbCrLf &
+                                         "Yes: convert as a top level program" & vbCrLf &
+                                         "No: convert as a snippet",
+                                         MsgBoxStyle.YesNoCancel Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
+                                         "Convert C# to Visual Basic")
+                    Case MsgBoxResult.Yes
+                        wrap = True
+                    Case MsgBoxResult.Cancel
+                        Exit Function
+                End Select
+            End If
+        End If
+        Await Me.ConvertSnippetAsync(wrap)
         If _requestToConvert.CancelToken.IsCancellationRequested Then
             Exit Function
         End If
@@ -842,7 +874,7 @@ Partial Public Class Form1
             OpenSourceFile(Me, item)
             ' a dropped file replaces the whole snippet, so it is converted and copied as a paste of a whole snippet is
             If Me.ConversionInput.TextLength > 0 Then
-                Await Me.ConvertSnippetAndCopyResultAsync()
+                Await Me.ConvertSnippetAndCopyResultAsync(isFile:=True)
             End If
         Else
             ProcessProjectOrSolutionAsync(Me, item)

@@ -155,6 +155,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private _membersList As SyntaxList(Of VBS.StatementSyntax)
             Private ReadOnly _globalStatements As New List(Of VBS.StatementSyntax)
             Private ReadOnly _globalMethods As New List(Of VBS.StatementSyntax)
+            Private _hasProgramModule As Boolean
             Friend ReadOnly _eventList As New Dictionary(Of String, Boolean)
             ''' <summary>
             ''' The model of the tree being converted, it is swapped for a moment to read a name that is decided in the tree of another file.
@@ -360,14 +361,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                                "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
                             Dim asyncBlock As VBS.MethodBlockSyntax = DirectCast(asyncModule.Members(1), VBS.MethodBlockSyntax)
                             asyncBlock = asyncBlock.WithStatements(Factory.List(_globalStatements))
-                            _membersList = _membersList.Insert(0, asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods).AddRange(If(_asyncStreamTopLevelHelpers, AsyncStreamHelperClasses("Private"), New List(Of VBS.StatementSyntax)))))
+                            _membersList = _membersList.Insert(0, SetApartProgramModule(asyncModule.WithMembers(asyncModule.Members.Replace(asyncModule.Members(1), asyncBlock).AddRange(_globalMethods).AddRange(If(_asyncStreamTopLevelHelpers, AsyncStreamHelperClasses("Private"), New List(Of VBS.StatementSyntax)))), False))
                         Else
                             Dim programModule As VBS.ModuleBlockSyntax = DirectCast(Factory.ParseCompilationUnit("Module Program" & vbCrLf & If(returnsExitCode, "    Function Main(args As String()) As Integer" & vbCrLf & "    End Function" & vbCrLf, "    Sub Main(args As String())" & vbCrLf & "    End Sub" & vbCrLf) & "End Module" & vbCrLf).Members(0), VBS.ModuleBlockSyntax)
                             Dim mainBlock As VBS.MethodBlockSyntax = DirectCast(programModule.Members(0), VBS.MethodBlockSyntax)
                             mainBlock = mainBlock.WithStatements(Factory.List(_globalStatements))
-                            _membersList = _membersList.Insert(0, programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods).AddRange(If(_asyncStreamTopLevelHelpers, AsyncStreamHelperClasses("Private"), New List(Of VBS.StatementSyntax)))))
+                            _membersList = _membersList.Insert(0, SetApartProgramModule(programModule.WithMembers(Factory.SingletonList(Of VBS.StatementSyntax)(mainBlock).AddRange(_globalMethods).AddRange(If(_asyncStreamTopLevelHelpers, AsyncStreamHelperClasses("Private"), New List(Of VBS.StatementSyntax)))), False))
                         End If
                     End If
+                    _hasProgramModule = True
                     _globalStatements.Clear()
                     _globalMethods.Clear()
                     _asyncStreamTopLevelHelpers = False
@@ -465,6 +467,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' There are statements that were left out of translation
                     Throw New ApplicationException(GetMarkerErrorMessage)
                 End If
+                If _hasProgramModule Then
+                    _hasProgramModule = False
+                    ' a blank line between the imports (or options) and the module of the top level statements
+                    If (_allImports.Any OrElse options.Any) AndAlso _membersList.Any AndAlso TypeOf _membersList(0) Is VBS.ModuleBlockSyntax Then
+                        _membersList = _membersList.Replace(_membersList(0), _membersList(0).WithLeadingTrivia(_membersList(0).GetLeadingTrivia.Insert(0, VbEolTrivia)))
+                    End If
+                End If
                 Dim compilationUnitSyntax1 As VBS.CompilationUnitSyntax
                 If _allImports.Any OrElse _membersList.Any OrElse listOfAttributes.Any Then
                     compilationUnitSyntax1 = Factory.CompilationUnit(options,
@@ -485,6 +494,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     WithTriviaFrom(externList(0))
                 End If
                 Return compilationUnitSyntax1
+            End Function
+
+            ''' <summary>
+            ''' Blank lines around the module that holds the top level statements: before it when something precedes it,
+            ''' after its header, before its End Module and after it.
+            ''' </summary>
+            Private Shared Function SetApartProgramModule(programModule As VBS.ModuleBlockSyntax, somethingPrecedes As Boolean) As VBS.ModuleBlockSyntax
+                Dim header As VBS.ModuleStatementSyntax = programModule.ModuleStatement
+                header = header.WithTrailingTrivia(header.GetTrailingTrivia.Add(VbEolTrivia))
+                If somethingPrecedes Then
+                    header = header.WithLeadingTrivia(header.GetLeadingTrivia.Insert(0, VbEolTrivia))
+                End If
+                Dim endStatement As VBS.EndBlockStatementSyntax = programModule.EndModuleStatement
+                endStatement = endStatement.WithLeadingTrivia(endStatement.GetLeadingTrivia.Insert(0, VbEolTrivia))
+                endStatement = endStatement.WithTrailingTrivia(endStatement.GetTrailingTrivia.Add(VbEolTrivia))
+                Return programModule.WithModuleStatement(header).WithEndModuleStatement(endStatement)
             End Function
 
             Public Overrides Function VisitGlobalStatement(node As CSS.GlobalStatementSyntax) As VB.VisualBasicSyntaxNode

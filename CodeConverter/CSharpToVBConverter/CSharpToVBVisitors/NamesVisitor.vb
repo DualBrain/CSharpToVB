@@ -77,6 +77,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return blockNode
                     End If
 
+                    If TypeOf blockNode Is CSS.RecordDeclarationSyntax Then
+                        Return blockNode
+                    End If
+
                     If TypeOf blockNode Is CSS.UsingDirectiveSyntax Then
                         Return blockNode
                     End If

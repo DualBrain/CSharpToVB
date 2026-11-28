@@ -153,29 +153,18 @@ Public Module RangeSupport
         For Each span As ClassifiedSpan In spans
             Dim token As SyntaxToken = root.FindToken(span.TextSpan.Start)
             Dim kind As VBK.SyntaxKind = CType(token.RawKind, VBK.SyntaxKind)
+            ' namespaces are plain text in Visual Basic
+            If span.ClassificationType = ClassificationTypeNames.NamespaceName Then
+                refined.Add(New ClassifiedSpan(ClassificationTypeNames.Identifier, span.TextSpan))
+                Continue For
+            End If
             If span.ClassificationType = ClassificationTypeNames.Keyword Then
+                ' the conversion operators are keywords of control, as in Visual Studio, the other keywords are all one colour
                 Select Case kind
-                    Case VBK.SyntaxKind.ImportsKeyword
+                    Case VBK.SyntaxKind.CTypeKeyword, VBK.SyntaxKind.DirectCastKeyword, VBK.SyntaxKind.TryCastKeyword
                         refined.Add(New ClassifiedSpan(ClassificationTypeNames.ControlKeyword, span.TextSpan))
                         Continue For
-                    Case VBK.SyntaxKind.NamespaceKeyword, VBK.SyntaxKind.ClassKeyword, VBK.SyntaxKind.StructureKeyword, VBK.SyntaxKind.InterfaceKeyword,
-                         VBK.SyntaxKind.EnumKeyword, VBK.SyntaxKind.ModuleKeyword, VBK.SyntaxKind.DelegateKeyword, VBK.SyntaxKind.SubKeyword,
-                         VBK.SyntaxKind.BooleanKeyword, VBK.SyntaxKind.ByteKeyword, VBK.SyntaxKind.SByteKeyword, VBK.SyntaxKind.CharKeyword,
-                         VBK.SyntaxKind.DateKeyword, VBK.SyntaxKind.DecimalKeyword, VBK.SyntaxKind.DoubleKeyword, VBK.SyntaxKind.IntegerKeyword,
-                         VBK.SyntaxKind.LongKeyword, VBK.SyntaxKind.ObjectKeyword, VBK.SyntaxKind.ShortKeyword, VBK.SyntaxKind.SingleKeyword,
-                         VBK.SyntaxKind.StringKeyword, VBK.SyntaxKind.UIntegerKeyword, VBK.SyntaxKind.ULongKeyword, VBK.SyntaxKind.UShortKeyword
-                        refined.Add(New ClassifiedSpan("keyword - declaration", span.TextSpan))
-                        Continue For
                 End Select
-            End If
-            If span.ClassificationType = ClassificationTypeNames.FieldName OrElse
-               span.ClassificationType = ClassificationTypeNames.LocalName OrElse
-               span.ClassificationType = ClassificationTypeNames.ParameterName OrElse
-               span.ClassificationType = ClassificationTypeNames.PropertyName Then
-                If TypeOf token.Parent Is VBS.IdentifierNameSyntax Then
-                    refined.Add(New ClassifiedSpan(ClassificationTypeNames.Identifier, span.TextSpan))
-                    Continue For
-                End If
             End If
             If span.ClassificationType = ClassificationTypeNames.Identifier Then
                 Dim name As String = GetVisualBasicClassification(token.Parent)
@@ -199,12 +188,13 @@ Public Module RangeSupport
                 top = top.Parent
             End While
             If TypeOf top.Parent Is VBS.SimpleImportsClauseSyntax OrElse TypeOf top.Parent Is VBS.NamespaceStatementSyntax Then
-                Return ClassificationTypeNames.NamespaceName
+                Return Nothing
             End If
-            Return ClassificationTypeNames.ClassName
+            ' only the last name is the type, what comes before it is plain text
+            Return If(DirectCast(parent, VBS.QualifiedNameSyntax).Right Is identifier, ClassificationTypeNames.ClassName, Nothing)
         End If
         If TypeOf parent Is VBS.SimpleImportsClauseSyntax OrElse TypeOf parent Is VBS.NamespaceStatementSyntax Then
-            Return ClassificationTypeNames.NamespaceName
+            Return Nothing
         End If
         If TypeOf parent Is VBS.MemberAccessExpressionSyntax Then
             Dim access As VBS.MemberAccessExpressionSyntax = DirectCast(parent, VBS.MemberAccessExpressionSyntax)
@@ -408,6 +398,10 @@ Public Module RangeSupport
                 Next
             End If
             classifiedSpans = ColorizeBrackets(text, classifiedSpans, genericOpeners, genericClosers)
+            If language <> LanguageNames.CSharp Then
+                ' Visual Basic has colours of its own
+                classifiedSpans = classifiedSpans.Select(Function(span As ClassifiedSpan) New ClassifiedSpan(VisualBasicPrefix & span.ClassificationType, span.TextSpan)).ToList()
+            End If
             Dim ranges As IEnumerable(Of Range) = From span As ClassifiedSpan In classifiedSpans
                                                   Select New Range(span, text.GetSubText(span.TextSpan).ToString())
             ' Whitespace isn't classified so fill in ranges for whitespace.

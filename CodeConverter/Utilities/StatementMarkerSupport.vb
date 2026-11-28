@@ -351,6 +351,10 @@ Public Module StatementMarker
                 Return stmtWithIssues
             End If
 
+            If TypeOf stmtWithIssues Is CSS.RecordDeclarationSyntax Then
+                Return stmtWithIssues
+            End If
+
             If TypeOf stmtWithIssues Is CSS.UsingDirectiveSyntax Then
                 Return stmtWithIssues
             End If

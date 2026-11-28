@@ -34,7 +34,7 @@ Public Module DoConversion
         If optionalReferences Is Nothing Then
             Throw New ArgumentNullException(NameOf(optionalReferences))
         End If
-        Dim tree As SyntaxTree = ParseCSharpSource(requestToConvert.SourceCode, csPreprocessorSymbols)
+        Dim tree As SyntaxTree = ParseCSharpSource(requestToConvert.SourceCode, csPreprocessorSymbols, requestToConvert.WrapTopLevelStatements)
         Dim csOptions As New CS.CSharpCompilationOptions(
                             outputKind:=Nothing,
                             reportSuppressedDiagnostics:=False,

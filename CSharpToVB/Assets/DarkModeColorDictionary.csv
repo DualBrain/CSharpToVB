@@ -70,3 +70,38 @@ xml literal - entity reference,185,100,100,30,30,30
 xml literal - name,132,70,70,30,30,30
 xml literal - processing instruction,128,128,128,30,30,30
 xml literal - text,106,153,85,30,30,30
+vb: default,220,220,220,30,30,30
+vb: identifier,220,220,220,30,30,30
+vb: text,220,220,220,30,30,30
+vb: operator,180,180,180,30,30,30
+vb: punctuation,220,220,220,30,30,30
+vb: event name,220,220,220,30,30,30
+vb: label name,220,220,220,30,30,30
+vb: preprocessor text,220,220,220,30,30,30
+vb: method name,220,220,170,30,30,30
+vb: extension method name,220,220,170,30,30,30
+vb: Function,220,220,170,30,30,30
+vb: operator - overloaded,220,220,170,30,30,30
+vb: static symbol,220,220,220,30,30,30
+vb: string,214,157,133,30,30,30
+vb: string - verbatim,214,157,133,30,30,30
+vb: string - escape character,255,214,143,30,30,30
+vb: comment,87,166,74,30,30,30
+vb: xml doc comment - text,96,139,78,30,30,30
+vb: keyword - control,216,160,223,30,30,30
+vb: field name,220,220,220,30,30,30
+vb: property name,220,220,220,30,30,30
+vb: namespace name,220,220,220,30,30,30
+vb: constant name,220,220,220,30,30,30
+vb: enum member name,220,220,220,30,30,30
+vb: local name,156,220,254,30,30,30
+vb: parameter name,156,220,254,30,30,30
+vb: class name,78,201,176,30,30,30
+vb: struct name,134,198,145,30,30,30
+vb: interface name,184,215,163,30,30,30
+vb: enum name,184,215,163,30,30,30
+vb: delegate name,78,201,176,30,30,30
+vb: module name,78,201,176,30,30,30
+vb: type parameter name,184,215,163,30,30,30
+vb: number,181,206,168,30,30,30
+vb: keyword,86,156,214,30,30,30

@@ -22,6 +22,22 @@ Public Module ParseUtilities
                                               vbPreprocessorSymbols)
     End Function
 
+    ''' <summary>
+    ''' Statements outside of any type make a top level program. Parsed as a script, the methods among them would be
+    ''' members of the script, parsed as a regular file they are the local functions of the program.
+    ''' </summary>
+    Public Function ParseCSharpSource(sourceText As String, csPreprocessorSymbols As List(Of String), asProgramWhenItHasStatements As Boolean) As SyntaxTree
+        Dim tree As SyntaxTree = ParseCSharpSource(sourceText, csPreprocessorSymbols)
+        If asProgramWhenItHasStatements AndAlso tree.GetRoot().ChildNodes().OfType(Of CS.Syntax.GlobalStatementSyntax)().Any() Then
+            Return CS.SyntaxFactory.ParseSyntaxTree(Text.SourceText.From(sourceText),
+                                                    New CS.CSharpParseOptions(CS.LanguageVersion.Latest,
+                                                                              DocumentationMode.Parse,
+                                                                              SourceCodeKind.Regular,
+                                                                              csPreprocessorSymbols))
+        End If
+        Return tree
+    End Function
+
     Public Function ParseCSharpSource(sourceText As String, csPreprocessorSymbols As List(Of String)) As SyntaxTree
         Return CS.SyntaxFactory.ParseSyntaxTree(Text.SourceText.From(sourceText),
                                                 GetCSharpParseOptions(csPreprocessorSymbols)

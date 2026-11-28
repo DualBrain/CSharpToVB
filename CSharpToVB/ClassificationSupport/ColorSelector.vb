@@ -49,6 +49,9 @@ Partial Public Module ColorSelector
         Return tmpDictionary
     End Function
 
+    ''' <summary>The classification names of Visual Basic code start with this, so that their colours can differ from those of C#.</summary>
+    Friend Const VisualBasicPrefix As String = "vb: "
+
     Friend Function GetColorFromName(name As String) As ColorDescriptor
         If String.IsNullOrWhiteSpace(name) Then
             Return DefaultColor
@@ -56,6 +59,10 @@ Partial Public Module ColorSelector
         Dim returnValue As ColorDescriptor = Nothing
         If My.Forms.Form1.CurrentThemeDictionary.TryGetValue(name, returnValue) Then
             Return returnValue
+        End If
+        ' Visual Basic has colours of its own, the ones it doesn't change are those of the name without the prefix
+        If name.StartsWith(VisualBasicPrefix, StringComparison.Ordinal) Then
+            Return GetColorFromName(name.Substring(VisualBasicPrefix.Length))
         End If
         Debug.Print($"GetColorFromName missing({name})")
         Return My.Forms.Form1.CurrentThemeDictionary("error")
