@@ -2210,15 +2210,79 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' C# 12 collection expression ([1, 2, 3]). The target type decides what it becomes:
             ''' an array, or a collection initializer (New List(Of T) From {...}).
             ''' </summary>
+            ''' <summary>
+            ''' [.. a, x, .. b] has the values of a, then x, then the values of b: the parts are joined with Concat and made into the collection that is asked for.
+            ''' Nothing when the type asked for is not an array, a list or a collection that can be filled from a sequence.
+            ''' </summary>
+            Private Function ConvertCollectionExpressionWithSpread(node As CSS.CollectionExpressionSyntax) As ExpressionSyntax
+                Dim targetType As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                If targetType Is Nothing OrElse targetType.IsErrorType Then
+                    Return Nothing
+                End If
+                Dim elementType As ITypeSymbol = Nothing
+                Dim arrayType As IArrayTypeSymbol = TryCast(targetType, IArrayTypeSymbol)
+                Dim namedType As INamedTypeSymbol = TryCast(targetType, INamedTypeSymbol)
+                If arrayType IsNot Nothing Then
+                    elementType = arrayType.ElementType
+                ElseIf namedType IsNot Nothing AndAlso namedType.TypeArguments.Length = 1 Then
+                    elementType = namedType.TypeArguments(0)
+                End If
+                If elementType Is Nothing Then
+                    Return Nothing
+                End If
+                Dim elementTypeText As String = elementType.ConvertToType.ToString
+                Dim parts As New List(Of String)
+                Dim run As New List(Of String)
+                For Each element As CSS.CollectionElementSyntax In node.Elements
+                    Dim spread As CSS.SpreadElementSyntax = TryCast(element, CSS.SpreadElementSyntax)
+                    Dim text As String = System.Text.RegularExpressions.Regex.Replace(If(spread IsNot Nothing, spread.Expression, DirectCast(element, CSS.ExpressionElementSyntax).Expression).Accept(Me).WithoutTrivia.NormalizeWhitespaceEx(useDefaultCasing:=True, indentation:="    ").ToString, "\s*[
+]+\s*", " ")
+                    If spread Is Nothing Then
+                        run.Add(text)
+                        Continue For
+                    End If
+                    If run.Any Then
+                        parts.Add($"New {elementTypeText}() {{{String.Join(", ", run)}}}")
+                        run.Clear()
+                    End If
+                    parts.Add($"({text})")
+                Next
+                If run.Any Then
+                    parts.Add($"New {elementTypeText}() {{{String.Join(", ", run)}}}")
+                End If
+                Dim joined As String = parts(0)
+                For index As Integer = 1 To parts.Count - 1
+                    joined = $"System.Linq.Enumerable.Concat(Of {elementTypeText})({joined}, {parts(index)})"
+                Next
+                If parts.Count = 1 Then
+                    joined = $"System.Linq.Enumerable.AsEnumerable(Of {elementTypeText})({joined})"
+                End If
+                If arrayType IsNot Nothing Then
+                    Return Factory.ParseExpression($"System.Linq.Enumerable.ToArray(Of {elementTypeText})({joined})")
+                End If
+                If namedType.TypeKind = TypeKind.Interface Then
+                    Return Factory.ParseExpression($"New System.Collections.Generic.List(Of {elementTypeText})({joined})")
+                End If
+                Dim fillsFromSequence As Boolean = namedType.Constructors.Any(Function(c As IMethodSymbol) c.Parameters.Length = 1 AndAlso c.Parameters(0).Type.OriginalDefinition.SpecialType = SpecialType.System_Collections_Generic_IEnumerable_T)
+                If fillsFromSequence Then
+                    Return Factory.ParseExpression($"New {ConvertToType(namedType.ToMinimalDisplayString(_semanticModel, node.SpanStart))}({joined})")
+                End If
+                Return Nothing
+            End Function
+
             Public Overrides Function VisitCollectionExpression(node As CSS.CollectionExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If node.Elements.OfType(Of CSS.SpreadElementSyntax).Any Then
+                    Dim spreadResult As ExpressionSyntax = Me.ConvertCollectionExpressionWithSpread(node)
+                    If spreadResult IsNot Nothing Then
+                        Return spreadResult
+                    End If
+                    Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
+                    stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "Collection expression spread elements", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
+                    Return NothingExpression
+                End If
                 Dim elements As New List(Of String)
                 For Each element As CSS.CollectionElementSyntax In node.Elements
                     Dim expressionElement As CSS.ExpressionElementSyntax = TryCast(element, CSS.ExpressionElementSyntax)
-                    If expressionElement Is Nothing Then
-                        Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
-                        stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "Collection expression spread elements", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
-                        Return NothingExpression
-                    End If
                     ' The element text is parsed again below, so it has to be on one line
                     elements.Add(System.Text.RegularExpressions.Regex.Replace(expressionElement.Expression.Accept(Me).WithoutTrivia.NormalizeWhitespaceEx(useDefaultCasing:=True, indentation:="    ").ToString, "\s*[\r\n]+\s*", " "))
                 Next

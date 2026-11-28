@@ -19848,6 +19848,387 @@ Public Class A4
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub NewestFeaturesPrimaryConstructorsAndSpreads()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public class Person(string name, int age)
+{
+    public string Name { get; } = name;
+    public int Age { get; set; } = age;
+    public string Greet() => $""Hi {name}, {age}"";
+    public override string ToString() => Name + "":"" + Age;
+}
+
+public class Student(string name, int age, string school) : Person(name, age)
+{
+    public string School => school;
+}
+
+public struct Vec(double x, double y)
+{
+    public double X { get; } = x;
+    public double Y { get; } = y;
+    public double Len => Math.Sqrt(X * X + Y * Y);
+}
+
+public class Config
+{
+    public required string Host { get; init; }
+    public int Port { get; init; } = 80;
+    public string[] Tags { get; init; } = [];
+}
+
+public interface IMoney { int Cents { get; } }
+
+public readonly record struct Money(int Cents) : IMoney
+{
+    public static Money operator +(Money a, Money b) => new(a.Cents + b.Cents);
+}
+
+public record Named(string Name);
+
+public record Tagged(string Label) : Named(""t""), IMoney
+{
+    public int Cents => 3;
+}
+
+public static class Ext
+{
+    public static Money Sum(this IEnumerable<Money> items)
+    {
+        var total = new Money(0);
+        foreach (var i in items) total = total + i;
+        return total;
+    }
+    public static string Shout(this string s) => s.ToUpper() + ""!"";
+    public static int Twice(this int n) => n * 2;
+}
+
+public class Program
+{
+    static int Total(params int[] xs) => xs.Sum();
+    static int Count(params IEnumerable<int> xs) => xs.Count();
+
+    public static void Main()
+    {
+        var s = new Student(""Ann"", 20, ""MIT"");
+        Console.WriteLine(s.Greet() + "" "" + s.School + "" "" + s);
+        var v = new Vec(3, 4);
+        Console.WriteLine(v.Len);
+        var cfg = new Config { Host = ""h"", Tags = [""a"", ""b""] };
+        Console.WriteLine(cfg.Host + cfg.Port + string.Join("""", cfg.Tags));
+        List<int> list = [1, 2, 3];
+        int[] arr = [.. list, 4, 5];
+        Console.WriteLine(arr.Length + "" "" + string.Join("","", arr));
+        Console.WriteLine(new[] { new Money(5), new Money(7) }.Sum().Cents);
+        IMoney im = new Tagged(""L"");
+        Console.WriteLine(im.Cents + ((Tagged)im).Label + ((Named)im).Name);
+        Console.WriteLine(""abc"".Shout() + 4.Twice());
+        var raw = """"""
+            Hello ""raw""
+              indented
+            """""";
+        Console.WriteLine(raw);
+        var name = ""x"";
+        Console.WriteLine($$""""""{ ""n"": ""{{name}}"" }"""""");
+        Console.WriteLine(Total(1, 2, 3) + "" "" + Count(4, 5));
+        Console.WriteLine(Total());
+        int? maybe = null;
+        Console.WriteLine(maybe is null ? ""none"" : ""some"");
+        string text = ""a,b;c"";
+        var parts = text.Split(',', ';');
+        Console.WriteLine(parts.Length);
+        Func<int, int> inc = static x => x + 1;
+        Console.WriteLine(inc(1));
+        var tuple = (A: 1, B: ""x"");
+        var (aa, bb) = tuple;
+        Console.WriteLine(aa + bb + tuple.A);
+        Console.WriteLine(nameof(Person.Name));
+        char c = 'x';
+        Console.WriteLine(c is >= 'a' and <= 'z');
+        Console.WriteLine(arr is [1, .., 5]);
+        Console.WriteLine(arr[^1]);
+        var sorted = arr.OrderByDescending(x => x).ToArray();
+        Console.WriteLine(sorted[0]);
+    }
+}",
+"Imports System.Collections.Generic
+Imports System.Linq
+Imports System.Runtime.CompilerServices
+
+Public Class Person
+
+    Private m_name As String
+
+    Private m_age As Integer
+
+    Public Sub New(name As String, age As Integer)
+        m_name = name
+        m_age = age
+        Me.Name = m_name
+        Me.Age = m_age
+    End Sub
+
+    Public ReadOnly Property Name As String
+
+    Public Property Age As Integer
+
+    Public Function Greet() As String
+        Return $""Hi {m_name}, {m_age}""
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return Name & "":"" & Age
+    End Function
+End Class
+
+Public Class Student
+    Inherits Person
+
+    Private _name As String
+
+    Private _age As Integer
+
+    Private m_school As String
+
+    Public Sub New(name As String, age As Integer, school As String)
+        MyBase.New(name, age)
+        _name = name
+        _age = age
+        m_school = school
+    End Sub
+
+    Public ReadOnly Property School As String
+        Get
+            Return m_school
+        End Get
+    End Property
+End Class
+
+Public Structure Vec
+
+    Private m_x As Double
+    Private m_y As Double
+    Public Sub New(x As Double, y As Double)
+        m_x = x
+        m_y = y
+        Me.X = m_x
+        Me.Y = m_y
+    End Sub
+    Public ReadOnly Property X As Double
+    Public ReadOnly Property Y As Double
+    Public ReadOnly Property Len As Double
+        Get
+            Return Math.Sqrt(X * X + Y * Y)
+        End Get
+    End Property
+
+End Structure
+
+Public Class Config
+
+    Public Property Host As String
+
+    Public Property Port As Integer = 80
+
+    Public Property Tags As String() = New String() {}
+End Class
+
+Public Interface IMoney
+
+    ReadOnly Property Cents As Integer
+
+End Interface
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Structure Money
+    Implements IMoney
+
+    Public Shared Operator +(a As Money, b As Money) As Money
+        Return New Money(a.Cents + b.Cents)
+    End Operator
+    Public Property Cents As Integer Implements IMoney.Cents
+    Sub New(Cents As Integer)
+        Me.Cents = Cents
+    End Sub
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        If Not TypeOf anotherObject Is Money Then Return False
+        Return Me.Equals(DirectCast(anotherObject, Money))
+    End Function
+    Public Overloads Function Equals(anotherRecord As Money) As Boolean
+        If Not Me.Cents.Equals(anotherRecord.Cents) Then Return False
+        Return True
+    End Function
+    Public Overrides Function GetHashCode() As Integer
+        Return HashCode.Combine(Me.Cents)
+    End Function
+    Public Overrides Function ToString() As String
+        Return $""Money {{ Cents = {Me.Cents} }}""
+    End Function
+
+End Structure
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Named
+
+    Public Property Name As String
+
+    Sub New(Name As String)
+        Me.Name = Name
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Friend Function Clone() As Named
+        Return DirectCast(Me.MemberwiseClone, Named)
+    End Function
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Named = TryCast(anotherObject, Named)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Named) As Boolean
+        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Named {{ Name = {Me.Name} }}""
+    End Function
+End Class
+
+' TODO TASK: VB has no direct equivalent to C# Records
+Public Class Tagged
+    Inherits Named
+    Implements IMoney
+
+    Public ReadOnly Property Cents As Integer Implements IMoney.Cents
+        Get
+            Return 3
+        End Get
+    End Property
+
+    Public Property Label As String
+
+    Sub New(Label As String)
+        MyBase.New(""t"")
+        Me.Label = Label
+    End Sub
+
+    Protected Overrides Sub Finalize()
+        MyBase.Finalize()
+    End Sub
+
+    Public Overrides Function Equals(anotherObject As Object) As Boolean
+        Dim anotherRecord As Tagged = TryCast(anotherObject, Tagged)
+        If anotherRecord Is Nothing Then Return False
+        Return Me.Equals(anotherRecord)
+    End Function
+
+    Public Overloads Function Equals(anotherRecord As Tagged) As Boolean
+        If Not Me.Label.Equals(anotherRecord.Label) Then Return False
+        Return True
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Return MyBase.GetHashCode()
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return $""Tagged {{ Label = {Me.Label} }}""
+    End Function
+End Class
+
+Public Module Ext
+
+    <Extension()>
+    Public Function Sum(items As IEnumerable(Of Money)) As Money
+        Dim total As New Money(0)
+        For Each i In items
+            total = total + i
+        Next
+
+        Return total
+    End Function
+    <Extension()>
+    Public Function Shout(s As String) As String
+        Return s.ToUpper() & ""!""
+    End Function
+    <Extension()>
+    Public Function Twice(n As Integer) As Integer
+        Return n * 2
+    End Function
+
+End Module
+
+Public Class Program
+
+    Private Shared Function Total(ParamArray xs As Integer()) As Integer
+        Return xs.Sum()
+    End Function
+
+    Private Shared Function Count(ParamArray xs As Integer()) As Integer
+        Return xs.Count()
+    End Function
+
+    Public Shared Sub Main()
+        Dim s As New Student(""Ann"", 20, ""MIT"")
+        Console.WriteLine(s.Greet() & "" "" & s.School & "" "" & Convert.ToString(s))
+        Dim v As New Vec(3, 4)
+        Console.WriteLine(v.Len)
+        Dim cfg As New Config With
+            {.Host = ""h"", .Tags = New String() {""a"", ""b""}}
+        Console.WriteLine(cfg.Host & cfg.Port & String.Join("""", cfg.Tags))
+        Dim list1 As New List(Of Integer) From {1, 2, 3}
+        Dim arr As Integer() = System.Linq.Enumerable.ToArray(Of Integer)(System.Linq.Enumerable.Concat(Of Integer)((list1), New Integer() {4, 5}))
+        Console.WriteLine(arr.Length & "" "" & String.Join("","", arr))
+        Dim tempVar = {New Money(5), New Money(7)}
+        Console.WriteLine(tempVar.Sum().Cents)
+        Dim im As IMoney = New Tagged(""L"")
+        Console.WriteLine(im.Cents & CType(im, Tagged).Label & CType(im, Named).Name)
+        Console.WriteLine(""abc"".Shout() & (4).Twice())
+        Dim raw = ""Hello """"raw""""
+  indented""
+        Console.WriteLine(raw)
+        Dim name1 = ""x""
+        Console.WriteLine($""{{ """"n"""": """"{name1}"""" }}"")
+        Console.WriteLine(Total(1, 2, 3) & "" "" & Count(4, 5))
+        Console.WriteLine(Total())
+        Dim maybe As Integer? = Nothing
+        Console.WriteLine(If(maybe Is Nothing, ""none"", ""some""))
+        Dim text = ""a,b;c""
+        Dim parts = text.Split("",""c, "";""c)
+        Console.WriteLine(parts.Length)
+        Dim inc As Func(Of Integer, Integer) = Function(x) x + 1
+        Console.WriteLine(inc(1))
+        Dim tuple As (A As Integer, B As String) = (A:=1, B:=""x"")
+
+        Dim TupleTempVar = tuple
+        Dim aa = TupleTempVar.item1
+        Dim bb = TupleTempVar.item2
+        Console.WriteLine(aa & bb & tuple.A)
+        Console.WriteLine(NameOf(Person.Name))
+        Dim c = ""x""c
+        Console.WriteLine(c >= ""a""c AndAlso c <= ""z""c)
+        Console.WriteLine(arr IsNot Nothing AndAlso arr.Length >= 2 AndAlso arr(0) = 1 AndAlso arr(arr.Length - 1) = 5)
+        Console.WriteLine(arr(arr.Length - 1))
+        Dim sorted = arr.OrderByDescending(Function(x) x).ToArray()
+        Console.WriteLine(sorted(0))
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace

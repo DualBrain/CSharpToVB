@@ -217,8 +217,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return argumentList
             End Function
 
-            Private Sub ConvertRecordBaseList(baseType As CSS.BaseTypeDeclarationSyntax, [inherits] As List(Of VBS.InheritsStatementSyntax), ByRef movedFinalTrivia As SyntaxTriviaList, ByRef implementedMembers As List(Of (Type As VBS.TypeSyntax, ArgumentNames As List(Of String))))
-                Dim recordType As CSS.TypeSyntax = baseType.BaseList?.Types.FirstOrDefault()?.Type
+            Private Sub ConvertRecordBaseList(baseType As CSS.BaseTypeDeclarationSyntax, [inherits] As List(Of VBS.InheritsStatementSyntax), [implements] As List(Of VBS.ImplementsStatementSyntax), ByRef movedFinalTrivia As SyntaxTriviaList, ByRef implementedMembers As List(Of (Type As VBS.TypeSyntax, ArgumentNames As List(Of String))))
+                If baseType.BaseList Is Nothing Then
+                    Exit Sub
+                End If
+                ' the interfaces a record lists are implemented, only a record or class is inherited
+                Dim baseTypes As New List(Of CSS.BaseTypeSyntax)
+                For Each listed As CSS.BaseTypeSyntax In baseType.BaseList.Types
+                    If _semanticModel.GetTypeInfo(listed.Type).Type?.TypeKind = TypeKind.Interface Then
+                        [implements].Add(Factory.ImplementsStatement(DirectCast(listed.Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia).WithTrailingEol)
+                    Else
+                        baseTypes.Add(listed)
+                    End If
+                Next
+                Dim recordType As CSS.TypeSyntax = baseTypes.FirstOrDefault()?.Type
                 If recordType Is Nothing Then
                     Exit Sub
                 End If
@@ -235,7 +247,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim separatorList As List(Of SyntaxToken) = baseType.BaseList.Types.GetSeparators.ToList
                 Dim argumentNames As New List(Of String)
-                For Each e As IndexClass(Of CSS.BaseTypeSyntax) In baseType.BaseList.Types.WithIndex
+                For Each e As IndexClass(Of CSS.BaseTypeSyntax) In baseTypes.WithIndex
                     If e.Index < separatorList.Count Then
                         FilterLeadingTrivia(separatorList(e.Index).LeadingTrivia.ConvertTriviaList(), movedFinalTrivia)
                     End If
@@ -573,7 +585,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim finalTrailingTrivia As SyntaxTriviaList
                 Dim implementedMembers As New List(Of (Type As VBS.TypeSyntax, ArgumentNames As List(Of String)))
-                Me.ConvertRecordBaseList(node, [inherits], finalTrailingTrivia, implementedMembers)
+                Dim [implements] As New List(Of VBS.ImplementsStatementSyntax)()
+                Me.ConvertRecordBaseList(node, [inherits], [implements], finalTrailingTrivia, implementedMembers)
                 For Each m As CSS.MemberDeclarationSyntax In node.Members
                     Dim item As VBS.StatementSyntax = DirectCast(m.Accept(Me), VBS.StatementSyntax)
                     If item Is Nothing Then
@@ -602,7 +615,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                             ' A record can declare the property itself, e.g. to add an initializer or validation
                             If Not node.Members.OfType(Of CSS.PropertyDeclarationSyntax).Any(Function(pd As CSS.PropertyDeclarationSyntax) String.Equals(pd.Identifier.ValueText, right.Identifier.ValueText, StringComparison.OrdinalIgnoreCase)) Then
-                                Dim propertyStatement As VBS.StatementSyntax = Factory.PropertyStatement(Nothing, PublicModifier, e.Value.Identifier.Identifier, Nothing, e.Value.AsClause, initializer:=Nothing, implementsClause:=Nothing).RemoveExtraLeadingEol
+                                ' the property that a parameter makes can be what an interface asks for
+                                Dim positionalProperty As IPropertySymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol)?.GetMembers().OfType(Of IPropertySymbol).FirstOrDefault(Function(ps As IPropertySymbol) String.Equals(ps.Name, right.Identifier.ValueText, StringComparison.Ordinal))
+                                Dim propertyIdentifier As SyntaxToken = e.Value.Identifier.Identifier
+                                Dim propertyImplements As VBS.ImplementsClauseSyntax = If(positionalProperty Is Nothing, Nothing, Me.CreateImplementsClauseSyntaxOrNull(positionalProperty, propertyIdentifier))
+                                Dim propertyStatement As VBS.StatementSyntax = Factory.PropertyStatement(Nothing, PublicModifier, e.Value.Identifier.Identifier, Nothing, e.Value.AsClause, initializer:=Nothing, implementsClause:=propertyImplements).RemoveExtraLeadingEol
                                 members.Add(propertyStatement)
                             End If
                             assignmentStmt = Factory.AssignmentStatement(VB.SyntaxKind.SimpleAssignmentStatement, left, EqualsToken, right)
@@ -843,7 +860,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                               ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.StructureStatementSyntax).WithTrailingEol
                     classBlock = Factory.StructureBlock(structureStmt,
                                                         Factory.List([inherits]),
-                                                        [implements]:=Nothing,
+                                                        [implements]:=Factory.List([implements]),
                                                         members:=Factory.List(members),
                                                         Factory.EndStructureStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), StructureKeyword).WithConvertedTriviaFrom(node.CloseBraceToken))
                 Else
@@ -855,7 +872,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                  ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.ClassStatementSyntax).WithTrailingEol
                     classBlock = Factory.ClassBlock(classStmt,
                                                     Factory.List([inherits]),
-                                                    [implements]:=Nothing,
+                                                    [implements]:=Factory.List([implements]),
                                                     members:=Factory.List(members),
                                                     Factory.EndClassStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), ClassKeyWord).WithConvertedTriviaFrom(node.CloseBraceToken))
                 End If
