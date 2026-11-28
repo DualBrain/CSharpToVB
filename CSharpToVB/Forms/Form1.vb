@@ -10,7 +10,6 @@ Imports Microsoft.CodeAnalysis
 Imports Microsoft.VisualBasic.FileIO
 
 Partial Public Class Form1
-    Private Shared ReadOnly s_snippetFileWithPath As String = Path.Combine(SpecialDirectories.MyDocuments, "CSharpToVBLastSnippet.RTF")
     Private Shared _loading As Boolean = True
     Friend _cancellationTokenSource As CancellationTokenSource
     Friend _doNotFailOnError As Boolean
@@ -150,7 +149,7 @@ Partial Public Class Form1
         Me.ContextMenuConvertSnippet.Enabled = Me.CanConvert()
         Me.ContextMenuConvertTopLevel.Enabled = Me.CanConvert()
         Me.ContextMenuCompile.Enabled = Me.ConversionOutput.TextLength > 0
-        Me.ContextMenuSaveAs.Enabled = Me.MenuFileSaveAs.Enabled
+        Me.ContextMenuSaveAs.Enabled = Me._resultOfConversion IsNot Nothing AndAlso Me._resultOfConversion.ResultStatus = ConversionResult.ResultTriState.Success
         Dim sourceRtb As RichTextBox = TryCast(Me.ContextMenuStrip1.SourceControl, RichTextBox)
         If sourceRtb IsNot Nothing Then
             contextMenu.Items(contextMenu.IndexOf(NameOf(ContextMenuCopy))).Enabled = sourceRtb.TextLength > 0 And sourceRtb.SelectedText.Any
@@ -192,16 +191,16 @@ Partial Public Class Form1
             If Me.CanConvert() Then Me.ContextMenuConvertSnippet.PerformClick()
             Return True
         End If
+        If keyData = (Keys.Alt Or Keys.A) Then
+            If Me._resultOfConversion IsNot Nothing AndAlso Me._resultOfConversion.ResultStatus = ConversionResult.ResultTriState.Success Then Me.ContextMenuSaveAs.PerformClick()
+            Return True
+        End If
         If keyData = (Keys.Control Or Keys.T) Then
             If Me.CanConvert() Then Me.ContextMenuConvertTopLevel.PerformClick()
             Return True
         End If
         Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
-
-    Private Sub ContextMenuSaveAs_Click(sender As Object, e As EventArgs) Handles ContextMenuSaveAs.Click
-        Me.MenuFileSaveAs.PerformClick()
-    End Sub
 
     Private Sub ContextMenuUndo_Click(sender As Object, e As EventArgs) Handles ContextMenuUndo.Click
         Dim sourceControl As RichTextBox = CType(Me.ContextMenuStrip1.SourceControl, RichTextBox)
@@ -228,7 +227,6 @@ Partial Public Class Form1
     Private Sub ConversionInput_TextChanged(sender As Object, e As EventArgs) Handles ConversionInput.TextChanged
         Dim inputBufferInUse As Boolean = Me.SetSearchControls(True)
         Me.LineNumbersForConversionInput.Visible = inputBufferInUse AndAlso My.Settings.ShowSourceLineNumbers
-        Me.MenuFileSaveSnippet.Enabled = inputBufferInUse
         If Not _inColorize Then
             Colorize1Range(Me.ConversionInput, LanguageNames.CSharp)
         End If
@@ -269,9 +267,7 @@ Partial Public Class Form1
         Me.TSFindFindWhatComboBox.TsFindWhatMruUpdateUi()
 
         ' display MRU if there are any items to display...
-        Me.MenuFile.DropDownItems.FileMenuMruUpdateUi(AddressOf Me.Menu_MRUList_Click)
-
-        Me.MenuFileLoadLastSnippet.Enabled = File.Exists(s_snippetFileWithPath)
+        Me.MenuFileRecent.DropDownItems.FileMenuMruUpdateUi(AddressOf Me.Menu_MRUList_Click)
 
         If String.IsNullOrWhiteSpace(My.Settings.DefaultProjectDirectory) Then
             My.Settings.DefaultProjectDirectory = GetLatestVisualStudioProjectPath()
@@ -684,11 +680,6 @@ Partial Public Class Form1
         End If
     End Sub
 
-    Private Sub MenuFile_DropDownOpening(sender As Object, e As EventArgs) Handles MenuFile.DropDownOpening
-        Me.MenuFileLoadLastSnippet.Enabled = File.Exists(s_snippetFileWithPath)
-        Me.MenuFileSaveSnippet.Enabled = Me.ConversionInput.TextLength > 0
-    End Sub
-
     Private Sub MenuFileExit_Click(sender As Object, e As EventArgs) Handles MenuFileExit.Click
         Me.Close()
         End
@@ -731,12 +722,6 @@ Partial Public Class Form1
         ProcessProjectOrSolutionAsync(Me, solutionFileName)
     End Sub
 
-    Private Sub MenuFileLoadLastSnippet_Click(sender As Object, e As EventArgs) Handles MenuFileLoadLastSnippet.Click
-        SetButtonStopCursorAndCancelToken(Me, True)
-        LoadInputBufferFromStream(Me, s_snippetFileWithPath)
-        SetButtonStopCursorAndCancelToken(Me, False)
-    End Sub
-
     Private Sub MenuFileOpen_Click(sender As Object, e As EventArgs) Handles MenuFileOpen.Click
         With Me.OpenFileDialog1
             .AddExtension = True
@@ -774,7 +759,7 @@ Partial Public Class Form1
         End With
     End Sub
 
-    Private Sub MenuFileSaveAs_Click(sender As Object, e As EventArgs) Handles MenuFileSaveAs.Click
+    Private Sub ContextMenuSaveAs_Click(sender As Object, e As EventArgs) Handles ContextMenuSaveAs.Click
 
         Me.SaveFileDialog1.AddExtension = True
         Me.SaveFileDialog1.CreatePrompt = False
@@ -790,13 +775,6 @@ Partial Public Class Form1
         If fileSaveResult = DialogResult.OK Then
             Me.ConversionOutput.SaveFile(Me.SaveFileDialog1.FileName, RichTextBoxStreamType.PlainText)
         End If
-    End Sub
-
-    Private Sub MenuFileSaveSnippet_Click(sender As Object, e As EventArgs) Handles MenuFileSaveSnippet.Click
-        If Me.ConversionInput.TextLength = 0 Then
-            Exit Sub
-        End If
-        Me.ConversionInput.SaveFile(s_snippetFileWithPath, RichTextBoxStreamType.PlainText)
     End Sub
 
     Private Sub MenuHelpAboutMenuItem_Click(sender As Object, e As EventArgs) Handles MenuHelpAboutMenuItem.Click
@@ -987,6 +965,14 @@ Partial Public Class Form1
         Me.ContextMenuCopy.Image = CreateGlyphImage(&HE8C8, glyphColor)
         Me.ContextMenuPaste.Image = CreateGlyphImage(&HE77F, glyphColor)
         Me.ContextMenuSelectAll.Image = CreateGlyphImage(&HE8B3, glyphColor)
+        Me.MenuFileOpen.Image = CreateGlyphImage(&HE8E5, glyphColor)
+        Me.MenuFileOpenFolder.Image = CreateGlyphImage(&HE838, glyphColor)
+        Me.MenuFileConvertProject.Image = CreateGlyphImage(&HE8F1, glyphColor)
+        Me.MenuFileRecent.Image = CreateGlyphImage(&HE81C, glyphColor)
+        Me.MenuFilePreferences.Image = CreateGlyphImage(&HE713, glyphColor)
+        Me.MenuFileExit.Image = CreateGlyphImage(&HE7E8, glyphColor)
+        Me.MenuHelpAboutMenuItem.Image = CreateGlyphImage(&HE946, glyphColor)
+        Me.MenuHelpReportIssueMenuItem.Image = CreateGlyphImage(&HE8BD, glyphColor)
     End Sub
 
     Private Sub UseDarkMenuIcons()
@@ -999,7 +985,6 @@ Partial Public Class Form1
         Me.MenuEditUndo.Image = Global.CSharpToVBApp.My.Resources.Resources.UndoDark
         Me.MenuFileConvertProject.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenProjectFolderDark
         Me.MenuFileExit.Image = Global.CSharpToVBApp.My.Resources.Resources.ExitDark
-        Me.MenuFileLoadLastSnippet.Image = Global.CSharpToVBApp.My.Resources.Resources.SnippetDark
         Me.MenuFileOpen.Image = Global.CSharpToVBApp.My.Resources.Resources.OpenFileDark
         Me.MenuHelpAboutMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.AboutBoxDark
         Me.MenuHelpReportIssueMenuItem.Image = Global.CSharpToVBApp.My.Resources.Resources.FeedbackSmile_16xDark

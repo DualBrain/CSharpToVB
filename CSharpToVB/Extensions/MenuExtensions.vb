@@ -34,6 +34,7 @@ Friend Module MenuExtensions
             mruToolStripItem.Dispose()
         Next
         ' display items (in reverse order so the most recent is on top)...
+        Dim insertAt As Integer = 0
         For iCounter As Integer = My.Settings.MRU_Data.Count - 1 To 0 Step -1
             Dim sPath As String = My.Settings.MRU_Data(iCounter)
             ' create new ToolStripItem, displaying the name of the file...
@@ -46,8 +47,13 @@ Friend Module MenuExtensions
             AddHandler clsItem.Click, clickEvent
             AddHandler clsItem.MouseDown, AddressOf FileMenuMRUList_MouseDown
             ' insert into DropDownItems list...
-            dropDownItems.Insert(dropDownItems.Count - 8, clsItem)
+            dropDownItems.Insert(insertAt, clsItem)
+            insertAt += 1
         Next
+        ' the files are set apart from the last folder, project and solution
+        If insertAt > 0 Then
+            dropDownItems.Insert(insertAt, New ToolStripSeparator With {.Tag = "MRU:separator"})
+        End If
 
     End Sub
 
@@ -98,12 +104,8 @@ Friend Module MenuExtensions
         If My.Settings.MRU_Data.Count > 0 Then
             mainForm.MenuFileLastFolder.Text = $"Last Folder - {Path.GetDirectoryName(My.Settings.MRU_Data.Last)}"
             mainForm.MenuFileLastFolder.Visible = True
-            mainForm.MenuFileSep1.Visible = True
-            mainForm.MenuFileSep2.Visible = True
         Else
             mainForm.MenuFileLastFolder.Visible = False
-            mainForm.MenuFileSep1.Visible = False
-            mainForm.MenuFileSep2.Visible = False
         End If
     End Sub
 

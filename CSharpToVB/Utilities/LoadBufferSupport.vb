@@ -49,7 +49,7 @@ Friend Module LoadBufferSupport
         Else
             My.Settings.MRU_Data.MenuAddToMru(path)
         End If
-        mainForm.MenuFile.DropDownItems.FileMenuMruUpdateUi(AddressOf mainForm.Menu_MRUList_Click)
+        mainForm.MenuFileRecent.DropDownItems.FileMenuMruUpdateUi(AddressOf mainForm.Menu_MRUList_Click)
         mainForm.UpdateLastFileMenu()
     End Sub
 

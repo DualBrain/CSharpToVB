@@ -34,17 +34,12 @@ Partial Class Form1
         Me.MenuStrip1 = New System.Windows.Forms.MenuStrip()
         Me.MenuFile = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileOpen = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuFileLoadLastSnippet = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuFileSaveSnippet = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuFileSep1 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuFileSep2 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuFileLastFolder = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileConvertProject = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileLastProject = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileLastSolution = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileRecent = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuFileSaveAs = New System.Windows.Forms.ToolStripMenuItem()
-        Me.MenuFileSep4 = New System.Windows.Forms.ToolStripSeparator()
         Me.MenuFilePreferences = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuFileExit = New System.Windows.Forms.ToolStripMenuItem()
         Me.MenuEdit = New System.Windows.Forms.ToolStripMenuItem()
@@ -138,7 +133,7 @@ Partial Class Form1
         '
         'MenuFile
         '
-        Me.MenuFile.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFileOpen, Me.MenuFileLoadLastSnippet, Me.MenuFileSaveSnippet, Me.MenuFileSep1, Me.MenuFileSep2, Me.MenuFileOpenFolder, Me.MenuFileConvertProject, Me.MenuFileRecent, Me.MenuFileSaveAs, Me.MenuFileSep4, Me.MenuFilePreferences, Me.MenuFileExit})
+        Me.MenuFile.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFileOpen, Me.MenuFileSep2, Me.MenuFileOpenFolder, Me.MenuFileConvertProject, Me.MenuFileRecent, Me.MenuFilePreferences, Me.MenuFileExit})
         Me.MenuFile.Name = "MenuFile"
         Me.MenuFile.Size = New System.Drawing.Size(37, 20)
         Me.MenuFile.Text = "&File"
@@ -151,28 +146,6 @@ Partial Class Form1
         Me.MenuFileOpen.ShortcutKeys = CType((System.Windows.Forms.Keys.Control Or System.Windows.Forms.Keys.O), System.Windows.Forms.Keys)
         Me.MenuFileOpen.Size = New System.Drawing.Size(289, 22)
         Me.MenuFileOpen.Text = "Open C# File..."
-        '
-        'MenuFileLoadLastSnippet
-        '
-        Me.MenuFileLoadLastSnippet.Enabled = False
-        Me.MenuFileLoadLastSnippet.Image = Global.CSharpToVBApp.My.Resources.Resources.Snippet
-        Me.MenuFileLoadLastSnippet.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuFileLoadLastSnippet.Name = "MenuFileLoadLastSnippet"
-        Me.MenuFileLoadLastSnippet.Size = New System.Drawing.Size(289, 22)
-        Me.MenuFileLoadLastSnippet.Text = "Load Last Snippet"
-        '
-        'MenuFileSaveSnippet
-        '
-        Me.MenuFileSaveSnippet.Enabled = False
-        Me.MenuFileSaveSnippet.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuFileSaveSnippet.Name = "MenuFileSaveSnippet"
-        Me.MenuFileSaveSnippet.Size = New System.Drawing.Size(289, 22)
-        Me.MenuFileSaveSnippet.Text = "Save Snippet"
-        '
-        'MenuFileSep1
-        '
-        Me.MenuFileSep1.Name = "MenuFileSep1"
-        Me.MenuFileSep1.Size = New System.Drawing.Size(286, 6)
         '
         'MenuFileSep2
         '
@@ -214,6 +187,7 @@ Partial Class Form1
         'MenuFileRecent
         '
         Me.MenuFileRecent.DropDownItems.AddRange(New System.Windows.Forms.ToolStripItem() {Me.MenuFileLastFolder, Me.MenuFileLastProject, Me.MenuFileLastSolution})
+        Me.MenuFileRecent.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
         Me.MenuFileRecent.Name = "MenuFileRecent"
         Me.MenuFileRecent.Size = New System.Drawing.Size(289, 22)
         Me.MenuFileRecent.Text = "&Recent"
@@ -223,22 +197,9 @@ Partial Class Form1
         Me.MenuFilePreferences.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
         Me.MenuFilePreferences.Name = "MenuFilePreferences"
         Me.MenuFilePreferences.ShortcutKeys = CType((System.Windows.Forms.Keys.Control Or System.Windows.Forms.Keys.Oemcomma), System.Windows.Forms.Keys)
+        Me.MenuFilePreferences.ShortcutKeyDisplayString = "Ctrl+,"
         Me.MenuFilePreferences.Size = New System.Drawing.Size(289, 22)
         Me.MenuFilePreferences.Text = "Preferences..."
-        '
-        'MenuFileSaveAs
-        '
-        Me.MenuFileSaveAs.Enabled = False
-        Me.MenuFileSaveAs.ImageScaling = System.Windows.Forms.ToolStripItemImageScaling.None
-        Me.MenuFileSaveAs.Name = "MenuFileSaveAs"
-        Me.MenuFileSaveAs.ShortcutKeys = CType((System.Windows.Forms.Keys.Alt Or System.Windows.Forms.Keys.A), System.Windows.Forms.Keys)
-        Me.MenuFileSaveAs.Size = New System.Drawing.Size(289, 22)
-        Me.MenuFileSaveAs.Text = "Save Visual Basic File &As..."
-        '
-        'MenuFileSep4
-        '
-        Me.MenuFileSep4.Name = "MenuFileSep4"
-        Me.MenuFileSep4.Size = New System.Drawing.Size(286, 6)
         '
         'MenuFileExit
         '
@@ -897,14 +858,9 @@ Partial Class Form1
     Friend WithEvents MenuFileLastProject As ToolStripMenuItem
     Friend WithEvents MenuFileLastSolution As ToolStripMenuItem
     Friend WithEvents MenuFileRecent As ToolStripMenuItem
-    Friend WithEvents MenuFileLoadLastSnippet As ToolStripMenuItem
     Friend WithEvents MenuFileOpen As ToolStripMenuItem
-    Friend WithEvents MenuFileSaveAs As ToolStripMenuItem
     Friend WithEvents MenuFilePreferences As ToolStripMenuItem
-    Friend WithEvents MenuFileSaveSnippet As ToolStripMenuItem
-    Friend WithEvents MenuFileSep1 As ToolStripSeparator
     Friend WithEvents MenuFileSep2 As ToolStripSeparator
-    Friend WithEvents MenuFileSep4 As ToolStripSeparator
     Friend WithEvents MenuHelp As ToolStripMenuItem
     Friend WithEvents MenuHelpAboutMenuItem As ToolStripMenuItem
     Friend WithEvents MenuHelpReportIssueMenuItem As ToolStripMenuItem
