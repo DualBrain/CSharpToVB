@@ -12,9 +12,35 @@ Public NotInheritable Class SplashScreen1
         ' Same format as the About box.
         Me.Version.Text = $"Version {My.Application.Info.Version}"
 
-        ' The background art is a screenshot of the light UI; use the dark version in dark mode.
-        If Application.IsDarkModeEnabled Then
-            Me.MainLayoutPanel.BackgroundImage = My.Resources.Resources.SplashScreenDark
+        Me.LogoPictureBox.Image = My.Resources.Resources.AppIcon
+        Me.ApplicationTitle.ForeColor = SystemColors.ControlText
+        Me.Version.ForeColor = SystemColors.GrayText
+
+        ' the name and the version, as a block, level with the middle of the icon
+        Dim gap As Integer = Me.LogicalToDeviceUnits(4)
+        Dim blockHeight As Integer = Me.ApplicationTitle.Height + gap + Me.Version.Height
+        Dim top As Integer = Me.LogoPictureBox.Top + (Me.LogoPictureBox.Height - blockHeight) \ 2
+        Me.ApplicationTitle.Top = top
+        Me.Version.Top = Me.ApplicationTitle.Bottom + gap
+        Me.Version.Left = Me.ApplicationTitle.Left + Me.LogicalToDeviceUnits(2)
+
+        ' shown by the menu for testing: it stays until it is clicked or Escape is pressed
+        If Me.Modal Then
+            Me.KeyPreview = True
+            AddHandler Me.Click, AddressOf Me.CloseSplash
+            For Each child As Control In Me.Controls
+                AddHandler child.Click, AddressOf Me.CloseSplash
+            Next
+        End If
+    End Sub
+
+    Private Sub CloseSplash(sender As Object, e As EventArgs)
+        Me.Close()
+    End Sub
+
+    Private Sub SplashScreen1_KeyDown(sender As Object, e As KeyEventArgs) Handles Me.KeyDown
+        If Me.Modal AndAlso e.KeyCode = Keys.Escape Then
+            Me.Close()
         End If
     End Sub
 

@@ -18,8 +18,7 @@ Partial Class SplashScreen1
     End Sub
     Friend WithEvents ApplicationTitle As Label
     Friend WithEvents Version As Label
-    Friend WithEvents MainLayoutPanel As TableLayoutPanel
-    Friend WithEvents DetailsLayoutPanel As TableLayoutPanel
+    Friend WithEvents LogoPictureBox As PictureBox
 
     'Required by the Windows Form Designer
     Private components As ComponentModel.IContainer
@@ -29,78 +28,50 @@ Partial Class SplashScreen1
     'Do not modify it using the code editor.
     <DebuggerStepThrough()>
     Private Sub InitializeComponent()
-        Dim resources As ComponentModel.ComponentResourceManager = New ComponentModel.ComponentResourceManager(GetType(SplashScreen1))
-        Me.MainLayoutPanel = New TableLayoutPanel()
-        Me.DetailsLayoutPanel = New TableLayoutPanel()
+        Me.LogoPictureBox = New PictureBox()
         Me.ApplicationTitle = New Label()
         Me.Version = New Label()
-        Me.MainLayoutPanel.SuspendLayout()
-        Me.DetailsLayoutPanel.SuspendLayout()
+        CType(Me.LogoPictureBox, ComponentModel.ISupportInitialize).BeginInit()
         Me.SuspendLayout()
         '
-        'MainLayoutPanel
+        'LogoPictureBox
         '
-        Me.MainLayoutPanel.BackgroundImage = CType(resources.GetObject("MainLayoutPanel.BackgroundImage"), Image)
-        Me.MainLayoutPanel.BackgroundImageLayout = ImageLayout.Stretch
-        Me.MainLayoutPanel.ColumnCount = 2
-        Me.MainLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 314.0!))
-        Me.MainLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 265.0!))
-        Me.MainLayoutPanel.Controls.Add(Me.DetailsLayoutPanel, 0, 1)
-        Me.MainLayoutPanel.Controls.Add(Me.ApplicationTitle, 1, 1)
-        Me.MainLayoutPanel.Dock = DockStyle.Fill
-        Me.MainLayoutPanel.Location = New Point(0, 0)
-        Me.MainLayoutPanel.Name = "MainLayoutPanel"
-        Me.MainLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 285.0!))
-        Me.MainLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 22.0!))
-        Me.MainLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Absolute, 20.0!))
-        Me.MainLayoutPanel.Size = New Size(579, 350)
-        Me.MainLayoutPanel.TabIndex = 0
-        '
-        'DetailsLayoutPanel
-        '
-        Me.DetailsLayoutPanel.Anchor = AnchorStyles.None
-        Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 308.0!))
-        Me.DetailsLayoutPanel.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 20.0!))
-        Me.DetailsLayoutPanel.Controls.Add(Me.Version, 0, 0)
-        Me.DetailsLayoutPanel.Location = New Point(3, 288)
-        Me.DetailsLayoutPanel.Name = "DetailsLayoutPanel"
-        Me.DetailsLayoutPanel.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0!))
-        Me.DetailsLayoutPanel.Size = New Size(308, 58)
-        Me.DetailsLayoutPanel.TabIndex = 1
-        '
-        'Version
-        '
-        Me.Version.Anchor = AnchorStyles.Left
-        Me.Version.AutoSize = True
-        Me.Version.Font = New Font("Segoe UI", 9.0!, FontStyle.Bold, GraphicsUnit.Point)
-        Me.Version.Location = New Point(3, 2)
-        Me.Version.Name = "Version"
-        Me.Version.Size = New Size(140, 15)
-        Me.Version.TabIndex = 1
-        Me.Version.Text = "Version"
-        Me.Version.TextAlign = ContentAlignment.MiddleLeft
+        Me.LogoPictureBox.Location = New Point(30, 30)
+        Me.LogoPictureBox.Name = "LogoPictureBox"
+        Me.LogoPictureBox.Size = New Size(160, 160)
+        Me.LogoPictureBox.SizeMode = PictureBoxSizeMode.Zoom
+        Me.LogoPictureBox.TabIndex = 0
+        Me.LogoPictureBox.TabStop = False
         '
         'ApplicationTitle
         '
         Me.ApplicationTitle.AutoSize = True
-        Me.ApplicationTitle.BackColor = Color.Transparent
-        Me.ApplicationTitle.Dock = DockStyle.Bottom
-        Me.ApplicationTitle.Font = New Font("Segoe UI", 15.75!, FontStyle.Regular, GraphicsUnit.Point)
-        Me.ApplicationTitle.ForeColor = SystemColors.MenuHighlight
-        Me.ApplicationTitle.Location = New Point(317, 320)
+        Me.ApplicationTitle.Font = New Font("Segoe UI Semibold", 20.0!, FontStyle.Regular, GraphicsUnit.Point)
+        Me.ApplicationTitle.Location = New Point(210, 60)
         Me.ApplicationTitle.Name = "ApplicationTitle"
-        Me.ApplicationTitle.Size = New Size(259, 30)
-        Me.ApplicationTitle.TabIndex = 0
+        Me.ApplicationTitle.Size = New Size(100, 37)
+        Me.ApplicationTitle.TabIndex = 1
         Me.ApplicationTitle.Text = "Application Title"
-        Me.ApplicationTitle.TextAlign = ContentAlignment.MiddleRight
+        '
+        'Version
+        '
+        Me.Version.AutoSize = True
+        Me.Version.Font = New Font("Segoe UI", 11.0!, FontStyle.Regular, GraphicsUnit.Point)
+        Me.Version.Location = New Point(212, 105)
+        Me.Version.Name = "Version"
+        Me.Version.Size = New Size(60, 20)
+        Me.Version.TabIndex = 2
+        Me.Version.Text = "Version"
         '
         'SplashScreen1
         '
         Me.AutoScaleDimensions = New SizeF(7.0!, 15.0!)
         Me.AutoScaleMode = AutoScaleMode.Font
-        Me.ClientSize = New Size(579, 350)
+        Me.ClientSize = New Size(660, 220)
         Me.ControlBox = False
-        Me.Controls.Add(Me.MainLayoutPanel)
+        Me.Controls.Add(Me.LogoPictureBox)
+        Me.Controls.Add(Me.ApplicationTitle)
+        Me.Controls.Add(Me.Version)
         Me.Font = New Font("Segoe UI", 9.0!, FontStyle.Regular, GraphicsUnit.Point)
         Me.FormBorderStyle = FormBorderStyle.FixedSingle
         Me.MaximizeBox = False
@@ -108,11 +79,9 @@ Partial Class SplashScreen1
         Me.Name = "SplashScreen1"
         Me.ShowInTaskbar = False
         Me.StartPosition = FormStartPosition.CenterScreen
-        Me.MainLayoutPanel.ResumeLayout(False)
-        Me.MainLayoutPanel.PerformLayout()
-        Me.DetailsLayoutPanel.ResumeLayout(False)
-        Me.DetailsLayoutPanel.PerformLayout()
+        CType(Me.LogoPictureBox, ComponentModel.ISupportInitialize).EndInit()
         Me.ResumeLayout(False)
+        Me.PerformLayout()
 
     End Sub
 

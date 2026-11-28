@@ -84,15 +84,15 @@ Partial Class AboutBox1
         '
         'LogoPictureBox
         '
-        Me.LogoPictureBox.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.LogoPictureBox.Dock = System.Windows.Forms.DockStyle.Top
         Me.LogoPictureBox.Image = CType(resources.GetObject("LogoPictureBox.Image"),System.Drawing.Image)
         Me.LogoPictureBox.InitialImage = Nothing
         Me.LogoPictureBox.Location = New System.Drawing.Point(4, 3)
         Me.LogoPictureBox.Margin = New System.Windows.Forms.Padding(4, 3, 4, 3)
         Me.LogoPictureBox.Name = "LogoPictureBox"
         Me.TableLayoutPanel.SetRowSpan(Me.LogoPictureBox, 8)
-        Me.LogoPictureBox.Size = New System.Drawing.Size(144, 352)
-        Me.LogoPictureBox.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage
+        Me.LogoPictureBox.Size = New System.Drawing.Size(144, 144)
+        Me.LogoPictureBox.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom
         Me.LogoPictureBox.TabIndex = 0
         Me.LogoPictureBox.TabStop = false
         '

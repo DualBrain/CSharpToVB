@@ -25,8 +25,6 @@ Public NotInheritable Class AboutBox1
         Me.LabelContributors.Text = $"Additional contributors: {String.Join(", ", s_additionalContributors)}"
         Me.LinkLabelProjectUrl.Text = ProjectUrl
         If Application.IsDarkModeEnabled Then
-            ' The picture is a screenshot of the light UI; use the dark version (the same screenshot the splash screen uses).
-            Me.LogoPictureBox.Image = My.Resources.Resources.SplashScreenDark
             ' The default link blue is hard to read on a dark background.
             Dim linkColor As Color = Color.FromArgb(&H6C, &HB6, &HFF)
             Me.LinkLabelProjectUrl.LinkColor = linkColor
