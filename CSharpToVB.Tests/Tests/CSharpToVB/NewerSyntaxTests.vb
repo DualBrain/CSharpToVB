@@ -21489,6 +21489,34 @@ Public Class Block
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub DelegateWithDefaultParameterAndReadonlyStructProperties()
+            TestConversionCSharpToVisualBasic("public delegate string Maker(string a, object? child = null);
+public struct Span2
+{
+    public int Start;
+    public readonly int Length => Start + 1;
+    public readonly bool IsEmpty => Start == 0;
+}",
+"Public Delegate Function Maker(a As String, child As Object) As String
+
+Public Structure Span2
+
+    Public Start As Integer
+    Public ReadOnly Property Length As Integer
+        Get
+            Return Start + 1
+        End Get
+    End Property
+    Public ReadOnly Property IsEmpty As Boolean
+        Get
+            Return Start = 0
+        End Get
+    End Property
+
+End Structure")
+        End Sub
+
     End Class
 
 End Namespace

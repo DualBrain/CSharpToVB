@@ -1897,7 +1897,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         modifiers.Add(WriteOnlyKeyword)
                     End If
 
-                    If node.AccessorList Is Nothing AndAlso Not IsAssignableRefProperty(node) AndAlso Not expressionOverrideHasSet Then
+                    If node.AccessorList Is Nothing AndAlso Not IsAssignableRefProperty(node) AndAlso Not expressionOverrideHasSet AndAlso Not modifiers.Any(Function(m As SyntaxToken) m.IsKind(VB.SyntaxKind.ReadOnlyKeyword)) Then
                         modifiers.Add(ReadOnlyKeyword)
                     End If
 

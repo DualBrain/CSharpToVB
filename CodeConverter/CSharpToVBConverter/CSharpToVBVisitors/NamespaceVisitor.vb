@@ -893,6 +893,10 @@ End Function
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Global).ToList
                 Dim typeParamList As VBS.TypeParameterListSyntax = DirectCast(node.TypeParameterList?.Accept(Me), VBS.TypeParameterListSyntax)?.WithoutTrailingTrivia
                 Dim paramList As VBS.ParameterListSyntax = DirectCast(node.ParameterList?.Accept(Me), VBS.ParameterListSyntax)?.WithoutTrailingTrivia
+                If paramList IsNot Nothing AndAlso paramList.Parameters.Any(Function(p As VBS.ParameterSyntax) p.Default IsNot Nothing) Then
+                    ' the parameters of a delegate can't be optional in VB
+                    paramList = paramList.WithParameters(Factory.SeparatedList(paramList.Parameters.Select(Function(p As VBS.ParameterSyntax) p.WithDefault(Nothing).WithModifiers(Factory.TokenList(p.Modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.OptionalKeyword))))), paramList.Parameters.GetSeparators))
+                End If
                 If methodInfo.DelegateInvokeMethod.GetReturnType()?.SpecialType = SpecialType.System_Void Then
                     Return Factory.DelegateSubStatement(attrLists, Factory.TokenList(modifiers), identifier, typeParamList, paramList, asClause:=Nothing).WithConvertedTriviaFrom(node)
                 Else
