@@ -1382,7 +1382,43 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return binary.WithLeft(left).WithRight(right)
             End Function
 
+            ''' <summary>
+            ''' How many binary expressions are being converted inside of each other on this thread.
+            ''' </summary>
+            Private _binaryDepth As Integer
+
             Public Overrides Function VisitBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If _binaryDepth >= 40 Then
+                    ' a chain of hundreds of operands (a || b || c ...) is as many levels deep, each of them takes a lot of stack,
+                    ' so the rest of the chain is converted on a thread with a stack of its own
+                    Dim deepResult As VB.VisualBasicSyntaxNode = Nothing
+                    Dim deepFailure As Exception = Nothing
+                    Dim savedDepth As Integer = _binaryDepth
+                    _binaryDepth = 0
+                    Dim deepThread As New Threading.Thread(Sub()
+                                                               Try
+                                                                   deepResult = Me.VisitBinaryExpression(node)
+                                                               Catch ex As Exception
+                                                                   deepFailure = ex
+                                                               End Try
+                                                           End Sub, 64 * 1024 * 1024)
+                    deepThread.Start()
+                    deepThread.Join()
+                    _binaryDepth = savedDepth
+                    If deepFailure IsNot Nothing Then
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(deepFailure).Throw()
+                    End If
+                    Return deepResult
+                End If
+                _binaryDepth += 1
+                Try
+                    Return Me.VisitBinaryExpressionCore(node)
+                Finally
+                    _binaryDepth -= 1
+                End Try
+            End Function
+
+            Private Function VisitBinaryExpressionCore(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim wrapped As ExpressionSyntax = Me.TryWrapUncheckedArithmetic(node)
                 If wrapped IsNot Nothing Then
                     Return wrapped.WithConvertedTriviaFrom(node)
@@ -1930,6 +1966,33 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return expression
                 End If
                 Throw UnreachableException
+            End Function
+
+            Friend Function IsEventAssignment(assignment As CSS.AssignmentExpressionSyntax) As Boolean
+                Return assignment IsNot Nothing AndAlso assignment.SyntaxTree Is _semanticModel.SyntaxTree AndAlso TypeOf _semanticModel.GetSymbolInfo(assignment.Left).Symbol Is IEventSymbol
+            End Function
+
+            ''' <summary>
+            ''' a?.b = c, a?.b += c or a?.Event -= c as a statement that only runs when a is not Nothing, Nothing when it can't be written like that.
+            ''' </summary>
+            Friend Function TryConvertNullConditionalAssignment(nullConditionalAccess As CSS.ConditionalAccessExpressionSyntax) As StatementSyntax
+                Dim nullConditionalAssignment As CSS.AssignmentExpressionSyntax = TryCast(nullConditionalAccess?.WhenNotNull, CSS.AssignmentExpressionSyntax)
+                If nullConditionalAssignment Is Nothing Then
+                    Return Nothing
+                End If
+                Dim receiver As ExpressionSyntax = DirectCast(nullConditionalAccess.Expression.Accept(Me), ExpressionSyntax).WithoutTrivia
+                If Not {"=", "+=", "-=", "*=", "/="}.Contains(nullConditionalAssignment.OperatorToken.Text) OrElse Not NodesVisitor.IsRepeatableSubject(receiver) Then
+                    Return Nothing
+                End If
+                Dim targetPart As String = nullConditionalAssignment.Left.Accept(Me).WithoutTrivia.ToString
+                Dim assignedValue As String = nullConditionalAssignment.Right.Accept(Me).WithoutTrivia.ToString
+                Dim target As String = $"{receiver}{targetPart}"
+                If nullConditionalAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression) AndAlso
+                   nullConditionalAssignment.SyntaxTree Is _semanticModel.SyntaxTree AndAlso TypeOf _semanticModel.GetSymbolInfo(nullConditionalAssignment.Left).Symbol Is IEventSymbol Then
+                    ' an event is subscribed to and unsubscribed from by a statement of its own
+                    Return Factory.ParseExecutableStatement($"If {receiver} IsNot Nothing Then {If(nullConditionalAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression), "AddHandler", "RemoveHandler")} {target}, {assignedValue}")
+                End If
+                Return Factory.ParseExecutableStatement($"If {receiver} IsNot Nothing Then {target} {nullConditionalAssignment.OperatorToken.Text} {assignedValue}")
             End Function
 
             Public Overrides Function VisitConditionalAccessExpression(node As CSS.ConditionalAccessExpressionSyntax) As VB.VisualBasicSyntaxNode

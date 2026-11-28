@@ -1220,13 +1220,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(Of StatementSyntax)(nullConditionalRaiseEvent.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
                 End If
                 If nullConditionalAssignment IsNot Nothing Then
-                    Dim receiver As ExpressionSyntax = DirectCast(nullConditionalAccess.Expression.Accept(_nodesVisitor), ExpressionSyntax).WithoutTrivia
-                    If Not {"=", "+=", "-=", "*=", "/="}.Contains(nullConditionalAssignment.OperatorToken.Text) OrElse Not NodesVisitor.IsRepeatableSubject(receiver) Then
+                    Dim guardedStatement As StatementSyntax = _nodesVisitor.TryConvertNullConditionalAssignment(nullConditionalAccess)
+                    If guardedStatement Is Nothing Then
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "null-conditional assignment", commentOutOriginalStatements:=True))
                     End If
-                    Dim targetPart As String = nullConditionalAssignment.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
-                    Dim assignedValue As String = nullConditionalAssignment.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
-                    Dim guardedStatement As StatementSyntax = Factory.ParseExecutableStatement($"If {receiver} IsNot Nothing Then {receiver}{targetPart} {nullConditionalAssignment.OperatorToken.Text} {assignedValue}")
                     Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(guardedStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
                 End If
                 Dim refAssignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)

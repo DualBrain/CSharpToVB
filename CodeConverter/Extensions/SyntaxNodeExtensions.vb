@@ -517,7 +517,12 @@ Public Module SyntaxNodeExtensions
                                     newTrailingTrivia = newTrailingTrivia.Add(trailingTrivia(1))
                                 End If
                             Case Else
-                                Throw UnexpectedValue($"TrailingTrivia(1).RawKind = {trailingTrivia(1).RawKind}")
+                                If Not trailingTrivia(1).IsCommentOrDirectiveTrivia Then
+                                    Throw UnexpectedValue($"TrailingTrivia(1).RawKind = {trailingTrivia(1).RawKind}")
+                                End If
+                                ' a directive is on a line of its own
+                                newTrailingTrivia = newTrailingTrivia.Add(VbEolTrivia)
+                                newTrailingTrivia = newTrailingTrivia.Add(trailingTrivia(1))
                         End Select
                     Case VB.SyntaxKind.EndOfLineTrivia
                         If trailingTrivia(1).IsKind(VB.SyntaxKind.WhitespaceTrivia) Then

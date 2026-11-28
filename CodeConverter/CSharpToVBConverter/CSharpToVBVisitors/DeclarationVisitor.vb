@@ -564,6 +564,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim statementSyntaxes As New SyntaxList(Of VBS.StatementSyntax)
                 If backingField IsNot Nothing Then
                     statementSyntaxes = statementSyntaxes.Add(Factory.ParseExecutableStatement($"{backingField}?.Invoke{eventArgumentList}").WithTrailingEol)
+                ElseIf backingEvent IsNot Nothing AndAlso Not backingEvent.All(Function(c As Char) Char.IsLetterOrDigit(c) OrElse c = "_"c OrElse c = "["c OrElse c = "]"c) Then
+                    ' an event of another object is raised by that object, there is nothing to raise here
                 ElseIf backingEvent IsNot Nothing AndAlso Not _eventList.ContainsKey(GetEventLookupExpr(eventNameToken).ToString()) Then
                     statementSyntaxes = statementSyntaxes.Add(Factory.ParseExecutableStatement($"RaiseEvent {backingEvent}{eventArgumentList}").WithTrailingEol)
                 ElseIf _eventList.TryGetValue(GetEventLookupExpr(eventNameToken).ToString(), eventExists) Then

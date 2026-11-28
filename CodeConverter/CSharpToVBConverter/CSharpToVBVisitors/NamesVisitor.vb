@@ -137,7 +137,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If _globalSymbols.Contains(baseVbIdent, compareTypeOnly:=True, StringComparison.OrdinalIgnoreCase) Then
                     ' We have a symbol we need to rename but _globalSymbol is not in SymbolTable
                     Dim globalSymbol As String = _globalSymbols.FindAll(baseVbIdent, compareTypeOnly:=True, StringComparison.OrdinalIgnoreCase).First()
-                    _usedIdentifiers.Add(globalSymbol, New SymbolTableEntry(globalSymbol, isType:=True, isProperty:=False))
+                    If Not _usedIdentifiers.ContainsKey(globalSymbol) Then
+                        _usedIdentifiers.Add(globalSymbol, New SymbolTableEntry(globalSymbol, isType:=True, isProperty:=False))
+                    End If
                     Dim uniqueName As String = Me.GetNewUniqueName(baseVbIdent, _usedIdentifiers, isQualifiedNameOrTypeName, GetScopingBlock(node))
                     _usedIdentifiers.Add(baseVbIdent, New SymbolTableEntry(uniqueName, isType:=True, isProperty:=False))
                     Return (Factory.Identifier(uniqueName).WithConvertedTriviaFrom(csIdentifier), MeNeeded:=False)

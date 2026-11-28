@@ -216,10 +216,24 @@ Public Module ExpressionSyntaxExtensions
     <Extension>
     Friend Function GetExpressionBodyStatements(arrowExpressionClause As CSS.ArrowExpressionClauseSyntax, isReturnVoid As Boolean, visitor As NodesVisitor) As SyntaxList(Of VBS.StatementSyntax)
         Dim statement As VBS.StatementSyntax
+        Dim guardedAssignment As VBS.StatementSyntax = visitor.TryConvertNullConditionalAssignment(TryCast(arrowExpressionClause.Expression, CSS.ConditionalAccessExpressionSyntax))
+        If guardedAssignment IsNot Nothing Then
+            ' a?.b = c as the body of a member
+            Return ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, guardedAssignment.WithTrailingEol)
+        End If
         Dim expressionBody As VB.VisualBasicSyntaxNode = arrowExpressionClause.Accept(visitor)
         Dim leadingComments As SyntaxTriviaList
         leadingComments = expressionBody.GetLeadingTrivia
         expressionBody = expressionBody.WithLeadingTrivia(SpaceTrivia)
+        Dim eventAssignment As VBS.AssignmentStatementSyntax = TryCast(expressionBody, VBS.AssignmentStatementSyntax)
+        If eventAssignment IsNot Nothing AndAlso arrowExpressionClause.Parent.IsKind(CS.SyntaxKind.AddAccessorDeclaration, CS.SyntaxKind.RemoveAccessorDeclaration) AndAlso
+           eventAssignment.IsKind(VB.SyntaxKind.AddAssignmentStatement, VB.SyntaxKind.SubtractAssignmentStatement) AndAlso visitor.IsEventAssignment(TryCast(arrowExpressionClause.Expression, CSS.AssignmentExpressionSyntax)) Then
+            ' add => other.Event += value; forwards the subscription to the event of another object
+            Dim handlerStatement As VBS.StatementSyntax = If(eventAssignment.IsKind(VB.SyntaxKind.AddAssignmentStatement),
+                Factory.AddHandlerStatement(DirectCast(eventAssignment.Left.WithoutTrivia, VBS.ExpressionSyntax), DirectCast(eventAssignment.Right.WithoutTrivia, VBS.ExpressionSyntax)),
+                DirectCast(Factory.RemoveHandlerStatement(DirectCast(eventAssignment.Left.WithoutTrivia, VBS.ExpressionSyntax), DirectCast(eventAssignment.Right.WithoutTrivia, VBS.ExpressionSyntax)), VBS.StatementSyntax))
+            Return ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, handlerStatement.WithPrependedLeadingTrivia(leadingComments).WithTrailingEol)
+        End If
         If TypeOf expressionBody Is VBS.TryBlockSyntax Then
             Dim tryBlock As VBS.TryBlockSyntax = CType(expressionBody, VBS.TryBlockSyntax)
             Dim statementList As SyntaxList(Of VBS.StatementSyntax) = ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, tryBlock.Statements(0))

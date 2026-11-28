@@ -21059,6 +21059,205 @@ Namespace App
 End Namespace")
         End Sub
 
+        <Fact>
+        Public Shared Sub DeepConditionsDirectivesInModifiersAndNullConditionalAssignmentsOfEvents()
+            TestConversionCSharpToVisualBasic("using System;
+using System.IO;
+using System.Runtime.CompilerServices;
+
+public class Trivia
+{
+    public event Action<int> Begin;
+    public string Text { get; set; }
+    public int N;
+}
+
+public struct Slice
+{
+    public int Start { readonly get; set; }
+#if NET
+    public
+#else
+    internal
+#endif
+    readonly int Current
+    {
+        get { return Start; }
+    }
+}
+
+public class Holder
+{
+    private Trivia _trivia;
+    public event Action<int> Begun
+    {
+        add => _trivia.Begin += value;
+        remove => _trivia?.Begin -= value;
+    }
+    public void Set(string s)
+    {
+        _trivia?.Text = s;
+        _trivia?.N += 2;
+    }
+    public bool Many(int c)
+    {
+        return c == 1 ||
+            c == 2 ||
+            c == 3 ||
+            c == 4 ||
+            c == 5 ||
+            c == 6 ||
+            c == 7 ||
+            c == 8 ||
+            c == 9 ||
+            c == 10 ||
+            c == 11 ||
+            c == 12 ||
+            c == 13 ||
+            c == 14 ||
+            c == 15 ||
+            c == 16 ||
+            c == 17 ||
+            c == 18 ||
+            c == 19 ||
+            c == 20 ||
+            c == 21 ||
+            c == 22 ||
+            c == 23 ||
+            c == 24 ||
+            c == 25 ||
+            c == 26 ||
+            c == 27 ||
+            c == 28 ||
+            c == 29 ||
+            c == 30 ||
+            c == 31 ||
+            c == 32 ||
+            c == 33 ||
+            c == 34 ||
+            c == 35 ||
+            c == 36 ||
+            c == 37 ||
+            c == 38 ||
+            c == 39 ||
+            c == 40 ||
+            c == 41 ||
+            c == 42 ||
+            c == 43 ||
+            c == 44 ||
+            c == 45;
+    }
+    public string Name(Uri uri)
+    {
+        string path = uri.IsAbsoluteUri ? uri.AbsolutePath : uri.ToString();
+        return Path.GetFileName(path);
+    }
+}",
+"Imports System.IO
+Imports System.Runtime.CompilerServices
+
+Public Class Trivia
+
+    Public Event Begin As Action(Of Integer)
+
+    Public Property Text As String
+
+    Public N As Integer
+End Class
+
+Public Structure Slice
+
+    Public Property Start As Integer
+#If NET
+' TODO: inactive branch not converted:
+'     public
+#Else
+    Friend ReadOnly Property Current As Integer
+        Get
+            Return Start
+        End Get
+    End Property
+#End If
+
+End Structure
+
+Public Class Holder
+
+    Private _trivia As Trivia
+
+    Public Custom Event Begun As Action(Of Integer)
+        AddHandler(value As Action(Of Integer))
+            AddHandler _trivia.Begin, value
+        End AddHandler
+
+        RemoveHandler(value As Action(Of Integer))
+            If _trivia IsNot Nothing Then RemoveHandler _trivia.Begin, value
+        End RemoveHandler
+
+        RaiseEvent(obj As Integer)
+        End RaiseEvent
+    End Event
+
+    Public Sub [Set](s As String)
+        If _trivia IsNot Nothing Then _trivia.Text = s
+        If _trivia IsNot Nothing Then _trivia.N += 2
+    End Sub
+
+    Public Function Many(c As Integer) As Boolean
+        Return c = 1 OrElse _
+        c = 2 OrElse _
+        c = 3 OrElse _
+        c = 4 OrElse _
+        c = 5 OrElse _
+        c = 6 OrElse _
+        c = 7 OrElse _
+        c = 8 OrElse _
+        c = 9 OrElse _
+        c = 10 OrElse _
+        c = 11 OrElse _
+        c = 12 OrElse _
+        c = 13 OrElse _
+        c = 14 OrElse _
+        c = 15 OrElse _
+        c = 16 OrElse _
+        c = 17 OrElse _
+        c = 18 OrElse _
+        c = 19 OrElse _
+        c = 20 OrElse _
+        c = 21 OrElse _
+        c = 22 OrElse _
+        c = 23 OrElse _
+        c = 24 OrElse _
+        c = 25 OrElse _
+        c = 26 OrElse _
+        c = 27 OrElse _
+        c = 28 OrElse _
+        c = 29 OrElse _
+        c = 30 OrElse _
+        c = 31 OrElse _
+        c = 32 OrElse _
+        c = 33 OrElse _
+        c = 34 OrElse _
+        c = 35 OrElse _
+        c = 36 OrElse _
+        c = 37 OrElse _
+        c = 38 OrElse _
+        c = 39 OrElse _
+        c = 40 OrElse _
+        c = 41 OrElse _
+        c = 42 OrElse _
+        c = 43 OrElse _
+        c = 44 OrElse _
+        c = 45
+    End Function
+
+    Public Function Name(uri1 As Uri) As String
+        Dim path1 As String = If(uri1.IsAbsoluteUri, uri1.AbsolutePath, uri1.ToString())
+        Return Path.GetFileName(path1)
+    End Function
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
