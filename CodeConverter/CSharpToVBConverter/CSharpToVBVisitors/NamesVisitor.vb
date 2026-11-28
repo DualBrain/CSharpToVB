@@ -373,6 +373,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim containingType As INamedTypeSymbol = symbol.ContainingType
+                ' a local can not have the name of the function it is in
+                Dim containingMethod As IMethodSymbol = TryCast(symbol.ContainingSymbol, IMethodSymbol)
+                If symbol.Kind = SymbolKind.Local AndAlso containingMethod IsNot Nothing AndAlso containingMethod.MethodKind = MethodKind.Ordinary AndAlso Not containingMethod.ReturnsVoid AndAlso
+                   String.Equals(containingMethod.Name, symbol.Name, StringComparison.OrdinalIgnoreCase) Then
+                    Return symbol.Name & "1"
+                End If
                 If containingType Is Nothing OrElse containingType.TypeKind = TypeKind.Enum Then
                     Return Nothing
                 End If
@@ -883,6 +889,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim discardName As String = Me.GetUniqueVariableNameInScope(node, "discard", _usedIdentifiers)
                     Dim discardAsClause As VBS.SimpleAsClauseSyntax = Nothing
                     If discardType IsNot Nothing AndAlso Not discardType.IsErrorType Then
+                        ' VB does not mark a reference type as one that may be missing
+                        If discardType.IsReferenceType Then
+                            discardType = discardType.WithNullableAnnotation(NullableAnnotation.None)
+                        End If
                         discardAsClause = Factory.SimpleAsClause(discardType.ConvertToType.WithLeadingTrivia(SpaceTrivia))
                     End If
                     GetStatementWithIssues(node).AddMarker(FactoryDimStatement(discardName, discardAsClause, initializer:=Nothing).WithTrailingEol,

@@ -322,6 +322,10 @@ Public Module TypeConverterSupport
             Next
             Return Factory.GenericName("Tuple", FactoryTypeArgumentList(tupleElementList))
         End If
+        ' VB does not mark a reference type as one that may be missing
+        If possibleTupleType.IsReferenceType AndAlso possibleTupleType.NullableAnnotation = NullableAnnotation.Annotated Then
+            possibleTupleType = possibleTupleType.WithNullableAnnotation(NullableAnnotation.None)
+        End If
         Return ConvertToType(possibleTupleType.ToString)
     End Function
 

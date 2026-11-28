@@ -948,8 +948,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim typeInf As TypeInfo = _semanticModel.GetTypeInfo(node.Arms(0).Expression)
                 Dim asClause As VBS.AsClauseSyntax = Nothing
                 ' a number that the switch is converted to, like the ushort a ushort method returns, is what the result is kept as
-                Dim switchTarget As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
-                If switchTarget IsNot Nothing AndAlso typeInf.Type IsNot Nothing AndAlso
+                Dim switchInfo As TypeInfo = _semanticModel.GetTypeInfo(node)
+                Dim switchTarget As ITypeSymbol = switchInfo.ConvertedType
+                If switchInfo.Type IsNot Nothing AndAlso Not switchInfo.Type.IsErrorType AndAlso typeInf.Type IsNot Nothing AndAlso Not SymbolEqualityComparer.Default.Equals(switchInfo.Type, typeInf.Type) Then
+                    ' the arms have different types, the switch has the one that they have in common
+                    asClause = Factory.SimpleAsClause(switchInfo.Type.ConvertToType.WithLeadingTrivia(SpaceTrivia))
+                ElseIf switchInfo.Type Is Nothing AndAlso switchTarget IsNot Nothing AndAlso Not switchTarget.IsErrorType AndAlso switchTarget.TypeKind <> TypeKind.Error AndAlso
+                   (typeInf.Type Is Nothing OrElse Not SymbolEqualityComparer.Default.Equals(switchTarget, typeInf.Type)) AndAlso Not (switchTarget.SpecialType >= SpecialType.System_SByte AndAlso switchTarget.SpecialType <= SpecialType.System_UInt64) Then
+                    asClause = Factory.SimpleAsClause(switchTarget.ConvertToType.WithLeadingTrivia(SpaceTrivia))
+                ElseIf switchTarget IsNot Nothing AndAlso typeInf.Type IsNot Nothing AndAlso
                    switchTarget.SpecialType >= SpecialType.System_SByte AndAlso switchTarget.SpecialType <= SpecialType.System_UInt64 AndAlso
                    typeInf.Type.SpecialType >= SpecialType.System_SByte AndAlso typeInf.Type.SpecialType <= SpecialType.System_UInt64 Then
                     asClause = Factory.SimpleAsClause(switchTarget.ConvertToType.WithLeadingTrivia(SpaceTrivia))

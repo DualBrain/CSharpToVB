@@ -20548,6 +20548,86 @@ Public Class T3
 End Class")
         End Sub
 
+        <Fact>
+        Public Shared Sub MixedSwitchArmsDiscardsAndLocalNamedLikeItsFunction()
+            TestConversionCSharpToVisualBasic("#nullable enable
+using System;
+public class Holder<T> { public T? Value; }
+public class Finder
+{
+    public Holder<string>? GetParent(out Holder<string>? use) { use = null; return null; }
+    public object Describe(object o) => o switch
+    {
+        string s => s.Length,
+        double d => d,
+        _ => o
+    };
+    public double Mixed(int k) => k switch { 1 => 1, 2 => 2.5, _ => 0 };
+    public int MethodNode()
+    {
+        int methodNode = 3;
+        return methodNode;
+    }
+    public void Use() { var p = GetParent(out _); Console.WriteLine(p); }
+}",
+"' TODO: Skipped Null-able Directive enable 
+Imports System.Runtime.InteropServices
+
+Public Class Holder(Of T)
+
+    Public Value As T
+End Class
+
+Public Class Finder
+
+    Public Function GetParent(<Out> ByRef use As Holder(Of String)) As Holder(Of String)
+        use = Nothing
+        Return Nothing
+    End Function
+
+    Public Function Describe(o As Object) As Object
+        Dim tempVar As Object
+        Select True
+            Case TypeOf o Is String
+                Dim s As String = DirectCast(o, String)
+                tempVar = s.Length
+            Case TypeOf o Is Double
+                Dim d As Double = DirectCast(o, Double)
+                tempVar = d
+            Case Else
+                tempVar = o
+        End Select
+
+        Return tempVar
+    End Function
+
+    Public Function Mixed(k As Integer) As Double
+        Dim tempVar1 As Double
+        Select k
+            Case = 1
+                tempVar1 = 1
+            Case = 2
+                tempVar1 = 2.5
+            Case Else
+                tempVar1 = 0
+        End Select
+
+        Return tempVar1
+    End Function
+
+    Public Function MethodNode() As Integer
+        Dim methodNode1 = 3
+        Return methodNode1
+    End Function
+
+    Public Sub Use()
+        Dim discard As Holder(Of String)
+        Dim p = GetParent(discard)
+        Console.WriteLine(p)
+    End Sub
+End Class")
+        End Sub
+
     End Class
 
 End Namespace
