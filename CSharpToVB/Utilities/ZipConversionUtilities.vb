@@ -13,11 +13,18 @@ Imports System.Reflection
 Public Module ZipConversionUtilities
 
     ''' <summary>Folders that hold what was built or fetched, their C# files are not converted.</summary>
-    Private ReadOnly s_buildFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"bin", "obj", ".git", ".vs", "node_modules"}
+    Private ReadOnly s_buildFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"bin", "obj", "node_modules"}
 
+    ''' <summary>
+    ''' Whether the file is in a folder that is left out: build output (bin, obj), fetched packages, and any folder that starts
+    ''' with a dot (.git, .vs, .vscode, .idea...), which hold the settings of a tool and not the code. A file that starts with a
+    ''' dot (.gitignore) is a file of the project and is kept.
+    ''' </summary>
     Friend Function IsInBuildFolder(root As String, path As String) As Boolean
-        For Each part As String In System.IO.Path.GetRelativePath(root, path).Split(System.IO.Path.DirectorySeparatorChar)
-            If s_buildFolders.Contains(part) Then
+        Dim parts As String() = System.IO.Path.GetRelativePath(root, path).Split(System.IO.Path.DirectorySeparatorChar)
+        For index As Integer = 0 To parts.Length - 1
+            Dim isFolder As Boolean = index < parts.Length - 1
+            If s_buildFolders.Contains(parts(index)) OrElse (isFolder AndAlso parts(index).Length > 1 AndAlso parts(index)(0) = "."c AndAlso parts(index) <> "..") Then
                 Return True
             End If
         Next

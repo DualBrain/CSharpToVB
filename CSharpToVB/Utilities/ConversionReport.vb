@@ -290,7 +290,7 @@ Friend Module ConversionReport
             builder.AppendLine($"- **Left out:** {summary.OutsideSkipped:N0} {Plural(summary.OutsideSkipped, "file", "files")} that the {Plural(summary.OutsideSkipped, "project compiles but is", "projects compile but are")} not in the source folder (added by a package, for example)")
         End If
         If summary.BuildOutputSkipped > 0 Then
-            builder.AppendLine($"- **Left out:** {summary.BuildOutputSkipped:N0} {Plural(summary.BuildOutputSkipped, "file", "files")} in `bin` and `obj` folders, which are build output")
+            builder.AppendLine($"- **Left out:** {summary.BuildOutputSkipped:N0} {Plural(summary.BuildOutputSkipped, "file", "files")} in `bin` and `obj` folders (build output) and in folders that start with a dot, such as `.git` and `.vscode` (settings of tools)")
         End If
         If mainForm.SkippedCount > 0 Then
             builder.AppendLine($"- **Skipped:** {mainForm.SkippedCount:N0} {Plural(mainForm.SkippedCount, "file", "files")} (on the ignore list, empty, or generated code that is left alone)")
