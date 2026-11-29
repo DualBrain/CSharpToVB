@@ -39,6 +39,21 @@ Namespace Tests.CodeConverter
             Assert.Contains("_width = _height", result.ConvertedCode, StringComparison.Ordinal)
         End Sub
 
+        <Fact>
+        Public Shared Sub WhileConditionAssignmentBecomesDoLoop()
+            Dim code As String = "using System.IO; class C { void M(TextReader reader) { string line; int n = 0; while ((line = reader.ReadLine()) != null) { if (line.Length == 0) continue; if (line == ""x"") break; n++; } } }"
+            Dim request As New ConvertRequest(True, True, Nothing, Threading.CancellationToken.None) With {.SourceCode = code}
+            Dim references As MetadataReference() = CSharpReferences(GetType(System.Windows.Forms.Form).Assembly.Location, Nothing).ToArray
+            Dim result As ConversionResult = ConvertInputRequest(request, New DefaultVbOptions, New List(Of String), New List(Of KeyValuePair(Of String, Object)), references, Nothing, Nothing)
+            Assert.True(result.ResultStatus = ConversionResult.ResultTriState.Success)
+            Assert.DoesNotContain("__InlineAssignHelper", result.ConvertedCode, StringComparison.Ordinal)
+            Assert.Contains("line = reader.ReadLine()", result.ConvertedCode, StringComparison.Ordinal)
+            Assert.Contains("If line Is Nothing Then Exit Do", result.ConvertedCode, StringComparison.Ordinal)
+            Assert.Contains("Continue Do", result.ConvertedCode, StringComparison.Ordinal)
+            Dim errors As String = String.Join(" | ", VisualBasicSyntaxTree.ParseText(result.ConvertedCode).GetDiagnostics().Where(Function(d As Diagnostic) d.Severity = DiagnosticSeverity.Error).Select(Function(d As Diagnostic) d.ToString()))
+            Assert.True(errors.Length = 0, errors & vbLf & result.ConvertedCode)
+        End Sub
+
     End Class
 
 End Namespace

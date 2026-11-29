@@ -3502,6 +3502,67 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' The assignment a loop condition starts with, while ((line = Read()) != null): the first thing the condition does, to a
+            ''' local, a parameter or a field. Nothing when the condition does not start like that.
+            ''' </summary>
+            Friend Function LoopConditionAssignment(condition As CSS.ExpressionSyntax) As CSS.AssignmentExpressionSyntax
+                Dim current As CSS.ExpressionSyntax = condition
+                Do
+                    Dim parenthesized As CSS.ParenthesizedExpressionSyntax = TryCast(current, CSS.ParenthesizedExpressionSyntax)
+                    If parenthesized IsNot Nothing Then
+                        current = parenthesized.Expression
+                        Continue Do
+                    End If
+                    Dim binary As CSS.BinaryExpressionSyntax = TryCast(current, CSS.BinaryExpressionSyntax)
+                    If binary IsNot Nothing Then
+                        ' the left operand is the first one evaluated, whatever the operator
+                        current = binary.Left
+                        Continue Do
+                    End If
+                    If current.IsKind(CS.SyntaxKind.LogicalNotExpression) Then
+                        current = DirectCast(current, CSS.PrefixUnaryExpressionSyntax).Operand
+                        Continue Do
+                    End If
+                    Exit Do
+                Loop
+                Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(current, CSS.AssignmentExpressionSyntax)
+                If assignment Is Nothing OrElse Not assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                    Return Nothing
+                End If
+                Dim target As CSS.ExpressionSyntax = assignment.Left
+                If Not (TypeOf target Is CSS.IdentifierNameSyntax OrElse (TypeOf target Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(target, CSS.MemberAccessExpressionSyntax).Expression Is CSS.ThisExpressionSyntax)) Then
+                    Return Nothing
+                End If
+                Dim symbol As ISymbol = _semanticModel.GetSymbolInfo(target).Symbol
+                If Not (TypeOf symbol Is ILocalSymbol OrElse TypeOf symbol Is IFieldSymbol OrElse (TypeOf symbol Is IParameterSymbol AndAlso DirectCast(symbol, IParameterSymbol).RefKind = RefKind.None)) Then
+                    Return Nothing
+                End If
+                Return assignment
+            End Function
+
+            ''' <summary>
+            ''' The assignment of a loop condition as a statement of its own, and the condition that is left once x stands for (x = value).
+            ''' </summary>
+            Friend Function TryHoistLoopCondition(condition As CSS.ExpressionSyntax, ByRef assignment As StatementSyntax, ByRef remaining As ExpressionSyntax) As Boolean
+                assignment = Nothing
+                remaining = Nothing
+                Dim node As CSS.AssignmentExpressionSyntax = Me.LoopConditionAssignment(condition)
+                If node Is Nothing Then
+                    Return False
+                End If
+                Dim left As ExpressionSyntax = TryCast(node.Left.Accept(Me), ExpressionSyntax)
+                Dim right As ExpressionSyntax = TryCast(node.Right.Accept(Me), ExpressionSyntax)
+                If left Is Nothing OrElse right Is Nothing Then
+                    Return False
+                End If
+                assignment = Me.MakeAssignmentStatement(node, left.WithoutTrivia, right).WithTrailingEol
+                ' converting the condition now gives x where the assignment was
+                _hoistedIncrements(node) = left.WithoutTrivia
+                remaining = TryCast(condition.Accept(Me), ExpressionSyntax)
+                Return remaining IsNot Nothing
+            End Function
+
+            ''' <summary>
             ''' x++ or ++x used as a value, in a statement where its increment can simply come first, becomes statements of its own
             ''' (Dim temp = x, x += 1, then temp is used) instead of an Interlocked call.
             ''' </summary>

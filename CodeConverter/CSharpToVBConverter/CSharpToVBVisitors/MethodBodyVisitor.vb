@@ -1088,8 +1088,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         blockKeyword = DoKeyword
                         Exit For
                     ElseIf TypeOf stmt Is CSS.WhileStatementSyntax Then
-                        stmtKind = VB.SyntaxKind.ExitWhileStatement
-                        blockKeyword = WhileKeyword
+                        If Me.WhileBecomesDoLoop(DirectCast(stmt, CSS.WhileStatementSyntax)) Then
+                            stmtKind = VB.SyntaxKind.ExitDoStatement
+                            blockKeyword = DoKeyword
+                        Else
+                            stmtKind = VB.SyntaxKind.ExitWhileStatement
+                            blockKeyword = WhileKeyword
+                        End If
                         Exit For
                     ElseIf TypeOf stmt Is CSS.ForStatementSyntax Then
                         If Me.WillConvertToFor(DirectCast(stmt, CSS.ForStatementSyntax)) Then
@@ -1145,8 +1150,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     If TypeOf stmt Is CSS.WhileStatementSyntax Then
-                        statementKind = VB.SyntaxKind.ContinueWhileStatement
-                        blockKeyword = WhileKeyword
+                        If Me.WhileBecomesDoLoop(DirectCast(stmt, CSS.WhileStatementSyntax)) Then
+                            statementKind = VB.SyntaxKind.ContinueDoStatement
+                            blockKeyword = DoKeyword
+                        Else
+                            statementKind = VB.SyntaxKind.ContinueWhileStatement
+                            blockKeyword = WhileKeyword
+                        End If
                         Exit For
                     End If
 
@@ -3018,7 +3028,61 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.SingletonList(Of StatementSyntax)(localDeclStmt)
             End Function
 
+            ''' <summary>
+            ''' while ((line = Read()) != null) { ... } as the loop one would write: the value is read first thing in the loop, which ends when
+            ''' the condition does not hold. (Reading once before the loop and again at its end would skip the read for a continue.)
+            ''' </summary>
+            Private Function ConvertWhileWithAssignment(node As CSS.WhileStatementSyntax, assignment As StatementSyntax, condition As ExpressionSyntax) As SyntaxList(Of StatementSyntax)
+                Dim openBraceLeadingTrivia As New SyntaxTriviaList
+                Dim closingBraceTrailingTrivia As New SyntaxTriviaList
+                Dim body As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
+                If openBraceLeadingTrivia.Any AndAlso body.Any Then
+                    body = body.Replace(body.First, body.First.WithPrependedLeadingTrivia(openBraceLeadingTrivia))
+                End If
+                Dim statements As New List(Of StatementSyntax) From {assignment, Factory.ParseExecutableStatement($"If {NegatedLoopCondition(condition).WithoutTrivia} Then Exit Do").WithTrailingEol}
+                statements.AddRange(body)
+                Dim doStatement As DoStatementSyntax = Factory.DoStatement(VB.SyntaxKind.SimpleDoStatement).WithConvertedLeadingTriviaFrom(node.WhileKeyword).WithTrailingEol
+                Dim loopStatement As LoopStatementSyntax = Factory.LoopStatement(VB.SyntaxKind.SimpleLoopStatement).WithLeadingTrivia(closingBraceTrailingTrivia).WithTrailingEol
+                Return ReplaceOneStatementWithMarkedStatements(node, Factory.SimpleDoLoopBlock(doStatement, Factory.List(statements), loopStatement))
+            End Function
+
+            ''' <summary>The condition that ends a loop that continues while <paramref name="condition"/> holds.</summary>
+            Private Shared Function NegatedLoopCondition(condition As ExpressionSyntax) As ExpressionSyntax
+                Dim inner As ExpressionSyntax = condition
+                Do While TypeOf inner Is ParenthesizedExpressionSyntax
+                    inner = DirectCast(inner, ParenthesizedExpressionSyntax).Expression
+                Loop
+                Dim binary As BinaryExpressionSyntax = TryCast(inner, BinaryExpressionSyntax)
+                If binary IsNot Nothing Then
+                    Dim opposite As String = Nothing
+                    Select Case binary.Kind
+                        Case VB.SyntaxKind.EqualsExpression
+                            opposite = "<>"
+                        Case VB.SyntaxKind.NotEqualsExpression
+                            opposite = "="
+                        Case VB.SyntaxKind.IsExpression
+                            opposite = "IsNot"
+                        Case VB.SyntaxKind.IsNotExpression
+                            opposite = "Is"
+                    End Select
+                    If opposite IsNot Nothing Then
+                        Return Factory.ParseExpression($"{binary.Left.WithoutTrivia} {opposite} {binary.Right.WithoutTrivia}")
+                    End If
+                End If
+                Return Factory.NotExpression(Factory.ParenthesizedExpression(condition.WithoutTrivia))
+            End Function
+
+            ''' <summary>Whether the C# while is written as a Do loop (its condition starts with an assignment), which break and continue have to know.</summary>
+            Private Function WhileBecomesDoLoop(node As CSS.WhileStatementSyntax) As Boolean
+                Return _nodesVisitor.LoopConditionAssignment(node.Condition) IsNot Nothing
+            End Function
+
             Public Overrides Function VisitWhileStatement(node As CSS.WhileStatementSyntax) As SyntaxList(Of StatementSyntax)
+                Dim loopAssignment As StatementSyntax = Nothing
+                Dim remainingCondition As ExpressionSyntax = Nothing
+                If _nodesVisitor.TryHoistLoopCondition(node.Condition, loopAssignment, remainingCondition) Then
+                    Return Me.ConvertWhileWithAssignment(node, loopAssignment, remainingCondition)
+                End If
                 Dim condition As ExpressionSyntax = DirectCast(node.Condition.Accept(_nodesVisitor), ExpressionSyntax)
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
