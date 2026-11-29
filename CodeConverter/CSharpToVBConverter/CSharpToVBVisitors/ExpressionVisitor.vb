@@ -1716,12 +1716,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Dim isIntegerMathOperation As Boolean = False
                     operatorToken = kind.GetOperatorToken(isReferenceType, isIntegerMathOperation).WithConvertedTriviaFrom(node.OperatorToken)
-                    If operatorToken.HasLeadingTrivia Then
-                        operatorToken = operatorToken.AdjustTokenLeadingTrivia()
-                    End If
+                    If CommentsBreakTheExpression(leftExp.GetTrailingTrivia, operatorToken.LeadingTrivia, operatorToken.TrailingTrivia, rightExp.GetLeadingTrivia) AndAlso Me.TryMoveCommentsAboveStatement(node, leftExp.GetTrailingTrivia, operatorToken.LeadingTrivia, operatorToken.TrailingTrivia, rightExp.GetLeadingTrivia) Then
+                        ' a comment line cannot be in the middle of an expression, the expression is on one line below its comments
+                        leftExp = leftExp.WithoutTrailingTrivia.WithTrailingTrivia(SpaceTrivia)
+                        operatorToken = kind.GetOperatorToken(isReferenceType, isIntegerMathOperation).WithoutTrivia.WithTrailingTrivia(SpaceTrivia)
+                        rightExp = rightExp.WithoutLeadingTrivia
+                    Else
+                        If operatorToken.HasLeadingTrivia Then
+                            operatorToken = operatorToken.AdjustTokenLeadingTrivia()
+                        End If
 
-                    If operatorToken.HasTrailingTrivia Then
-                        operatorToken = operatorToken.AdjustTokenTrailingTrivia(removeTrailingLineContinuation:=False)
+                        If operatorToken.HasTrailingTrivia Then
+                            operatorToken = operatorToken.AdjustTokenTrailingTrivia(removeTrailingLineContinuation:=False)
+                        End If
                     End If
 
                     If isReferenceType AndAlso operatorToken.IsKind(VB.SyntaxKind.IsKeyword, VB.SyntaxKind.IsNotKeyword) Then
@@ -3184,7 +3191,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim newNameLeadingTrivia As New SyntaxTriviaList
                 Dim operatorTrailingTrivia As New SyntaxTriviaList
                 Dim oldNameLeadingTrivia As SyntaxTriviaList = node.Name.GetLeadingTrivia.ConvertTriviaList()
-                If oldNameLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
+                ' Inside parentheses a line cannot begin with the dot of the next call, and a comment line cannot be between the calls,
+                ' so the calls are on one line and the comments are above the statement
+                Dim commentsMoved As Boolean = IsInsideParentheses(node) AndAlso Me.TryMoveCommentsAboveStatement(node, expressionTrailingTrivia, node.OperatorToken.LeadingTrivia.ConvertTriviaList(), node.OperatorToken.TrailingTrivia.ConvertTriviaList(), oldNameLeadingTrivia)
+                If commentsMoved Then
+                    expression = expression.WithoutTrailingTrivia
+                    expressionTrailingTrivia = New SyntaxTriviaList
+                    oldNameLeadingTrivia = New SyntaxTriviaList
+                End If
+                If commentsMoved Then
+                    ' nothing between the calls
+                ElseIf oldNameLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                     Dim initialTrailingTrivia As SyntaxTriviaList = node.OperatorToken.TrailingTrivia.ConvertTriviaList()
 
                     For Each t As SyntaxTrivia In initialTrailingTrivia
@@ -3216,7 +3233,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If needOperatorEol Then
                     operatorTrailingTrivia = operatorTrailingTrivia.Add(VbEolTrivia)
                 End If
-                Dim operatorToken As SyntaxToken = DotToken.With(node.OperatorToken.LeadingTrivia.ConvertTriviaList(), operatorTrailingTrivia)
+                Dim operatorToken As SyntaxToken = DotToken.With(If(commentsMoved, New SyntaxTriviaList, node.OperatorToken.LeadingTrivia.ConvertTriviaList()), operatorTrailingTrivia)
                 Dim name As SimpleNameSyntax = DirectCast(node.Name.Accept(Me).With(newNameLeadingTrivia, node.Name.GetTrailingTrivia.ConvertTriviaList()), SimpleNameSyntax)
                 Dim keywordKind As VB.SyntaxKind = VB.SyntaxFacts.GetKeywordKind(name.Identifier.ValueText)
                 If VB.SyntaxFacts.IsKeywordKind(keywordKind) Then
@@ -3253,6 +3270,67 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim expressionName As MemberAccessExpressionSyntax = Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, expression, operatorToken, name)
                 Return expressionName.WithConvertedTriviaFrom(node)
+            End Function
+
+            ''' <summary>
+            ''' A comment before the operator, or a comment on a line of its own after it, cannot be kept in a Visual Basic expression;
+            ''' one after the operator, on the same line, can.
+            ''' </summary>
+            Private Shared Function CommentsBreakTheExpression(leftTrailing As SyntaxTriviaList, operatorLeading As SyntaxTriviaList, operatorTrailing As SyntaxTriviaList, rightLeading As SyntaxTriviaList) As Boolean
+                If leftTrailing.Any(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia)) OrElse operatorLeading.Any(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia)) Then
+                    Return True
+                End If
+                Dim seenEol As Boolean = False
+                For Each t As SyntaxTrivia In operatorTrailing.Concat(rightLeading)
+                    If t.IsKind(VB.SyntaxKind.EndOfLineTrivia) Then
+                        seenEol = True
+                    ElseIf t.IsKind(VB.SyntaxKind.CommentTrivia) AndAlso seenEol Then
+                        Return True
+                    End If
+                Next
+                Return False
+            End Function
+
+            Private Shared Function IsInsideParentheses(node As CS.CSharpSyntaxNode) As Boolean
+                Dim parent As SyntaxNode = node.Parent
+                While parent IsNot Nothing AndAlso Not TypeOf parent Is CSS.StatementSyntax AndAlso Not TypeOf parent Is CSS.MemberDeclarationSyntax
+                    If TypeOf parent Is CSS.ArgumentListSyntax OrElse TypeOf parent Is CSS.BracketedArgumentListSyntax OrElse TypeOf parent Is CSS.ParenthesizedExpressionSyntax OrElse TypeOf parent Is CSS.TupleExpressionSyntax Then
+                        Return True
+                    End If
+                    parent = parent.Parent
+                End While
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' Visual Basic does not keep a comment line in the middle of an expression of several lines, so the comments of the trivia
+            ''' are written above the statement. False, and nothing moved, when there are no comments, or there are directives with them.
+            ''' </summary>
+            Private Function TryMoveCommentsAboveStatement(node As CS.CSharpSyntaxNode, ParamArray trivia As SyntaxTriviaList()) As Boolean
+                Dim comments As New SyntaxTriviaList
+                For Each list As SyntaxTriviaList In trivia
+                    For Each e As IndexClass(Of SyntaxTrivia) In list.WithIndex
+                        If e.Value.IsDirective Then
+                            Return False
+                        End If
+                        If e.Value.IsKind(VB.SyntaxKind.CommentTrivia) Then
+                            ' the lines after the first keep the indentation they had
+                            If comments.Count > 0 AndAlso e.Index > 0 AndAlso list(e.Index - 1).IsKind(VB.SyntaxKind.WhitespaceTrivia) Then
+                                comments = comments.Add(list(e.Index - 1))
+                            End If
+                            comments = comments.Add(e.Value).Add(VbEolTrivia)
+                        End If
+                    Next
+                Next
+                If comments.Count = 0 Then
+                    Return False
+                End If
+                Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node, reportErrors:=False)
+                If stmtWithIssues Is Nothing Then
+                    Return False
+                End If
+                stmtWithIssues.AddMarker(Factory.EmptyStatement.WithLeadingTrivia(comments), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Return True
             End Function
 
             Public Overrides Function VisitMemberBindingExpression(node As CSS.MemberBindingExpressionSyntax) As VB.VisualBasicSyntaxNode

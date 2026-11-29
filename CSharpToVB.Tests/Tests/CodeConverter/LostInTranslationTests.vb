@@ -85,6 +85,46 @@ Namespace Tests.CodeConverter
             Assert.True(errors.Length = 0, errors & vbLf & vb)
         End Sub
 
+        <Fact>
+        Public Shared Sub CommentLinesInTheMiddleOfAConditionAreAboveTheIf()
+            Dim vb As String = Convert("using System; class C { string BaseUrl; void M(string content) {
+        if (BaseUrl != null
+            // According to
+            // this is the proper way:
+            && Uri.TryCreate(content, UriKind.RelativeOrAbsolute, out var u) && !u.IsAbsoluteUri)
+        { content = u.ToString(); } } }")
+            Assert.Contains("' According to", vb, StringComparison.Ordinal)
+            Assert.Contains("' this is the proper way:", vb, StringComparison.Ordinal)
+            Assert.Contains("If BaseUrl IsNot Nothing AndAlso Uri.TryCreate", vb, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CallsAfterACommentInsideArgumentsAreOnOneLine()
+            Dim vb As String = Convert("class B { public B A() => this; public B C() => this; public int Build() => 1; }
+class K { int M(B b) {
+    return M2(b
+        .A()
+        //.Skipped()
+        .C().Build());
+}
+int M2(int a) => a; }")
+            Assert.Contains(".A().C().Build()", vb, StringComparison.Ordinal)
+            Assert.Contains("'.Skipped()", vb, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub StaticGenericLocalFunctionIsAMethodWithoutStrayModifierTrivia()
+            Dim vb As String = Convert("using System; class C {
+    void M() {
+        int x = 1;
+
+        Test(x);
+
+        static void Test<T>(T iterator) where T : IComparable { iterator.CompareTo(iterator); }
+    } }")
+            Assert.Contains("Private Sub Test(Of T As IComparable)", vb, StringComparison.Ordinal)
+        End Sub
+
     End Class
 
 End Namespace

@@ -2216,7 +2216,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If node.GetAncestor(Of CSS.MemberDeclarationSyntax)()?.ChildTokens().Any(Function(t As Microsoft.CodeAnalysis.SyntaxToken) t.IsKind(CS.SyntaxKind.StaticKeyword)) <> False Then
                         methodModifiers.Add(Factory.Token(VB.SyntaxKind.SharedKeyword).WithTrailingTrivia(SpaceTrivia))
                     End If
-                    methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)))
+                    ' a dropped keyword (static) is an empty token that only carries the whitespace around it, which cannot be part of a modifier list
+                    methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) m.Text.Length > 0 AndAlso Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)).Select(Function(m As SyntaxToken) m.WithoutTrivia.WithTrailingTrivia(SpaceTrivia)))
                     Dim typeParameters As TypeParameterListSyntax = DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax)
                     ' the type parameters of the method around it that it uses
                     For Each outerTypeParameter As ITypeParameterSymbol In _nodesVisitor.GetHoistedOuterTypeParameters(node)
