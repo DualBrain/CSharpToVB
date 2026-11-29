@@ -376,6 +376,8 @@ Public Module ConvertSolutionFileUtilities
                 Throw New IOException($"Premature EOF in solution file '{solutionFilePath}'")
             End If
         End Using
+        ' none of the projects has been saved there when they are all somewhere else
+        Directory.CreateDirectory(saveSolutionRoot)
         Using sw As New StreamWriter(Path.Combine(saveSolutionRoot, Path.GetFileName(solutionFilePath)))
             sw.Write(sb.ToString)
         End Using

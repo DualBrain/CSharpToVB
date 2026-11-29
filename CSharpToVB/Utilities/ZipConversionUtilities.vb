@@ -208,23 +208,34 @@ Public Module ZipConversionUtilities
     ''' Converts the zip and puts the result in <paramref name="targetFolder"/>.
     ''' </summary>
     ''' <returns>What to tell the user, and whether the whole of it was converted.</returns>
-    Friend Async Function ConvertZipAsync(mainForm As Form1, zipPath As String, targetFolder As String, Optional clearTarget As Boolean = False) As Task(Of ZipConversionOutcome)
+    ''' <param name="preparedStage">The temporary folder of files that are already in place, as when they were downloaded, instead of the zip being extracted.</param>
+    ''' <param name="preparedRoot">The folder of the code in <paramref name="preparedStage"/>.</param>
+    ''' <param name="sourceName">What the user is told the source is called, the name of the zip file when it is not given.</param>
+    Friend Async Function ConvertZipAsync(mainForm As Form1, zipPath As String, targetFolder As String, Optional clearTarget As Boolean = False,
+                                          Optional preparedStage As String = Nothing, Optional preparedRoot As String = Nothing, Optional sourceName As String = Nothing,
+                                          Optional downloadedFrom As String = Nothing, Optional downloadedFileCount As Integer = 0) As Task(Of ZipConversionOutcome)
         Dim keepStage As Boolean = False
-        Dim stage As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N"))
+        Dim displayName As String = If(sourceName, System.IO.Path.GetFileName(zipPath))
+        Dim stage As String = If(preparedStage, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N")))
         Try
             Directory.CreateDirectory(stage)
-            mainForm.StatusStripCurrentFileName.Text = $"Extracting {System.IO.Path.GetFileName(zipPath)}"
-            Application.DoEvents()
-            Dim sourceRoot As String = Await Task.Run(Function() ExtractZip(zipPath, stage)).ConfigureAwait(True)
+            Dim sourceRoot As String = preparedRoot
+            If sourceRoot Is Nothing Then
+                mainForm.StatusStripCurrentFileName.Text = $"Extracting {displayName}"
+                Application.DoEvents()
+                sourceRoot = Await Task.Run(Function() ExtractZip(zipPath, stage)).ConfigureAwait(True)
+            End If
             mainForm.ConversionProblems.Clear()
             mainForm.WorkList.Clear()
             mainForm.SkippedCount = 0
             mainForm.Summary.Reset()
+            mainForm.Summary.DownloadedFrom = downloadedFrom
+            mainForm.Summary.DownloadedFileCount = downloadedFileCount
             mainForm.ReportRoot = sourceRoot
             mainForm.ProgressPathRoot = sourceRoot
             mainForm.ProgressProjectCount = Math.Max(1, SourceFilesOf(sourceRoot, "*.csproj").Count)
             mainForm.ProgressProjectNumber = 0
-            mainForm.ProgressTitleBase = $"Converting {Path.GetFileName(zipPath)}"
+            mainForm.ProgressTitleBase = $"Converting {displayName}"
             mainForm.ProgressPanel1.Title = $"{mainForm.ProgressTitleBase}: {mainForm.ProgressProjectCount} projects..."
             mainForm.FrameworkChoice = Nothing
             ' the converted tree is next to the source and is named like it with _vb added, the conversion of projects depends on it
@@ -235,6 +246,10 @@ Public Module ZipConversionUtilities
             Dim converted As Integer = 0
             Dim failed As New List(Of String)
             For Each solution As String In solutions
+                ' a solution of Visual Basic projects only has nothing to convert, it is copied as it is with the other files
+                If Not IO.File.ReadAllText(solution).Contains(".csproj", StringComparison.OrdinalIgnoreCase) Then
+                    Continue For
+                End If
                 Dim solutionDirectory As String = System.IO.Path.GetDirectoryName(solution)
                 Dim savedIn As String = solutionDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar) & "_vb"
                 If Await ConvertProjectOrSolutionAsync(mainForm, solution, savedIn, quiet:=True).ConfigureAwait(True) Then
@@ -332,7 +347,7 @@ Public Module ZipConversionUtilities
             Dim message As String = $"{total:N0} files are in {targetFolder}: {vbFiles:N0} C# files were converted to Visual Basic, in {vbProjects:N0} {If(vbProjects = 1, "project", "projects")} ({solutionFiles:N0} {If(solutionFiles = 1, "solution", "solutions")}), and {total - vbFiles - vbProjects - solutionFiles:N0} other files were copied as they are."
             Return New ZipConversionOutcome(mainForm.ConversionProblems.Count = 0, message, serious:=False, targetFolder:=targetFolder)
         Catch ex As InvalidDataException
-            Return New ZipConversionOutcome(False, $"{System.IO.Path.GetFileName(zipPath)} is not a valid zip file.", serious:=True, targetFolder:=Nothing)
+            Return New ZipConversionOutcome(False, $"{displayName} is not a valid zip file.", serious:=True, targetFolder:=Nothing)
         Catch ex As IOException
             mainForm.ConversionProblems.Add(New ConversionProblem(zipPath, "The conversion stopped:", DescribeException(ex)))
             Return New ZipConversionOutcome(False, $"The zip file could not be converted: {ex.Message}", serious:=True, targetFolder:=Nothing)

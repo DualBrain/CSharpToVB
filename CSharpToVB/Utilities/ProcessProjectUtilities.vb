@@ -287,7 +287,8 @@ Public Module ProcessProjectUtilities
                 End If
                 Await Task.Delay(100, mainForm._cancellationTokenSource.Token).ConfigureAwait(True)
             End While
-            Dim solutionAnalyzerManager As AnalyzerManager = taskAnalyzerManager.Result
+            ' awaited so that a failure, a project the solution lists that is not there, is the exception itself and not one wrapped in an AggregateException
+            Dim solutionAnalyzerManager As AnalyzerManager = Await taskAnalyzerManager.ConfigureAwait(True)
             mainForm.UpdateProgress("")
 
             Dim prompt As String = "Conversion stopped."

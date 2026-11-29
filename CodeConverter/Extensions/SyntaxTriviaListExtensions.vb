@@ -350,7 +350,10 @@ Friend Module SyntaxTriviaListExtensions
                             End If
                             Try
                                 Dim item As VBS.XmlNodeSyntax = DirectCast(node.Accept(walker), VBS.XmlNodeSyntax)
-                                xmlNodes.Add(item)
+                                ' a kind of XML the visitor has no Visual Basic form for gives Nothing, which the list cannot hold
+                                If item IsNot Nothing Then
+                                    xmlNodes.Add(item)
+                                End If
                             Catch ex As OperationCanceledException
                                 Throw
                             Catch ex As Exception
@@ -559,6 +562,9 @@ Friend Module SyntaxTriviaListExtensions
                     Case CS.SyntaxKind.ErrorDirectiveTrivia
                         Dim errorDirective As CSS.ErrorDirectiveTriviaSyntax = DirectCast(structuredTrivia, CSS.ErrorDirectiveTriviaSyntax)
                         newTriviaList.Add(Factory.CommentTrivia($"' TODO: Check VB does not support Error Directive trivia, Original Directive {errorDirective.ToFullString.WithoutNewLines(" "c)}"))
+                    Case CS.SyntaxKind.WarningDirectiveTrivia
+                        Dim warningDirective As CSS.WarningDirectiveTriviaSyntax = DirectCast(structuredTrivia, CSS.WarningDirectiveTriviaSyntax)
+                        newTriviaList.Add(Factory.CommentTrivia($"' TODO: Check VB does not support Warning Directive trivia, Original Directive {warningDirective.ToFullString.WithoutNewLines(" "c)}"))
                     Case CS.SyntaxKind.ConflictMarkerTrivia,
                          CS.SyntaxKind.LoadDirectiveTrivia,
                          CS.SyntaxKind.PragmaWarningDirectiveTrivia

@@ -152,6 +152,10 @@ Friend Module ConversionReport
         Dim builder As New StringBuilder
         builder.AppendLine("# C# to Visual Basic conversion")
         builder.AppendLine()
+        If mainForm.Summary.DownloadedFrom IsNot Nothing Then
+            builder.AppendLine(mainForm.Summary.DownloadedFrom)
+            builder.AppendLine()
+        End If
         builder.AppendLine(headline)
         builder.AppendLine()
         builder.AppendLine($"_Converter version {DisplayVersion(My.Application.Info.Version)}._")
@@ -873,6 +877,12 @@ Friend NotInheritable Class ConversionSummary
 
     Friend FilesConverted As Integer
 
+    ''' <summary>The link the files were downloaded from, Nothing when they came from the computer.</summary>
+    Friend DownloadedFrom As String
+
+    ''' <summary>The number of files that were downloaded from <see cref="DownloadedFrom"/>.</summary>
+    Friend DownloadedFileCount As Integer
+
     ''' <summary>The Visual Basic files written, so that a file is counted once however often it is written.</summary>
     Friend ReadOnly WrittenFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
@@ -905,6 +915,8 @@ Friend NotInheritable Class ConversionSummary
     Friend Sub Reset()
         _clock = Stopwatch.StartNew()
         Me.FilesConverted = 0
+        Me.DownloadedFrom = Nothing
+        Me.DownloadedFileCount = 0
         Me.WrittenFiles.Clear()
         Me.ConvertedFiles.Clear()
         Me.SharedFiles.Clear()

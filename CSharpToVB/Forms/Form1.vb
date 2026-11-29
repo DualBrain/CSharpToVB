@@ -105,6 +105,9 @@ Partial Public Class Form1
                                                 sourceControl.CanPaste(DataFormats.GetFormat(DataFormats.Text))
                                                ) Then
             Dim isWholeSnippet As Boolean = Me.IsWholeSnippetPaste(sourceControl, Clipboard.GetText(TextDataFormat.Text))
+            If isWholeSnippet AndAlso Await Me.OfferRemoteLinkAsync(Clipboard.GetText(TextDataFormat.Text)).ConfigureAwait(True) Then
+                Exit Sub
+            End If
             _inColorize = True
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
             sourceControl.SelectedText = Clipboard.GetText(TextDataFormat.Text)
@@ -220,6 +223,19 @@ Partial Public Class Form1
         If keyData = (Keys.Control Or Keys.T) Then
             If Me.CanConvert() Then Me.ContextMenuConvertTopLevel.PerformClick()
             Return True
+        End If
+        If (keyData = (Keys.Control Or Keys.V) OrElse keyData = (Keys.Shift Or Keys.Insert)) AndAlso Me.ConversionInput.Focused AndAlso Clipboard.ContainsText() Then
+            ' a link to code on GitHub or GitLab is offered for download, any other text is pasted by the editor
+            Dim clipboardText As String = Clipboard.GetText(TextDataFormat.Text)
+            Dim location As RemoteLocation = Nothing
+            If Me.IsWholeSnippetPaste(Me.ConversionInput, clipboardText) AndAlso RemoteSources.TryParse(clipboardText, location) Then
+                Me.BeginInvoke(Async Sub()
+                                   If Not Await Me.OfferRemoteLinkAsync(clipboardText).ConfigureAwait(True) Then
+                                       Me.ConversionInput.Paste(DataFormats.GetFormat(DataFormats.Text))
+                                   End If
+                               End Sub)
+                Return True
+            End If
         End If
         Return MyBase.ProcessCmdKey(msg, keyData)
     End Function
@@ -725,6 +741,9 @@ Partial Public Class Form1
     Private Async Sub MenuEditPaste_Click(sender As Object, e As EventArgs) Handles MenuEditPaste.Click
         If Me.CurrentBuffer IsNot Nothing Then
             Dim isWholeSnippet As Boolean = Me.IsWholeSnippetPaste(Me.CurrentBuffer, Clipboard.GetText(TextDataFormat.Text))
+            If isWholeSnippet AndAlso Await Me.OfferRemoteLinkAsync(Clipboard.GetText(TextDataFormat.Text)).ConfigureAwait(True) Then
+                Exit Sub
+            End If
             _inColorize = True
             Me.CurrentBuffer.SelectedText = Clipboard.GetText(TextDataFormat.Text)
             _inColorize = False
@@ -844,14 +863,27 @@ Partial Public Class Form1
         If Me.ProgressPanel1.IsBusy Then
             Exit Function
         End If
+        Dim target As (TargetFolder As String, ClearTarget As Boolean)? = Me.AskForConvertedFilesFolder(Path.GetFileName(zipPath))
+        If target Is Nothing Then
+            Exit Function
+        End If
+        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, zipPath, target.Value.TargetFolder, target.Value.ClearTarget).ConfigureAwait(True)
+        Await Me.ShowZipOutcomeAsync(outcome, target.Value.TargetFolder)
+    End Function
+
+    ''' <summary>
+    ''' Asks for the folder that gets the converted files, and what to do with what is in it.
+    ''' </summary>
+    ''' <returns>Nothing when the user cancels.</returns>
+    Private Function AskForConvertedFilesFolder(sourceName As String) As (TargetFolder As String, ClearTarget As Boolean)?
         Dim targetFolder As String
         Using browseFolderDialog As New FolderBrowserDialog
             With browseFolderDialog
-                .Description = $"Select the folder for the converted files of {Path.GetFileName(zipPath)}..."
+                .Description = $"Select the folder for the converted files of {sourceName}..."
                 .SelectedPath = My.Settings.DefaultProjectDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
                 .ShowNewFolderButton = True
                 If .ShowDialog(Me) <> DialogResult.OK Then
-                    Exit Function
+                    Return Nothing
                 End If
                 targetFolder = .SelectedPath
             End With
@@ -862,12 +894,15 @@ Partial Public Class Form1
             Const keepOthers As String = "Keep what is there: only files with the same name are replaced"
             Dim choice As String = ThemedChoice($"{targetFolder} already has files in it.", "Convert C# to Visual Basic", {replaceAll, keepOthers})
             If choice Is Nothing Then
-                Exit Function
+                Return Nothing
             End If
             clearTarget = choice = replaceAll
         End If
         Directory.CreateDirectory(targetFolder)
-        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, zipPath, targetFolder, clearTarget).ConfigureAwait(True)
+        Return (targetFolder, clearTarget)
+    End Function
+
+    Private Async Function ShowZipOutcomeAsync(outcome As ZipConversionOutcome, targetFolder As String) As Task
         Try
             Dim actions As New ReportActions With {
                 .Severity = If(outcome.Serious, ReportSeverity.Serious, If(Me.ConversionProblems.Count > 0 OrElse Not outcome.Succeeded, ReportSeverity.Warning, ReportSeverity.Success)),
@@ -884,6 +919,88 @@ Partial Public Class Form1
         Finally
             outcome.Discard()
         End Try
+    End Function
+
+    ''' <summary>The client for the links, one for the whole run of the program.</summary>
+    Private Shared ReadOnly s_remoteClient As Net.Http.HttpClient = RemoteSources.CreateClient()
+
+    ''' <summary>
+    ''' When the text is only a link to C# code on GitHub or GitLab, asks whether to download it and, when the answer is yes, converts
+    ''' what is there as a zip of it would be: a single C# file is loaded into the editor, anything else is converted into a folder.
+    ''' </summary>
+    ''' <returns>True when the link was taken (downloaded, or the download was canceled), False when the text is to be pasted as it is.</returns>
+    Private Async Function OfferRemoteLinkAsync(text As String) As Task(Of Boolean)
+        Dim location As RemoteLocation = Nothing
+        If Me.ProgressPanel1.IsBusy OrElse Not RemoteSources.TryParse(text, location) Then
+            Return False
+        End If
+        Dim limits As New RemoteLimits
+        Dim answer As MsgBoxResult = ThemedMsgBox($"The text is a link to {location.DisplayName} on {New Uri(location.Link).Host}.{vbCrLf}{vbCrLf}" &
+                                                  $"Download the C# code there and convert it? Only the files of a C# project are downloaded, at most {limits.MaxFiles:N0} files and {limits.MaxTotalBytes \ (1024 * 1024)} MB, " &
+                                                  $"nothing is run, and the files are removed once they are converted.{vbCrLf}{vbCrLf}Choose No to paste the link as text.",
+                                                  MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
+                                                  Title:="Convert C# to Visual Basic")
+        If answer <> MsgBoxResult.Yes Then
+            Return False
+        End If
+        Await Me.DownloadAndConvertAsync(location).ConfigureAwait(True)
+        Return True
+    End Function
+
+    Private Async Function DownloadAndConvertAsync(location As RemoteLocation) As Task
+        Dim stage As String = Path.Combine(Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N"))
+        Dim name As String = RemoteFolderName(location)
+        Dim downloadFolder As String = Path.Combine(stage, name)
+        Dim result As RemoteDownloadResult = Nothing
+        SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
+        Try
+            Me.ProgressPanel1.Title = $"Downloading {location.DisplayName}"
+            Dim progress As New Progress(Of String)(Sub(message As String) Me.ProgressPanel1.SetStatus(message))
+            result = Await New RemoteSources(s_remoteClient).DownloadAsync(location, downloadFolder, _cancellationTokenSource.Token, progress).ConfigureAwait(True)
+        Catch ex As RemoteSourceException
+            DeleteStage(stage)
+            SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            ThemedMsgBox(ex.Message, MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground, Title:="Convert C# to Visual Basic")
+            Exit Function
+        Catch ex As OperationCanceledException
+            DeleteStage(stage)
+            SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            Exit Function
+        End Try
+        SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+        If result.Skipped.Count > 0 Then
+            Me.StatusStripCurrentFileName.Text = $"{result.Skipped.Count:N0} files were left out: {String.Join(", ", result.Skipped.Take(3))}{If(result.Skipped.Count > 3, ", ...", "")}"
+        End If
+        ' a single C# file is what the editor is for
+        Dim files As String() = Directory.GetFiles(downloadFolder, "*", System.IO.SearchOption.AllDirectories)
+        If files.Length = 1 AndAlso files(0).EndsWith(".cs", StringComparison.OrdinalIgnoreCase) Then
+            OpenSourceFile(Me, files(0))
+            DeleteStage(stage)
+            If Me.ConversionInput.TextLength > 0 Then
+                Await Me.ConvertSnippetAndCopyResultAsync(isFile:=True).ConfigureAwait(True)
+            End If
+            Exit Function
+        End If
+        Dim target As (TargetFolder As String, ClearTarget As Boolean)? = Me.AskForConvertedFilesFolder(location.DisplayName)
+        If target Is Nothing Then
+            DeleteStage(stage)
+            Exit Function
+        End If
+        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, downloadFolder, target.Value.TargetFolder, target.Value.ClearTarget,
+                                                                    preparedStage:=stage, preparedRoot:=downloadFolder, sourceName:=location.DisplayName,
+                                                                    downloadedFrom:=location.Link, downloadedFileCount:=result.FileCount).ConfigureAwait(True)
+        Await Me.ShowZipOutcomeAsync(outcome, target.Value.TargetFolder).ConfigureAwait(True)
+    End Function
+
+    ''' <summary>The name of the folder the files of a link are put in, which is what the converted result is called.</summary>
+    Private Shared Function RemoteFolderName(location As RemoteLocation) As String
+        Dim candidate As String = If(location.Host = RemoteHost.Gist, "gist-" & location.GistId, location.RefAndPath.LastOrDefault())
+        If location.RefAndPath.Count <= 1 AndAlso location.Host <> RemoteHost.Gist Then
+            candidate = location.Project.Split("/"c).Last()
+        End If
+        Dim invalid As Char() = Path.GetInvalidFileNameChars()
+        Dim cleaned As String = New String(If(candidate, "download").Select(Function(c As Char) If(invalid.Contains(c), "_"c, c)).ToArray()).Trim().TrimEnd("."c)
+        Return If(cleaned.Length = 0, "download", cleaned)
     End Function
 
     Private Sub MenuFileOpenProject_Click(sender As Object, e As EventArgs) Handles MenuFileConvertProject.Click
@@ -981,6 +1098,17 @@ Partial Public Class Form1
         If item Is Nothing Then
             ' dropped text is treated as a paste: the editor takes it and, when it is a whole snippet, it is converted and copied
             Dim droppedText As String = TryCast(e.Data.GetData(DataFormats.UnicodeText), String)
+            Dim droppedLocation As RemoteLocation = Nothing
+            If Me.IsWholeSnippetPaste(Me.ConversionInput, droppedText) AndAlso RemoteSources.TryParse(droppedText, droppedLocation) Then
+                If Await Me.OfferRemoteLinkAsync(droppedText).ConfigureAwait(True) Then
+                    ' the editor has taken the text of the link by now, it is not code
+                    Await Task.Delay(150)
+                    If Me.ConversionInput.Text.Trim() = droppedText.Trim() Then
+                        Me.ConversionInput.Clear()
+                    End If
+                    Exit Sub
+                End If
+            End If
             If Me.IsWholeSnippetPaste(Me.ConversionInput, droppedText) Then
                 If Me.ConversionInput.TextLength > 0 Then
                     Me.ConversionInput.Clear()

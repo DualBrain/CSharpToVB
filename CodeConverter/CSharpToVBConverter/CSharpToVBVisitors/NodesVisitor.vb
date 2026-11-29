@@ -965,6 +965,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return node.Type.Accept(Me)
             End Function
 
+            ''' <summary>
+            ''' __refvalue is an undocumented C# keyword with no Visual Basic form: it is flagged like __makeref and left as it was written.
+            ''' </summary>
+            Public Overrides Function VisitRefValueExpression(node As CSS.RefValueExpressionSyntax) As VB.VisualBasicSyntaxNode
+                GetStatementWithIssues(node).AddMarker(FlagUnsupportedStatements(GetStatementWithIssues(node),
+                                                                                 "RefValue Expressions",
+                                                                                 commentOutOriginalStatements:=False),
+                                                       StatementHandlingOption.PrependStatement,
+                                                       allowDuplicates:=True)
+                Return Factory.ParseExpression($"__refvalue({node.Expression.Accept(Me).ToFullString}, {node.Type.Accept(Me).ToFullString})").WithConvertedTriviaFrom(node)
+            End Function
+
             Public Overrides Function VisitRefTypeExpression(node As CSS.RefTypeExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 statementWithIssue.CheckCorrectnessLeadingTrivia(attemptToPortMade:=True, "ref type expression")
