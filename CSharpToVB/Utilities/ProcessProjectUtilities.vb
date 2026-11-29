@@ -185,7 +185,10 @@ Public Module ProcessProjectUtilities
         ' what a build generates in obj (AssemblyInfo, global usings) is not part of the project and is not converted
         Dim projectDirectory As String = If(String.IsNullOrEmpty(currentProject.FilePath), Nothing, Path.GetDirectoryName(currentProject.FilePath))
         Dim isBuildOutput As Func(Of Document, Boolean) = Function(document As Document) projectDirectory IsNot Nothing AndAlso Not String.IsNullOrEmpty(document.FilePath) AndAlso IsInBuildFolder(projectDirectory, document.FilePath)
-        Dim totalFilesToProcess As Integer = currentProject.Documents.Where(Function(document As Document) Not isBuildOutput(document)).Count()
+        ' a file a package adds to the compilation (from the NuGet cache, say) is not part of the source
+        Dim sourceRoot As String = If(solutionRoot IsNot Nothing AndAlso solutionRoot.EndsWith("_vb", StringComparison.OrdinalIgnoreCase), solutionRoot.Substring(0, solutionRoot.Length - 3), Nothing)
+        Dim isOutsideSource As Func(Of Document, Boolean) = Function(document As Document) sourceRoot IsNot Nothing AndAlso Not String.IsNullOrEmpty(document.FilePath) AndAlso Not Path.GetFullPath(document.FilePath).StartsWith(Path.GetFullPath(sourceRoot).TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+        Dim totalFilesToProcess As Integer = currentProject.Documents.Where(Function(document As Document) Not isBuildOutput(document) AndAlso Not isOutsideSource(document)).Count()
         ' the symbols the SDK defines for the framework: NET6_0, NET6_0_OR_GREATER, NETCOREAPP3_1_OR_GREATER ...
         Dim symbolsOfFramework As List(Of String) = FrameworkSymbols(framework)
         Dim csPreprocessorSymbols As New List(Of String)(symbolsOfFramework)
@@ -200,6 +203,10 @@ Public Module ProcessProjectUtilities
             End If
             If isBuildOutput(currentDocument) Then
                 mainForm.Summary.BuildOutputSkipped += 1
+                Continue For
+            End If
+            If isOutsideSource(currentDocument) Then
+                mainForm.Summary.OutsideSkipped += 1
                 Continue For
             End If
             Dim targetFileWithPath As String = DestinationFilePath(currentDocument.FilePath, solutionRoot)

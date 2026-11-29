@@ -251,7 +251,7 @@ Friend Module ConversionReport
             End If
         End If
         If places > 0 Then
-            Dim branchText As String = If(branches > 0, $", {branches:N0} of them #if {Plural(branches, "branch", "branches")} that {Plural(branches, "is", "are")} still C#", "")
+            Dim branchText As String = If(branches > 0, $", {branches:N0} of them {If(branches = 1, "an #if branch that is", "#if branches that are")} still C#", "")
             steps.Add($"**Go through the work list:** {places:N0} {Plural(places, "place", "places")} where the converter left a TODO{branchText}.")
         End If
         If mainForm.SkippedCount > 0 Then
@@ -285,6 +285,9 @@ Friend Module ConversionReport
         If summary.AuthorTodos.Count > 0 Then
             Dim todoCount As Integer = summary.AuthorTodos.Sum(Function(entry As ConversionProblem) entry.Details.Count)
             builder.AppendLine($"- **TODO comments from your own code:** {todoCount:N0} in {summary.AuthorTodos.Count:N0} {Plural(summary.AuthorTodos.Count, "file", "files")}, carried over as comments (listed at the end, they are not left by the conversion)")
+        End If
+        If summary.OutsideSkipped > 0 Then
+            builder.AppendLine($"- **Left out:** {summary.OutsideSkipped:N0} {Plural(summary.OutsideSkipped, "file", "files")} that the {Plural(summary.OutsideSkipped, "project compiles but is", "projects compile but are")} not in the source folder (added by a package, for example)")
         End If
         If summary.BuildOutputSkipped > 0 Then
             builder.AppendLine($"- **Left out:** {summary.BuildOutputSkipped:N0} {Plural(summary.BuildOutputSkipped, "file", "files")} in `bin` and `obj` folders, which are build output")
@@ -711,6 +714,9 @@ Friend NotInheritable Class ConversionSummary
 
     Friend FilesConverted As Integer
 
+    ''' <summary>The Visual Basic files written, so that a file is counted once however often it is written.</summary>
+    Friend ReadOnly WrittenFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
     ''' <summary>The C# files converted so far: a file that several projects link is converted once.</summary>
     Friend ReadOnly ConvertedFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
@@ -719,6 +725,9 @@ Friend NotInheritable Class ConversionSummary
 
     ''' <summary>Files in bin and obj folders, which are build output and are not copied.</summary>
     Friend BuildOutputSkipped As Integer
+
+    ''' <summary>Files the project compiles that are not in the source folder (a package adds them), which are not converted.</summary>
+    Friend OutsideSkipped As Integer
 
     ''' <summary>The TODO comments of the C# itself, carried over, which are not something the conversion left.</summary>
     Friend ReadOnly AuthorTodos As New List(Of ConversionProblem)
@@ -731,9 +740,11 @@ Friend NotInheritable Class ConversionSummary
     Friend Sub Reset()
         _clock = Stopwatch.StartNew()
         Me.FilesConverted = 0
+        Me.WrittenFiles.Clear()
         Me.ConvertedFiles.Clear()
         Me.SharedFiles.Clear()
         Me.BuildOutputSkipped = 0
+        Me.OutsideSkipped = 0
         Me.AuthorTodos.Clear()
         Me.MultiPassFiles = 0
         Me.TargetCleared = False

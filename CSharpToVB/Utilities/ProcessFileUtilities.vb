@@ -203,7 +203,11 @@ Friend Module ProcessFileUtilities
             If outcome.ConvertedCode IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(targetDirectory) Then
                 Dim newFileName As String = Path.ChangeExtension(New FileInfo(sourceFileNameWithPath).Name, If(sourceLanguageExtension = "vb", "cs", "vb"))
                 WriteTextToStream(targetDirectory, newFileName, outcome.ConvertedCode)
-                .Summary.FilesConverted += 1
+                If .Summary.WrittenFiles.Add(Path.GetFullPath(Path.Combine(targetDirectory, newFileName))) Then
+                    .Summary.FilesConverted += 1
+                Else
+                    .ConversionProblems.Add(New ConversionProblem(sourceFileNameWithPath, "Another file converted to the same Visual Basic file, which was written over:", {Path.Combine(targetDirectory, newFileName)}))
+                End If
             End If
             If outcome.Problem Is Nothing AndAlso My.Settings.PauseConvertOnSuccess Then
                 If ThemedMsgBox($"{sourceFileNameWithPath} successfully converted, Continue?",

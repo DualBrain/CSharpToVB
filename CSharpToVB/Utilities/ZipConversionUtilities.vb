@@ -292,6 +292,18 @@ Public Module ZipConversionUtilities
             Dim total As Integer = Await CopyToTargetAsync(mainForm, convertedRoot, targetFolder, clearTarget).ConfigureAwait(True)
             Dim resultFiles As String() = Directory.GetFiles(convertedRoot, "*", SearchOption.AllDirectories)
             Dim vbFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vb", StringComparison.OrdinalIgnoreCase))
+            ' a file the conversion says it wrote that is not in the result is told, not left as a count that does not add up
+            Dim notInResult As List(Of String) = mainForm.Summary.ConvertedFiles.
+                Where(Function(source As String) source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) AndAlso
+                                                 Not File.Exists(System.IO.Path.ChangeExtension(System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, source)), ".vb"))).
+                OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
+            If notInResult.Count > 0 Then
+                mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{notInResult.Count} converted {If(notInResult.Count = 1, "file is", "files are")} not in the result where expected:", notInResult))
+            End If
+            Dim outsideTree As List(Of String) = mainForm.Summary.ConvertedFiles.Where(Function(source As String) Not source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase)).OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
+            If outsideTree.Count > 0 Then
+                mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{outsideTree.Count} converted {If(outsideTree.Count = 1, "file is", "files are")} outside the source folder:", outsideTree))
+            End If
             Dim vbProjects As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vbproj", StringComparison.OrdinalIgnoreCase))
             Dim solutionFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".sln", StringComparison.OrdinalIgnoreCase) OrElse System.IO.Path.GetExtension(f).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
             Dim message As String = $"{total:N0} files are in {targetFolder}: {vbFiles:N0} C# files were converted to Visual Basic, in {vbProjects:N0} {If(vbProjects = 1, "project", "projects")} ({solutionFiles:N0} {If(solutionFiles = 1, "solution", "solutions")}), and {total - vbFiles - vbProjects - solutionFiles:N0} other files were copied as they are."

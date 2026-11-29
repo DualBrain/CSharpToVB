@@ -67,21 +67,16 @@ Public Module FilePathExtensions
                     Continue For
                 End If
                 Dim subDirectoryName As String = Path.GetFileName(subDirectory)
-                If skipBinAndObjFolders AndAlso (subDirectoryName = "bin" OrElse
-                    subDirectoryName = "obj" OrElse
-                    subDirectoryName = "g") Then
+                ' the same folders the conversion leaves out (it ignores the case of the name)
+                If skipBinAndObjFolders AndAlso (subDirectoryName.Equals("bin", StringComparison.OrdinalIgnoreCase) OrElse
+                    subDirectoryName.Equals("obj", StringComparison.OrdinalIgnoreCase) OrElse
+                    subDirectoryName.Equals("g", StringComparison.OrdinalIgnoreCase)) Then
                     Continue For
                 End If
                 totalFilesToProcess += subDirectory.GetFileCount(sourceLanguageExtension, skipBinAndObjFolders, skipTestResourceFiles, depth + 1)
             Next
-            For Each file As String In Directory.EnumerateDirectories(path:=dirPath, searchPattern:=$"*.{sourceLanguageExtension}")
-                If Not ParseCSharpSource(file, New List(Of String)).
-                    GetRoot.SyntaxTree.IsGeneratedCode(Function(t As SyntaxTrivia) As Boolean
-                                                           Return t.IsComment OrElse t.IsRegularOrDocComment
-                                                       End Function, CancellationToken.None) Then
-                    totalFilesToProcess += 1
-                End If
-            Next
+            ' every file is counted, as every file is gone through when converting (a generated one is skipped then)
+            totalFilesToProcess += Directory.EnumerateFiles(path:=dirPath, searchPattern:=$"*.{sourceLanguageExtension}").LongCount()
         Catch ex As ObjectDisposedException
             End
         Catch ex As OperationCanceledException
