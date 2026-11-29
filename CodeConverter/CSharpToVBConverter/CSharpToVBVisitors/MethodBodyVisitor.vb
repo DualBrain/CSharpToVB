@@ -1302,6 +1302,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitExpressionStatement(node As CSS.ExpressionStatementSyntax) As SyntaxList(Of StatementSyntax)
+                ' this.button1.Click += new EventHandler(this.button1_Click) in InitializeComponent: the method has a Handles clause instead
+                If _nodesVisitor.Wirings IsNot Nothing AndAlso _nodesVisitor.Wirings.IsHandledWiring(node) Then
+                    Return New SyntaxList(Of StatementSyntax)
+                End If
                 Dim pointerStatement As StatementSyntax = Me.TryConvertPointerStatement(node)
                 If pointerStatement IsNot Nothing Then
                     Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(pointerStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))

@@ -667,6 +667,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If modifierList.Count = 0 Then
                     modifierList.Add(PrivateKeyword.WithLeadingTrivia(node.Declaration.Type.GetLeadingTrivia.ConvertTriviaList()))
                 End If
+                ' a field whose events are handled by a method of the form (the designer hooks them up) is WithEvents
+                If _originalRequest.DesignerWirings IsNot Nothing AndAlso
+                   node.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) _originalRequest.DesignerWirings.IsWithEventsField(DesignerWirings.TypeKey(node), v.Identifier.ValueText)) Then
+                    modifierList.Add(Factory.Token(VB.SyntaxKind.WithEventsKeyword).WithTrailingTrivia(SpaceTrivia))
+                End If
                 Dim newLeadingTrivia As New SyntaxTriviaList
                 Dim attributes As New SyntaxList(Of VBS.AttributeListSyntax)
                 If node.Modifiers.Contains(CS.SyntaxKind.VolatileKeyword) Then
@@ -1102,6 +1107,27 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return convertedMethod.WithPrependedLeadingTrivia(todo)
             End Function
 
+            ''' <summary>Handles Button1.Click for a method that the designer hooks up to the events of fields, Nothing for any other method.</summary>
+            Private Function HandlesClauseFor(node As CSS.MethodDeclarationSyntax) As VBS.HandlesClauseSyntax
+                Dim wirings As DesignerWirings = _originalRequest.DesignerWirings
+                If wirings Is Nothing Then
+                    Return Nothing
+                End If
+                Dim events As IReadOnlyList(Of (Field As String, [Event] As String)) = wirings.HandledEvents(DesignerWirings.TypeKey(node), node.Identifier.ValueText)
+                If events.Count = 0 Then
+                    Return Nothing
+                End If
+                Dim items As IEnumerable(Of VBS.HandlesClauseItemSyntax) = events.Select(
+                    Function(e As (Field As String, [Event] As String)) Factory.HandlesClauseItem(
+                        Factory.WithEventsEventContainer(Factory.Identifier(EscapeIfKeyword(e.Field))),
+                        Factory.IdentifierName(EscapeIfKeyword(e.Event))))
+                Return Factory.HandlesClause(Factory.SeparatedList(items)).WithLeadingTrivia(SpaceTrivia)
+            End Function
+
+            Private Shared Function EscapeIfKeyword(name As String) As String
+                Return If(VB.SyntaxFacts.GetKeywordKind(name) <> VB.SyntaxKind.None OrElse VB.SyntaxFacts.GetContextualKeywordKind(name) <> VB.SyntaxKind.None, $"[{name}]", name)
+            End Function
+
             Private Function ConvertMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.Modifiers.Contains(CS.SyntaxKind.UnsafeKeyword) AndAlso Not ConvertsPointers(_semanticModel, node) Then
                     Return FlagUnsupportedStatements(node, "unsafe Functions", commentOutOriginalStatements:=True)
@@ -1393,7 +1419,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                         typeParameterList,
                                                                         parameterList,
                                                                         asClause:=Nothing,
-                                                                        handlesClause:=Nothing,
+                                                                        handlesClause:=Me.HandlesClauseFor(node),
                                                                         implementsClauseOrNothing)
                     subOrFunctionStatement = DirectCast(methodStmt.
                                                     With(functionStmtLeadingTrivia, functionStmtTrailingTrivia).

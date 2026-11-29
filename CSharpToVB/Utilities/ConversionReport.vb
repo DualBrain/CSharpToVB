@@ -899,6 +899,9 @@ Friend NotInheritable Class ConversionSummary
     Friend ReadOnly Projects As New List(Of ProjectNote)
     Friend ReadOnly CopiedAsIs As New SortedDictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
 
+    ''' <summary>The event hookups of the designer files found in a project folder, so that the folder is read once for all its files.</summary>
+    Friend ReadOnly DesignerWiringsByFolder As New Dictionary(Of String, DesignerWirings)(StringComparer.OrdinalIgnoreCase)
+
     Friend Sub Reset()
         _clock = Stopwatch.StartNew()
         Me.FilesConverted = 0
@@ -914,6 +917,7 @@ Friend NotInheritable Class ConversionSummary
         Me.CompileErrors.Clear()
         Me.Projects.Clear()
         Me.CopiedAsIs.Clear()
+        Me.DesignerWiringsByFolder.Clear()
     End Sub
 
     ''' <summary>The time is counted from when the conversion really starts, not from when it was asked for.</summary>

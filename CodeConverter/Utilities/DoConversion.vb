@@ -88,7 +88,8 @@ Public Module DoConversion
                                                 mProgress,
                                                 If(requestToConvert.IsProjectConversion, GetGlobalSymbols(compilation), New List(Of String)),
                                                 requestToConvert.CancelToken,
-                                                requestToConvert.WrapTopLevelStatements
+                                                requestToConvert.WrapTopLevelStatements,
+                                                requestToConvert.DesignerWirings
                                                )
                 requestToConvert.UsedStacks.Clear()
                 convertedNode = EnsureStatementsOnOwnLines(convertedNode)

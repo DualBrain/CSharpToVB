@@ -150,6 +150,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
             Private ReadOnly _isModuleStack As New Stack(Of Boolean)
             Private ReadOnly _originalRequest As ConvertRequest
+
+            Friend ReadOnly Property Wirings As DesignerWirings
+                Get
+                    Return _originalRequest.DesignerWirings
+                End Get
+            End Property
             Private ReadOnly _placeholder As Integer = 1
             Private ReadOnly _reportException As Action(Of Exception)
             Private _membersList As SyntaxList(Of VBS.StatementSyntax)
