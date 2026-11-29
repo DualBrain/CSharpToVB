@@ -106,6 +106,10 @@ Public Module ProcessDirectoriesUtilities
             ' Recurse into subdirectories of this directory.
             For Each subDirectory As String In subDirectoryEntries
                 Dim dirName As String = New DirectoryInfo(subDirectory).Name.ToUpperInvariant
+                ' a folder that starts with a dot (.git, .vs, .vscode...) holds the settings of a tool, not code
+                If dirName.Length > 1 AndAlso dirName(0) = "."c Then
+                    Continue For
+                End If
                 If (dirName = "BIN" OrElse dirName = "OBJ" OrElse dirName = "G") AndAlso
                     (mainForm Is Nothing OrElse My.Settings.SkipBinAndObjFolders) Then
                     Continue For

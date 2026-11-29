@@ -67,6 +67,10 @@ Public Module FilePathExtensions
                     Continue For
                 End If
                 Dim subDirectoryName As String = Path.GetFileName(subDirectory)
+                ' a folder that starts with a dot (.git, .vs, .vscode...) is left out, as when converting
+                If subDirectoryName.Length > 1 AndAlso subDirectoryName(0) = "."c Then
+                    Continue For
+                End If
                 ' the same folders the conversion leaves out (it ignores the case of the name)
                 If skipBinAndObjFolders AndAlso (subDirectoryName.Equals("bin", StringComparison.OrdinalIgnoreCase) OrElse
                     subDirectoryName.Equals("obj", StringComparison.OrdinalIgnoreCase) OrElse
