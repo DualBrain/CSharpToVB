@@ -91,7 +91,7 @@ Public Module ProcessDirectoriesUtilities
                         Return False
                     End If
                     If mainForm IsNot Nothing Then
-                        mainForm.ProgressPanel1.SetOverall(stats.FilesProcessed, stats.TotalFilesToProcess, $"Processed {stats.FilesProcessed:N0} of {stats.TotalFilesToProcess:N0} Files")
+                        mainForm.ProgressPanel1.SetOverall(stats.FilesProcessed, stats.TotalFilesToProcess, $"Processed {stats.FilesProcessed:N0} of {stats.TotalFilesToProcess:N0} files...")
                         Application.DoEvents()
                     End If
                 End If

@@ -55,7 +55,11 @@ Public Module ZipConversionUtilities
     ''' <summary>
     ''' Copies a file even when another process has it open (the analysis of a project can keep files such as .editorconfig open).
     ''' </summary>
-    Private Sub CopyFileShared(source As String, target As String, overwrite As Boolean)
+    Friend Sub CopyFileShared(source As String, target As String, overwrite As Boolean)
+        ' a solution item such as ..\.editorconfig can lead out of the folder of the conversion, back to the source file itself
+        If System.IO.Path.GetFullPath(source).Equals(System.IO.Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase) Then
+            Return
+        End If
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target))
         Using input As New FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
             Using output As New FileStream(target, If(overwrite, FileMode.Create, FileMode.CreateNew), FileAccess.Write, FileShare.None)
@@ -139,6 +143,10 @@ Public Module ZipConversionUtilities
             mainForm.ConversionProblems.Clear()
             mainForm.ReportRoot = sourceRoot
             mainForm.ProgressPathRoot = sourceRoot
+            mainForm.ProgressProjectCount = Math.Max(1, SourceFilesOf(sourceRoot, "*.csproj").Count)
+            mainForm.ProgressProjectNumber = 0
+            mainForm.ProgressTitleBase = $"Converting {Path.GetFileName(zipPath)}"
+            mainForm.ProgressPanel1.Title = $"{mainForm.ProgressTitleBase}: {mainForm.ProgressProjectCount} projects..."
             mainForm.FrameworkChoice = Nothing
             ' the converted tree is next to the source and is named like it with _vb added, the conversion of projects depends on it
             Dim convertedRoot As String = sourceRoot.TrimEnd(System.IO.Path.DirectorySeparatorChar) & "_vb"
@@ -150,7 +158,6 @@ Public Module ZipConversionUtilities
             For Each solution As String In solutions
                 Dim solutionDirectory As String = System.IO.Path.GetDirectoryName(solution)
                 Dim savedIn As String = solutionDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar) & "_vb"
-                mainForm.StatusStripCurrentFileName.Text = $"Converting solution {System.IO.Path.GetRelativePath(sourceRoot, solution)}"
                 If Await ConvertProjectOrSolutionAsync(mainForm, solution, savedIn, quiet:=True).ConfigureAwait(True) Then
                     converted += 1
                 Else
@@ -170,7 +177,6 @@ Public Module ZipConversionUtilities
                     Continue For
                 End If
                 Dim savedIn As String = projectDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar) & "_vb"
-                mainForm.StatusStripCurrentFileName.Text = $"Converting project {System.IO.Path.GetRelativePath(sourceRoot, project)}"
                 If Await ConvertProjectOrSolutionAsync(mainForm, project, savedIn, quiet:=True).ConfigureAwait(True) Then
                     converted += 1
                 Else
@@ -188,7 +194,6 @@ Public Module ZipConversionUtilities
                 Where(Function(f As String) Not IO.File.Exists(System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, System.IO.Path.ChangeExtension(f, ".vb"))))).ToList()
             If leftOver.Count > 0 Then
                 SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
-                mainForm.ProgressPanel1.Title = "Converting the other C# files"
                 Dim references As Microsoft.CodeAnalysis.MetadataReference() = CSharpReferences(Assembly.Load("System.Windows.Forms").Location, optionalReference:=Nothing).ToArray
                 For Each file As String In leftOver
                     If mainForm._cancellationTokenSource.IsCancellationRequested Then
@@ -196,8 +201,7 @@ Public Module ZipConversionUtilities
                     End If
                     looseFiles += 1
                     mainForm.ProgressPanel1.SetStatus(ProgressPath(mainForm, file))
-                    mainForm.StatusStripCurrentFileName.Text = $"Other C# files, file {looseFiles} of {leftOver.Count}: {System.IO.Path.GetFileName(file)}"
-                    mainForm.ProgressPanel1.SetOverall(looseFiles, leftOver.Count, $"Processed {looseFiles:N0} of {leftOver.Count:N0} Files")
+                    mainForm.ProgressPanel1.SetOverall(looseFiles, leftOver.Count, $"Processed {looseFiles:N0} of {leftOver.Count:N0} files...")
                     Dim targetDirectory As String = System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, System.IO.Path.GetDirectoryName(file)))
                     Directory.CreateDirectory(targetDirectory)
                     If Not Await ProcessFileAsync(mainForm, file, targetDirectory, "cs",
@@ -223,11 +227,16 @@ Public Module ZipConversionUtilities
             For Each notCompleted As String In failed
                 mainForm.ConversionProblems.Add(New ConversionProblem(System.IO.Path.Combine(sourceRoot, notCompleted), "This solution or project was not converted completely, see the other entries and the messages shown while it ran.", Array.Empty(Of String)))
             Next
-            Dim message As String = $"{total} files are in {targetFolder}: {converted} solutions or projects and {looseFiles} other C# files were converted, {other} other files were copied as they are."
+            Dim resultFiles As String() = Directory.GetFiles(convertedRoot, "*", SearchOption.AllDirectories)
+            Dim vbFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vb", StringComparison.OrdinalIgnoreCase))
+            Dim vbProjects As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vbproj", StringComparison.OrdinalIgnoreCase))
+            Dim solutionFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".sln", StringComparison.OrdinalIgnoreCase) OrElse System.IO.Path.GetExtension(f).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
+            Dim message As String = $"{total:N0} files are in {targetFolder}: {vbFiles:N0} C# files were converted to Visual Basic, in {vbProjects:N0} {If(vbProjects = 1, "project", "projects")} ({solutionFiles:N0} {If(solutionFiles = 1, "solution", "solutions")}), and {total - vbFiles - vbProjects - solutionFiles:N0} other files were copied as they are."
             Return (failed.Count = 0 AndAlso mainForm.ConversionProblems.Count = 0, message)
         Catch ex As InvalidDataException
             Return (False, $"{System.IO.Path.GetFileName(zipPath)} is not a valid zip file.")
         Catch ex As IOException
+            mainForm.ConversionProblems.Add(New ConversionProblem(zipPath, "The conversion stopped:", DescribeException(ex)))
             Return (False, $"The zip file could not be converted: {ex.Message}")
         Finally
             Try
@@ -236,6 +245,7 @@ Public Module ZipConversionUtilities
                 ' it is in the temp folder, the system cleans it up
             End Try
             mainForm.ProgressPathRoot = Nothing
+            mainForm.ProgressTitleBase = Nothing
             mainForm.StatusStripCurrentFileName.Text = ""
         End Try
     End Function

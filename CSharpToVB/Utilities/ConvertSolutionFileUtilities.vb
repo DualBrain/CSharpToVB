@@ -155,7 +155,7 @@ Public Module ConvertSolutionFileUtilities
                 If File.Exists(sourceFileFullPath) Then
                     Dim destinationFileFullPath As String = Path.Combine(saveSolutionRoot, fileName)
                     Directory.CreateDirectory(Path.GetDirectoryName(destinationFileFullPath))
-                    File.Copy(sourceFileFullPath, destinationFileFullPath, overwrite:=True)
+                    CopyFileShared(sourceFileFullPath, destinationFileFullPath, overwrite:=True)
                 End If
             Next
         End If
@@ -233,7 +233,7 @@ Public Module ConvertSolutionFileUtilities
                                 Dim fileName As String = trimmedCurrentLine.Substring(0, endIndex)
                                 Dim sourceFileFullPath As String = Path.Combine(Path.GetDirectoryName(solutionFilePath), fileName)
                                 If File.Exists(sourceFileFullPath) Then
-                                    FileIO.FileSystem.CopyFile(sourceFileFullPath, Path.Combine(saveSolutionRoot, fileName), overwrite:=True)
+                                    CopyFileShared(sourceFileFullPath, Path.Combine(saveSolutionRoot, fileName), overwrite:=True)
                                 End If
                             End If
                             sb.AppendLine(currentLine)

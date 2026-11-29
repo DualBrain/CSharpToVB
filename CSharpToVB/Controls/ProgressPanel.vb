@@ -19,6 +19,7 @@ Public Class ProgressPanel
     Private ReadOnly _statusLabel As New Label
     Private ReadOnly _progressBar As New ProgressBar
     Private ReadOnly _detailLabel As New Label
+    Private ReadOnly _elapsedLabel As New Label
     Private ReadOnly _abortButton As New Button
     Private ReadOnly _showTimer As New System.Windows.Forms.Timer
     Private ReadOnly _tickTimer As New System.Windows.Forms.Timer
@@ -61,14 +62,18 @@ Public Class ProgressPanel
         _progressBar.SetBounds(16, 76, 526, 22)
         _progressBar.Style = ProgressBarStyle.Marquee
 
-        _detailLabel.SetBounds(16, 106, 526, 20)
+        _detailLabel.SetBounds(16, 106, 300, 20)
         _detailLabel.UseMnemonic = False
+        ' the elapsed time is at the right end, level with the right edge of the progress bar
+        _elapsedLabel.SetBounds(326, 106, 216, 20)
+        _elapsedLabel.TextAlign = ContentAlignment.TopRight
+        _elapsedLabel.UseMnemonic = False
 
         _abortButton.SetBounds(442, 140, 100, 30)
         _abortButton.Text = "Abort"
         _abortButton.UseVisualStyleBackColor = True
 
-        Me.Controls.AddRange({_titleLabel, _statusLabel, _progressBar, _detailLabel, _abortButton})
+        Me.Controls.AddRange({_titleLabel, _statusLabel, _progressBar, _detailLabel, _elapsedLabel, _abortButton})
 
         _showTimer.Interval = ShowDelayMilliseconds
         _tickTimer.Interval = 500
@@ -121,6 +126,7 @@ Public Class ProgressPanel
         _hasOverallProgress = False
         _statusLabel.Text = ""
         _detailLabel.Text = ""
+        _elapsedLabel.Text = ""
         _abortButton.Text = "Abort"
         _abortButton.Enabled = True
         Me.SetIndeterminate()
@@ -197,7 +203,8 @@ Public Class ProgressPanel
     Private Sub UpdateDetail()
         Dim elapsed As TimeSpan = _stopwatch.Elapsed
         Dim elapsedText As String = $"Elapsed {CInt(Math.Floor(elapsed.TotalHours)):00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
-        _detailLabel.Text = If(_progressText.Length = 0, elapsedText, $"{_progressText}     {elapsedText}")
+        _detailLabel.Text = _progressText
+        _elapsedLabel.Text = elapsedText
     End Sub
 
     ''' <summary>

@@ -52,7 +52,7 @@ Friend Module ConversionReport
     ''' The first lines of an exception: what it is, what it says and where it came from.
     ''' </summary>
     Friend Function DescribeException(ex As Exception) As List(Of String)
-        Return ex.ToString().Replace(vbCrLf, vbLf, StringComparison.Ordinal).Split(vbLf(0)).Take(8).Select(Function(line As String) line.TrimEnd()).ToList()
+        Return ex.ToString().Replace(vbCrLf, vbLf, StringComparison.Ordinal).Split(vbLf(0)).Take(14).Select(Function(line As String) line.TrimEnd()).ToList()
     End Function
 
     ''' <summary>
@@ -101,7 +101,7 @@ Friend Module ConversionReport
     Friend Sub ShowConversionResult(mainForm As Form1, headline As String, Optional failed As Boolean = False)
         If mainForm.ConversionProblems.Count = 0 Then
             ThemedMsgBox(headline,
-                         MsgBoxStyle.OkOnly Or If(failed, MsgBoxStyle.Exclamation, MsgBoxStyle.Information) Or MsgBoxStyle.MsgBoxSetForeground,
+                         MsgBoxStyle.OkOnly Or If(failed, MsgBoxStyle.Exclamation, CType(MessageDialog.SuccessStyle, MsgBoxStyle)) Or MsgBoxStyle.MsgBoxSetForeground,
                          Title:="Convert C# to Visual Basic")
             Return
         End If

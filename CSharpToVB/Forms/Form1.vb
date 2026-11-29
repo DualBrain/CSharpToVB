@@ -21,6 +21,10 @@ Partial Public Class Form1
     Friend FrameworkChoice As String
     ''' <summary>When set, the paths in the progress panel are shown relative to it (the zip conversion works in a temporary folder).</summary>
     Friend ProgressPathRoot As String
+    ' the title of the progress panel while a zip is converted, and where it is in its projects
+    Friend ProgressTitleBase As String
+    Friend ProgressProjectNumber As Integer
+    Friend ProgressProjectCount As Integer
     Friend _inColorize As Boolean
     Friend _requestToConvert As ConvertRequest
     Friend _resultOfConversion As ConversionResult

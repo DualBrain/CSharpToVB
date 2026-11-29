@@ -15,6 +15,11 @@ Friend NotInheritable Class MessageDialog
     Private Const MaxTextWidth As Integer = 480
     Private Const IconSize As Integer = 32
 
+    ''' <summary>
+    ''' Added to the style for a green check mark in place of the information icon: something finished well.
+    ''' </summary>
+    Friend Const SuccessStyle As Integer = &H1000000
+
     Private ReadOnly _iconStyle As Integer
     Private ReadOnly _promptText As String
     Private _buttonTexts As String() = Array.Empty(Of String)()
@@ -49,7 +54,16 @@ Friend NotInheritable Class MessageDialog
         content.RowStyles.Add(New RowStyle(SizeType.AutoSize))
 
         Dim iconId As StockIconId? = GetStockIconId(_iconStyle)
-        If iconId.HasValue Then
+        If (CInt(style) And SuccessStyle) <> 0 Then
+            Dim pixels As Integer = Me.LogicalToDeviceUnits(IconSize)
+            Dim checkBox As New PictureBox With {
+                .Image = CreateSuccessImage(pixels),
+                .SizeMode = PictureBoxSizeMode.CenterImage,
+                .Size = New Size(pixels, pixels),
+                .Margin = New Padding(0, 0, gap, 0),
+                .Anchor = AnchorStyles.Left}
+            content.Controls.Add(checkBox, 0, 0)
+        ElseIf iconId.HasValue Then
             Dim pixels As Integer = Me.LogicalToDeviceUnits(IconSize)
             Dim iconBox As New PictureBox With {
                 .Image = SystemIcons.GetStockIcon(iconId.Value, pixels).ToBitmap(),
@@ -142,6 +156,26 @@ Friend NotInheritable Class MessageDialog
             Case Else ' OkOnly
                 Return {DialogResult.OK}
         End Select
+    End Function
+
+    ''' <summary>
+    ''' A green disc with a white check mark.
+    ''' </summary>
+    Private Shared Function CreateSuccessImage(size As Integer) As Bitmap
+        Dim image As New Bitmap(size, size)
+        Using g As Graphics = Graphics.FromImage(image)
+            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+            Using disc As New SolidBrush(Color.FromArgb(&H2E, &H9E, &H4F))
+                g.FillEllipse(disc, 1, 1, size - 3, size - 3)
+            End Using
+            Using pen As New Pen(Color.White, size / 9.0!)
+                pen.StartCap = Drawing2D.LineCap.Round
+                pen.EndCap = Drawing2D.LineCap.Round
+                pen.LineJoin = Drawing2D.LineJoin.Round
+                g.DrawLines(pen, {New PointF(size * 0.27!, size * 0.52!), New PointF(size * 0.43!, size * 0.68!), New PointF(size * 0.74!, size * 0.34!)})
+            End Using
+        End Using
+        Return image
     End Function
 
     Private Shared Function GetStockIconId(iconStyle As Integer) As StockIconId?

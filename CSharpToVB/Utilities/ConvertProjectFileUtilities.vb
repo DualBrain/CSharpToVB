@@ -162,7 +162,7 @@ Public Module ConvertProjectFileUtilities
             File.WriteAllText(Path.Combine(csProtoPath, "CSProto.csproj"), s_cSProjectFile.ToString.Replace("__TargetFramework__", targetFramework, StringComparison.Ordinal))
         End If
         For Each fileName As String In Directory.GetFiles(protoSourcePath)
-            File.Copy(fileName, Path.Combine(protoDestinationPath, Path.GetFileName(fileName)), overwrite:=True)
+            CopyFileShared(fileName, Path.Combine(protoDestinationPath, Path.GetFileName(fileName)), overwrite:=True)
         Next
     End Sub
 
@@ -178,7 +178,7 @@ Public Module ConvertProjectFileUtilities
                 Exit Sub
             End If
             Directory.CreateDirectory(Path.GetDirectoryName(destFileNameWithPath))
-            File.Copy(Path.Combine(New FileInfo(sourceFilePath).Directory.FullName, partialPathWithFileName), destFileNameWithPath, overwrite:=True)
+            CopyFileShared(Path.Combine(New FileInfo(sourceFilePath).Directory.FullName, partialPathWithFileName), destFileNameWithPath, overwrite:=True)
         Catch ex As ObjectDisposedException
             End
         Catch ex As Exception

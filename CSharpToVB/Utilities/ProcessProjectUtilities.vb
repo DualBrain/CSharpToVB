@@ -148,7 +148,11 @@ Public Module ProcessProjectUtilities
             For Each framework As IndexClass(Of String) In frameworkList.WithIndex
                 Dim currentProject As Project = workspace.CurrentSolution.Projects(0)
                 Dim statusPrefix As String = $"{processedProjects} of {totalProjects} projects, {framework.Value}"
-                mainForm.StatusStripCurrentFileName.Text = statusPrefix
+                If mainForm.ProgressTitleBase Is Nothing Then mainForm.StatusStripCurrentFileName.Text = statusPrefix
+                If mainForm.ProgressTitleBase IsNot Nothing AndAlso framework.IsFirst Then
+                    mainForm.ProgressProjectNumber += 1
+                    mainForm.ProgressPanel1.Title = $"{mainForm.ProgressTitleBase}: project {Math.Min(mainForm.ProgressProjectNumber, mainForm.ProgressProjectCount)} of {mainForm.ProgressProjectCount}..."
+                End If
                 Application.DoEvents()
                 Dim csReferences As MetadataReference() = CSharpMetaDataReferences(results(framework.Value).References, results(framework.Value).ProjectReferences).ToArray
                 Dim taskConvertOneProject As Task(Of Boolean) =
@@ -207,9 +211,9 @@ Public Module ProcessProjectUtilities
             End If
             Dim targetFileWithPath As String = DestinationFilePath(currentDocument.FilePath, solutionRoot)
             filesProcessed += 1
-            mainForm.StatusStripCurrentFileName.Text = $"{statusPrefix}, file {filesProcessed} of {totalFilesToProcess}: {currentDocument.Name}"
+            If mainForm.ProgressTitleBase Is Nothing Then mainForm.StatusStripCurrentFileName.Text = $"{statusPrefix}, file {filesProcessed} of {totalFilesToProcess}: {currentDocument.Name}"
             mainForm.ProgressPanel1.SetStatus(ProgressPath(mainForm, currentDocument.FilePath))
-            mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} Files")
+            mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} files...")
             Application.DoEvents()
             If Not Await ProcessFileAsync(mainForm,
                                           currentDocument.FilePath,
@@ -258,7 +262,9 @@ Public Module ProcessProjectUtilities
             mainForm.FrameworkChoice = Nothing
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
-        mainForm.ProgressPanel1.Title = "Converting project or solution"
+        If Not quiet Then
+            mainForm.ProgressPanel1.Title = "Converting project or solution"
+        End If
         mainForm.ErrorListListBox.Items.Clear()
         mainForm.FileListListBox.Items.Clear()
         mainForm.ConversionInput.Clear()
