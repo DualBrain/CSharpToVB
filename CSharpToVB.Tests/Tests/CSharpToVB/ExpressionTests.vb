@@ -1277,10 +1277,7 @@ End Class
 
 Friend Class Converter
 
-    Public Shared ReadOnly Settings As New SomeSettings With
-        { _
-        .Converters = New Collections.Generic.IList(Of Object) From {}
-    }
+    Public Shared ReadOnly Settings As New SomeSettings
 End Class")
         End Sub
 

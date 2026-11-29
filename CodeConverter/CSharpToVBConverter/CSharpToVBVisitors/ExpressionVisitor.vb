@@ -3256,7 +3256,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 End If
                 ' an empty initializer adds nothing, and From {} is not valid for a type that is not a collection
-                Dim possibleInitializer As VB.VisualBasicSyntaxNode = If(node.Initializer IsNot Nothing AndAlso node.Initializer.Expressions.Count = 0, Nothing, node.Initializer?.Accept(Me))
+                ' (and so does an object initializer that has nothing but empty nested ones, Items = { })
+                Dim possibleInitializer As VB.VisualBasicSyntaxNode = If(node.Initializer IsNot Nothing AndAlso (node.Initializer.Expressions.Count = 0 OrElse (node.Initializer.IsKind(CS.SyntaxKind.ObjectInitializerExpression) AndAlso node.Initializer.Expressions.All(AddressOf IsEmptyNestedMember))), Nothing, node.Initializer?.Accept(Me))
                 Dim initializer As ObjectCollectionInitializerSyntax = Nothing
                 If possibleInitializer IsNot Nothing Then
                     type1 = type1.WithTrailingTrivia(SpaceTrivia)
@@ -3310,10 +3311,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.ObjectCreationExpression(newToken, Factory.List(Of AttributeListSyntax)(), type1, argumentList, initializer)
             End Function
 
+            ''' <summary>Member = { } adds nothing (a nested initializer works on the object the member already holds), so there is nothing to write for it.</summary>
+            Private Shared Function IsEmptyNestedMember(expression As CSS.ExpressionSyntax) As Boolean
+                Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(expression, CSS.AssignmentExpressionSyntax)
+                Dim nested As CSS.InitializerExpressionSyntax = TryCast(assignment?.Right, CSS.InitializerExpressionSyntax)
+                Return nested IsNot Nothing AndAlso nested.Expressions.Count = 0 AndAlso assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso
+                       nested.IsKind(CS.SyntaxKind.ObjectInitializerExpression, CS.SyntaxKind.CollectionInitializerExpression)
+            End Function
+
             Private Shared Function HasNestedInitializer(initializer As CSS.InitializerExpressionSyntax) As Boolean
-                Return initializer.Expressions.OfType(Of CSS.AssignmentExpressionSyntax).Any(
+                Dim hasNonEmptyNested As Boolean = initializer.Expressions.OfType(Of CSS.AssignmentExpressionSyntax).Any(
                     Function(a As CSS.AssignmentExpressionSyntax) TypeOf a.Right Is CSS.InitializerExpressionSyntax AndAlso DirectCast(a.Right, CSS.InitializerExpressionSyntax).Expressions.Count > 0 AndAlso
                                                                   a.Right.IsKind(CS.SyntaxKind.ObjectInitializerExpression, CS.SyntaxKind.CollectionInitializerExpression))
+                ' empty ones next to other members: written as setters, the empty ones are left out
+                Return hasNonEmptyNested OrElse (initializer.Expressions.Any(AddressOf IsEmptyNestedMember) AndAlso Not initializer.Expressions.All(AddressOf IsEmptyNestedMember))
             End Function
 
             ''' <summary>
@@ -3343,6 +3354,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     Dim access As String = $"{prefix}.{member.WithoutTrivia.ToString()}"
                     Dim nested As CSS.InitializerExpressionSyntax = TryCast(assignment.Right, CSS.InitializerExpressionSyntax)
+                    If IsEmptyNestedMember(assignment) Then
+                        Continue For
+                    End If
                     If nested Is Nothing Then
                         Dim value As ExpressionSyntax = TryCast(assignment.Right.Accept(Me), ExpressionSyntax)
                         If value Is Nothing Then
