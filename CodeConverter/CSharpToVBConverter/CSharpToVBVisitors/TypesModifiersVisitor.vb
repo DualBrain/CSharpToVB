@@ -133,7 +133,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return IntPtrType
                     End Function,
                    Function(__ As SyntaxNode) As VB.VisualBasicSyntaxNode
-                       Throw New NotImplementedException($"{__.GetType().FullName} not implemented!")
+                       ' a pointer anywhere else (a property, a return type, a type argument) is an address that Visual Basic holds as an IntPtr
+                       Return IntPtrType
                    End Function
                     )
 

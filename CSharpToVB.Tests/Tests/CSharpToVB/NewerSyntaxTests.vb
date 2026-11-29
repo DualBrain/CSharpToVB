@@ -556,7 +556,7 @@ End Module")
         <Fact>
         Public Shared Sub CSharpToVbRecordClass()
             TestConversionCSharpToVisualBasic("public record Person(string First, string Last);",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Person
 
     Public Property First As String
@@ -583,13 +583,13 @@ Public Class Person
     End Function
 
     Public Overloads Function Equals(anotherRecord As Person) As Boolean
-        If Not Me.First.Equals(anotherRecord.First) Then Return False
-        If Not Me.Last.Equals(anotherRecord.Last) Then Return False
+        If Not Object.Equals(Me.First, anotherRecord.First) Then Return False
+        If Not Object.Equals(Me.Last, anotherRecord.Last) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.First, Me.Last)
     End Function
 
     Public Overrides Function ToString() As String
@@ -927,7 +927,7 @@ public class C
     public bool InRange(int i) => i is > 0 and < 10;
     public bool NotSmall(int i) => i is not (< 0 or > 100);
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class P
 
     Public Property X As Integer
@@ -954,13 +954,13 @@ Public Class P
     End Function
 
     Public Overloads Function Equals(anotherRecord As P) As Boolean
-        If Not Me.X.Equals(anotherRecord.X) Then Return False
-        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+        If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.X, Me.Y)
     End Function
 
     Public Overrides Function ToString() As String
@@ -996,7 +996,7 @@ public class C
     public P Move(P p) => p with { X = 5 };
     public P Both(P p, int y) => p with { X = 1, Y = y };
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class P
 
     Public Property X As Integer
@@ -1023,13 +1023,13 @@ Public Class P
     End Function
 
     Public Overloads Function Equals(anotherRecord As P) As Boolean
-        If Not Me.X.Equals(anotherRecord.X) Then Return False
-        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+        If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.X, Me.Y)
     End Function
 
     Public Overrides Function ToString() As String
@@ -2479,7 +2479,7 @@ End Module")
         <Fact>
         Public Shared Sub CSharpToVbRecordStruct()
             TestConversionCSharpToVisualBasic("public record struct Point(int X, int Y);",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Structure Point
 
     Public Property X As Integer
@@ -2493,8 +2493,8 @@ Public Structure Point
         Return Me.Equals(DirectCast(anotherObject, Point))
     End Function
     Public Overloads Function Equals(anotherRecord As Point) As Boolean
-        If Not Me.X.Equals(anotherRecord.X) Then Return False
-        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+        If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
         Return True
     End Function
     Public Overrides Function GetHashCode() As Integer
@@ -3706,12 +3706,12 @@ public class RecInh2
     End Function
 
     Public Overloads Function Equals(anotherRecord As ShapeRec) As Boolean
-        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
+        If Not Object.Equals(Me.Name, anotherRecord.Name) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Name)
     End Function
 
     Public Overrides Function ToString() As String
@@ -3719,7 +3719,7 @@ public class RecInh2
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public NotInheritable Class CircleRec
     Inherits ShapeRec
 
@@ -3741,12 +3741,12 @@ Public NotInheritable Class CircleRec
     End Function
 
     Public Overloads Function Equals(anotherRecord As CircleRec) As Boolean
-        If Not Me.Radius.Equals(anotherRecord.Radius) Then Return False
+        If Not Object.Equals(Me.Radius, anotherRecord.Radius) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.Radius)
     End Function
 
     Public Overrides Function ToString() As String
@@ -3754,7 +3754,7 @@ Public NotInheritable Class CircleRec
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class RectRec
     Inherits ShapeRec
 
@@ -3789,13 +3789,13 @@ Public Class RectRec
     End Function
 
     Public Overloads Function Equals(anotherRecord As RectRec) As Boolean
-        If Not Me.W.Equals(anotherRecord.W) Then Return False
-        If Not Me.H.Equals(anotherRecord.H) Then Return False
+        If Not Object.Equals(Me.W, anotherRecord.W) Then Return False
+        If Not Object.Equals(Me.H, anotherRecord.H) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.W, Me.H)
     End Function
 End Class
 
@@ -3854,16 +3854,16 @@ public sealed record Child77(int Id, string Tag) : Base77(Id);",
     End Function
 
     Public Overloads Function Equals(anotherRecord As Base77) As Boolean
-        If Not Me.Id.Equals(anotherRecord.Id) Then Return False
+        If Not Object.Equals(Me.Id, anotherRecord.Id) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Id)
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public NotInheritable Class Child77
     Inherits Base77
 
@@ -3885,13 +3885,13 @@ Public NotInheritable Class Child77
     End Function
 
     Public Overloads Function Equals(anotherRecord As Child77) As Boolean
-        If Not Me.Id.Equals(anotherRecord.Id) Then Return False
-        If Not Me.Tag.Equals(anotherRecord.Tag) Then Return False
+        If Not Object.Equals(Me.Id, anotherRecord.Id) Then Return False
+        If Not Object.Equals(Me.Tag, anotherRecord.Tag) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.Id, Me.Tag)
     End Function
 End Class")
         End Sub
@@ -4263,13 +4263,13 @@ public record User78(string Name, int Age)
     End Function
 
     Public Overloads Function Equals(anotherRecord As User78) As Boolean
-        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
-        If Not Me.Age.Equals(anotherRecord.Age) Then Return False
+        If Not Object.Equals(Me.Name, anotherRecord.Name) Then Return False
+        If Not Object.Equals(Me.Age, anotherRecord.Age) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Name, Me.Age)
     End Function
 
     Public Overrides Function ToString() As String
@@ -4485,7 +4485,7 @@ End Class")
         <Fact>
         Public Shared Sub CSharpToVbRecordStructWithoutParameters()
             TestConversionCSharpToVisualBasic("public record struct MutableRS { public int A { get; set; } public string B { get; set; } }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Structure MutableRS
 
     Public Property A As Integer
@@ -4495,8 +4495,8 @@ Public Structure MutableRS
         Return Me.Equals(DirectCast(anotherObject, MutableRS))
     End Function
     Public Overloads Function Equals(anotherRecord As MutableRS) As Boolean
-        If Not Me.A.Equals(anotherRecord.A) Then Return False
-        If Not Me.B.Equals(anotherRecord.B) Then Return False
+        If Not Object.Equals(Me.A, anotherRecord.A) Then Return False
+        If Not Object.Equals(Me.B, anotherRecord.B) Then Return False
         Return True
     End Function
     Public Overrides Function GetHashCode() As Integer
@@ -4517,7 +4517,7 @@ End Structure")
     public int Length => Value.Length;
     public Email78(string value) { Value = value; }
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Email78
 
     Public ReadOnly Property Value As String
@@ -4550,12 +4550,12 @@ Public Class Email78
     End Function
 
     Public Overloads Function Equals(anotherRecord As Email78) As Boolean
-        If Not Me.Value.Equals(anotherRecord.Value) Then Return False
+        If Not Object.Equals(Me.Value, anotherRecord.Value) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Value)
     End Function
 
     Public Overrides Function ToString() As String
@@ -4629,7 +4629,7 @@ public class RecUse1
         return f + l;
     }
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class PersonRec
 
     Public Property First As String
@@ -4656,13 +4656,13 @@ Public Class PersonRec
     End Function
 
     Public Overloads Function Equals(anotherRecord As PersonRec) As Boolean
-        If Not Me.First.Equals(anotherRecord.First) Then Return False
-        If Not Me.Last.Equals(anotherRecord.Last) Then Return False
+        If Not Object.Equals(Me.First, anotherRecord.First) Then Return False
+        If Not Object.Equals(Me.Last, anotherRecord.Last) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.First, Me.Last)
     End Function
 
     Public Overrides Function ToString() As String
@@ -4847,7 +4847,7 @@ End Class")
     public sealed override string ToString() => $""#{Id}"";
 }
 public sealed record Child77(int Id, string Tag) : Base77(Id);",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Base77
 
     Public NotOverridable Overrides Function ToString() As String
@@ -4875,16 +4875,16 @@ Public Class Base77
     End Function
 
     Public Overloads Function Equals(anotherRecord As Base77) As Boolean
-        If Not Me.Id.Equals(anotherRecord.Id) Then Return False
+        If Not Object.Equals(Me.Id, anotherRecord.Id) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Id)
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public NotInheritable Class Child77
     Inherits Base77
 
@@ -4906,13 +4906,13 @@ Public NotInheritable Class Child77
     End Function
 
     Public Overloads Function Equals(anotherRecord As Child77) As Boolean
-        If Not Me.Id.Equals(anotherRecord.Id) Then Return False
-        If Not Me.Tag.Equals(anotherRecord.Tag) Then Return False
+        If Not Object.Equals(Me.Id, anotherRecord.Id) Then Return False
+        If Not Object.Equals(Me.Tag, anotherRecord.Tag) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.Id, Me.Tag)
     End Function
 End Class")
         End Sub
@@ -9489,7 +9489,7 @@ public class T
     public static string E(Shape s) => s is Shape { W: var w, H: var h } ? $""{w}:{h}"" : ""none"";
     public static string F(Pt p) => p is (var x, var y) && x > y ? ""gt"" : ""le"";
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Imports System.Runtime.InteropServices
 
 Public Structure Pt
@@ -9505,8 +9505,8 @@ Public Structure Pt
         Return Me.Equals(DirectCast(anotherObject, Pt))
     End Function
     Public Overloads Function Equals(anotherRecord As Pt) As Boolean
-        If Not Me.X.Equals(anotherRecord.X) Then Return False
-        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+        If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
         Return True
     End Function
     Public Overrides Function GetHashCode() As Integer
@@ -17626,7 +17626,7 @@ public class Program
         Console.WriteLine(msg);
     }
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Imports System.Collections.Generic
 
 Public Class Point
@@ -17655,13 +17655,13 @@ Public Class Point
     End Function
 
     Public Overloads Function Equals(anotherRecord As Point) As Boolean
-        If Not Me.X.Equals(anotherRecord.X) Then Return False
-        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+        If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.X, Me.Y)
     End Function
 
     Public Overrides Function ToString() As String
@@ -17669,7 +17669,7 @@ Public Class Point
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public MustInherit Class Shape
 
     Sub New
@@ -17702,7 +17702,7 @@ Public MustInherit Class Shape
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Circle
     Inherits Shape
 
@@ -17724,12 +17724,12 @@ Public Class Circle
     End Function
 
     Public Overloads Function Equals(anotherRecord As Circle) As Boolean
-        If Not Me.R.Equals(anotherRecord.R) Then Return False
+        If Not Object.Equals(Me.R, anotherRecord.R) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.R)
     End Function
 
     Public Overrides Function ToString() As String
@@ -17737,7 +17737,7 @@ Public Class Circle
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Rect
     Inherits Shape
 
@@ -17762,13 +17762,13 @@ Public Class Rect
     End Function
 
     Public Overloads Function Equals(anotherRecord As Rect) As Boolean
-        If Not Me.W.Equals(anotherRecord.W) Then Return False
-        If Not Me.H.Equals(anotherRecord.H) Then Return False
+        If Not Object.Equals(Me.W, anotherRecord.W) Then Return False
+        If Not Object.Equals(Me.H, anotherRecord.H) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.W, Me.H)
     End Function
 
     Public Overrides Function ToString() As String
@@ -17925,7 +17925,7 @@ public class Program
     static string M9(object o) => o switch { null => ""a"", _ => ""z"" };
     public static void Main() { }
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Imports System.Collections.Generic
 
 Public Class Point
@@ -17954,13 +17954,13 @@ Public Class Point
     End Function
 
     Public Overloads Function Equals(anotherRecord As Point) As Boolean
-        If Not Me.X.Equals(anotherRecord.X) Then Return False
-        If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+        If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+        If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.X, Me.Y)
     End Function
 
     Public Overrides Function ToString() As String
@@ -17968,7 +17968,7 @@ Public Class Point
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Circle
 
     Public Property R As Double
@@ -17992,12 +17992,12 @@ Public Class Circle
     End Function
 
     Public Overloads Function Equals(anotherRecord As Circle) As Boolean
-        If Not Me.R.Equals(anotherRecord.R) Then Return False
+        If Not Object.Equals(Me.R, anotherRecord.R) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.R)
     End Function
 
     Public Overrides Function ToString() As String
@@ -18602,7 +18602,7 @@ public class Program
         Console.WriteLine(anon.A + anon.B);
     }
 }",
-"' TODO TASK: VB has no direct equivalent to C# Records
+"' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Imports System.Collections.Generic
 Imports System.Linq
 
@@ -18635,14 +18635,14 @@ Public Class Person
     End Function
 
     Public Overloads Function Equals(anotherRecord As Person) As Boolean
-        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
-        If Not Me.Age.Equals(anotherRecord.Age) Then Return False
-        If Not Me.City.Equals(anotherRecord.City) Then Return False
+        If Not Object.Equals(Me.Name, anotherRecord.Name) Then Return False
+        If Not Object.Equals(Me.Age, anotherRecord.Age) Then Return False
+        If Not Object.Equals(Me.City, anotherRecord.City) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Name, Me.Age, Me.City)
     End Function
 
     Public Overrides Function ToString() As String
@@ -20027,7 +20027,7 @@ Public Interface IMoney
 
 End Interface
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Structure Money
     Implements IMoney
 
@@ -20043,7 +20043,7 @@ Public Structure Money
         Return Me.Equals(DirectCast(anotherObject, Money))
     End Function
     Public Overloads Function Equals(anotherRecord As Money) As Boolean
-        If Not Me.Cents.Equals(anotherRecord.Cents) Then Return False
+        If Not Object.Equals(Me.Cents, anotherRecord.Cents) Then Return False
         Return True
     End Function
     Public Overrides Function GetHashCode() As Integer
@@ -20055,7 +20055,7 @@ Public Structure Money
 
 End Structure
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Named
 
     Public Property Name As String
@@ -20079,12 +20079,12 @@ Public Class Named
     End Function
 
     Public Overloads Function Equals(anotherRecord As Named) As Boolean
-        If Not Me.Name.Equals(anotherRecord.Name) Then Return False
+        If Not Object.Equals(Me.Name, anotherRecord.Name) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(Me.Name)
     End Function
 
     Public Overrides Function ToString() As String
@@ -20092,7 +20092,7 @@ Public Class Named
     End Function
 End Class
 
-' TODO TASK: VB has no direct equivalent to C# Records
+' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Public Class Tagged
     Inherits Named
     Implements IMoney
@@ -20121,12 +20121,12 @@ Public Class Tagged
     End Function
 
     Public Overloads Function Equals(anotherRecord As Tagged) As Boolean
-        If Not Me.Label.Equals(anotherRecord.Label) Then Return False
+        If Not Object.Equals(Me.Label, anotherRecord.Label) Then Return False
         Return True
     End Function
 
     Public Overrides Function GetHashCode() As Integer
-        Return MyBase.GetHashCode()
+        Return HashCode.Combine(MyBase.GetHashCode(), Me.Label)
     End Function
 
     Public Overrides Function ToString() As String

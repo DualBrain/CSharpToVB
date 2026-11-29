@@ -91,6 +91,7 @@ Public Module DoConversion
                                                 requestToConvert.WrapTopLevelStatements
                                                )
                 requestToConvert.UsedStacks.Clear()
+                convertedNode = EnsureStatementsOnOwnLines(convertedNode)
                 Return New ConversionResult(convertedNode, LanguageNames.CSharp, LanguageNames.VisualBasic, vbPreprocessorSymbols)
             End If
         Catch ex As OperationCanceledException

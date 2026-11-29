@@ -1529,7 +1529,7 @@ public class InheritanceExample
     }
 }", "Public Class InheritanceExample
 
-    ' TODO TASK: VB has no direct equivalent to C# Records
+    ' C# record: its Equals, GetHashCode, ToString and Clone are written out
     Public Class Point
 
         Public Property X As Integer
@@ -1556,13 +1556,13 @@ public class InheritanceExample
         End Function
 
         Public Overloads Function Equals(anotherRecord As Point) As Boolean
-            If Not Me.X.Equals(anotherRecord.X) Then Return False
-            If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+            If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+            If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
             Return True
         End Function
 
         Public Overrides Function GetHashCode() As Integer
-            Return MyBase.GetHashCode()
+            Return HashCode.Combine(Me.X, Me.Y)
         End Function
 
         Public Overrides Function ToString() As String
@@ -1570,7 +1570,7 @@ public class InheritanceExample
         End Function
     End Class
 
-    ' TODO TASK: VB has no direct equivalent to C# Records
+    ' C# record: its Equals, GetHashCode, ToString and Clone are written out
     Public Class NamedPoint
         Inherits Point
 
@@ -1592,14 +1592,14 @@ public class InheritanceExample
         End Function
 
         Public Overloads Function Equals(anotherRecord As NamedPoint) As Boolean
-            If Not Me.Name.Equals(anotherRecord.Name) Then Return False
-            If Not Me.X.Equals(anotherRecord.X) Then Return False
-            If Not Me.Y.Equals(anotherRecord.Y) Then Return False
+            If Not Object.Equals(Me.Name, anotherRecord.Name) Then Return False
+            If Not Object.Equals(Me.X, anotherRecord.X) Then Return False
+            If Not Object.Equals(Me.Y, anotherRecord.Y) Then Return False
             Return True
         End Function
 
         Public Overrides Function GetHashCode() As Integer
-            Return MyBase.GetHashCode()
+            Return HashCode.Combine(MyBase.GetHashCode(), Me.Name, Me.X, Me.Y)
         End Function
 
         Public Overrides Function ToString() As String

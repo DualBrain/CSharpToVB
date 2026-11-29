@@ -801,12 +801,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 For Each e As VBS.SimpleNameSyntax In fullElementList
                     '   If Not Me.X.Equals(anotherRecord.X) Then Return False
 
-                    Dim operand As VBS.InvocationExpressionSyntax = Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.SimpleMemberAccessExpression(MeExpression, e),
-                                                                                                                                      Factory.IdentifierName(EqualsIdentifierToken)),
-                                                                                                 Factory.ArgumentList(Factory.SingletonSeparatedList(Of VBS.ArgumentSyntax)(Factory.SimpleArgument(Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression,
-                                                                                                                                                                                                                                  Factory.IdentifierName(anotherRecordToken),
-                                                                                                                                                                                                                                  DotToken,
-                                                                                                                                                                                                                                  e)))))
+                    ' Object.Equals is the same as X.Equals, and a member that is Nothing does not fail
+                    Dim operand As VBS.ExpressionSyntax = Factory.ParseExpression($"Object.Equals(Me.{e}, anotherRecord.{e})")
                     Dim condition As VBS.ExpressionSyntax = Factory.NotExpression(NotKeyword, operand)
                     statements = statements.Add(Factory.SingleLineIfStatement(condition, Factory.SingletonList(returnFalse), elseClause:=Nothing))
                 Next
@@ -834,10 +830,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                     Factory.ArgumentList())
 
                 Dim getHashCodeStatement As SyntaxList(Of VBS.StatementSyntax) = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(myBaseInvocationExpr))
-                If isRecordStruct Then
-                    ' A Structure has no MyBase to call, HashCode.Combine takes up to 8 values
-                    Dim hashParts As String = String.Join(", ", fullElementList.Take(8).Select(Function(n As VBS.SimpleNameSyntax) $"Me.{n}"))
-                    getHashCodeStatement = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(If(hashParts.Length = 0, Factory.ParseExpression("0"), Factory.ParseExpression($"HashCode.Combine({hashParts})"))))
+                ' Equals compares the members, so the hash code is made of them too (a base record adds its own).
+                ' HashCode.Combine takes up to 8 values, more are combined in groups.
+                Dim hashParts As New List(Of String)
+                If Not isRecordStruct AndAlso _semanticModel.GetDeclaredSymbol(node) IsNot Nothing AndAlso DirectCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol).BaseType?.IsRecord = True Then
+                    hashParts.Add("MyBase.GetHashCode()")
+                End If
+                hashParts.AddRange(fullElementList.Select(Function(n As VBS.SimpleNameSyntax) $"Me.{n}"))
+                If hashParts.Count > 0 OrElse isRecordStruct Then
+                    While hashParts.Count > 8
+                        hashParts.Insert(0, $"HashCode.Combine({String.Join(", ", hashParts.Take(7))})")
+                        hashParts.RemoveRange(1, 7)
+                    End While
+                    getHashCodeStatement = Factory.SingletonList(Of VBS.StatementSyntax)(Factory.ReturnStatement(If(hashParts.Count = 0, Factory.ParseExpression("0"), Factory.ParseExpression($"HashCode.Combine({String.Join(", ", hashParts)})"))))
                 End If
                 members.Add(Factory.FunctionBlock(getHashCodeFuncStmt, getHashCodeStatement))
 
@@ -923,7 +928,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If errorModifiers.Any Then
                     classBlock = classBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO TASK: VB has no direct equivalent to C# {String.Join(" or ", errorModifiers)} Structure"))
                 End If
-                classBlock = classBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO TASK: VB has no direct equivalent to C# Records"))
+                classBlock = classBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' C# record: its Equals, GetHashCode, ToString and Clone are written out"))
                 Return classBlock
             End Function
 

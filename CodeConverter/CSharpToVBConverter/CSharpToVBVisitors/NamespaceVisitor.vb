@@ -1308,6 +1308,11 @@ End Function
                 End If
                 importsName = DirectCast(node.Name.Accept(Me), VBS.NameSyntax)
                 Dim importsNameString As String = importsName.ToString
+                If [alias] Is Nothing AndAlso importsNameString.StartsWith("Global.", StringComparison.OrdinalIgnoreCase) Then
+                    ' using global::System.Text: Imports starts from the root already
+                    importsName = Factory.ParseName(importsNameString.Substring("Global.".Length))
+                    importsNameString = importsName.ToString
+                End If
                 If importsName.IsKind(VB.SyntaxKind.IdentifierName) AndAlso
                         VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(importsNameString)) Then
                     importsName = Factory.IdentifierName($"[{importsNameString}]")

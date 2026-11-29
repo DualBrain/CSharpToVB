@@ -1536,13 +1536,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If designation IsNot Nothing AndAlso designation.Variables.All(Function(v As CSS.VariableDesignationSyntax) TypeOf v Is CSS.SingleVariableDesignationSyntax OrElse TypeOf v Is CSS.DiscardDesignationSyntax) Then
                     ' foreach (var (a, b) in items): the element is deconstructed at the start of every iteration
                     Dim elementType As ITypeSymbol = CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType
+                    ' a type that could not be resolved (a reference is missing) is taken as a tuple, which is what the code usually has
+                    Dim isTuple As Boolean = elementType Is Nothing OrElse elementType.IsTupleType
                     Dim tempName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "tempTuple", _nodesVisitor._usedIdentifiers)
                     Dim tempIdentifier As IdentifierNameSyntax = Factory.IdentifierName(tempName)
                     Dim deconstruction As New List(Of StatementSyntax)
                     Dim deconstructArguments As New List(Of ArgumentSyntax)
                     For Each e As IndexClass(Of CSS.VariableDesignationSyntax) In designation.Variables.WithIndex
                         Dim singleVariable As CSS.SingleVariableDesignationSyntax = TryCast(e.Value, CSS.SingleVariableDesignationSyntax)
-                        If singleVariable Is Nothing AndAlso elementType.IsTupleType Then
+                        If singleVariable Is Nothing AndAlso isTuple Then
                             Continue For
                         End If
                         Dim variableName As SyntaxToken
@@ -1560,7 +1562,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 variableType = deconstructMethod.Parameters(e.Index).Type.ConvertToType()
                             End If
                         End If
-                        If elementType.IsTupleType Then
+                        If isTuple Then
                             deconstruction.Add(FactoryDimStatement(variableName,
                                                                    If(variableType Is Nothing, Nothing, Factory.SimpleAsClause(variableType)),
                                                                    Factory.EqualsValue(Factory.SimpleMemberAccessExpression(tempIdentifier, DotToken, Factory.IdentifierName($"Item{e.Index + 1}")))).WithTrailingEol)
@@ -1571,7 +1573,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             deconstructArguments.Add(Factory.SimpleArgument(Factory.IdentifierName(variableName)))
                         End If
                     Next
-                    If Not elementType.IsTupleType Then
+                    If Not isTuple Then
                         ' The Deconstruct method fills the variables through its out parameters
                         deconstruction.Add(Factory.CallStatement(Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(tempIdentifier, DotToken, Factory.IdentifierName("Deconstruct")),
                                                                                               Factory.ArgumentList(Factory.SeparatedList(deconstructArguments)))).WithTrailingEol)
