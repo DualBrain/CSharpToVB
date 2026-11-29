@@ -1103,7 +1103,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Private Function ConvertMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
-                If node.Modifiers.Contains(CS.SyntaxKind.UnsafeKeyword) Then
+                If node.Modifiers.Contains(CS.SyntaxKind.UnsafeKeyword) AndAlso Not ConvertsPointers(_semanticModel, node) Then
                     Return FlagUnsupportedStatements(node, "unsafe Functions", commentOutOriginalStatements:=True)
                 End If
 

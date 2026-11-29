@@ -1249,7 +1249,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                              )
                 End If
 
-                If Not node.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                If Not node.IsKind(CS.SyntaxKind.CoalesceAssignmentExpression) AndAlso Not node.Left.IsKind(CS.SyntaxKind.TupleExpression, CS.SyntaxKind.DeclarationExpression) Then
+                    ' x = y used as a value (if ((n = Read()) <> 0), a = b = 0): the assignment comes first, then x is the value
                     Dim hoistedCompound As ExpressionSyntax = Nothing
                     If Me.TryHoistIncrement(node, node.Left, DirectCast(node.Left.Accept(Me), ExpressionSyntax), False, True, hoistedCompound, compound:=node) Then
                         Return hoistedCompound.WithConvertedTriviaFrom(node)
@@ -1764,6 +1765,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitCastExpression(node As CSS.CastExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If TypeOf node.Type Is CSS.PointerTypeSyntax AndAlso ConvertsPointers(_semanticModel, node) Then
+                    ' (byte*)ptr is the same address, held in an IntPtr
+                    Return DirectCast(node.Expression.Accept(Me), ExpressionSyntax).WithConvertedTriviaFrom(node)
+                End If
                 Dim wrapped As ExpressionSyntax = Me.TryWrapUncheckedCast(node)
                 If wrapped IsNot Nothing Then
                     Return wrapped.WithConvertedTriviaFrom(node)
@@ -2316,6 +2321,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Private Function ConvertElementAccessExpression(node As CSS.ElementAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim pointerElement As PointerElement = If(ConvertsPointers(_semanticModel, node), ElementOfPointer(_semanticModel, node.Expression), Nothing)
+                If pointerElement IsNot Nothing AndAlso node.ArgumentList.Arguments.Count = 1 Then
+                    ' p[i] on a pointer, read from the memory it points at
+                    Return Factory.ParseExpression(ReadText(node.Expression.Accept(Me).WithoutTrivia.ToString, node.ArgumentList.Arguments(0).Expression.Accept(Me).WithoutTrivia.ToString, pointerElement)).WithConvertedTriviaFrom(node)
+                End If
                 If node.ArgumentList.Arguments.Count = 1 AndAlso node.ArgumentList.Arguments(0).Expression.IsKind(CS.SyntaxKind.RangeExpression) Then
                     Return Me.ConvertRangeElementAccess(node, CType(node.ArgumentList.Arguments(0).Expression, CSS.RangeExpressionSyntax))
                 End If
@@ -3540,7 +3550,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 ' Nothing else in the statement may use the variable, or run code that might
                 Dim ancestors As HashSet(Of SyntaxNode) = node.Ancestors().ToHashSet()
-                For Each other As SyntaxNode In statement.DescendantNodes()
+                ' of an if only the condition counts, its statements run after what comes first
+                Dim usedIn As SyntaxNode = If(TypeOf statement Is CSS.IfStatementSyntax, CType(DirectCast(statement, CSS.IfStatementSyntax).Condition, SyntaxNode), statement)
+                For Each other As SyntaxNode In usedIn.DescendantNodes()
                     If other Is node OrElse other Is operand OrElse ancestors.Contains(other) OrElse node.Contains(other) Then
                         Continue For
                     End If
@@ -3809,6 +3821,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 End If
                 Dim kind As VB.SyntaxKind = CS.CSharpExtensions.Kind(node).GetExpressionKind()
+                If kind = CS.SyntaxKind.PointerIndirectionExpression AndAlso ConvertsPointers(_semanticModel, node) Then
+                    Dim indirectionElement As PointerElement = ElementOfPointer(_semanticModel, node.Operand)
+                    If indirectionElement IsNot Nothing Then
+                        Return Factory.ParseExpression(ReadText(node.Operand.Accept(Me).WithoutTrivia.ToString, "0", indirectionElement)).WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 If kind = CS.SyntaxKind.PointerIndirectionExpression Then
                     Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                     stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "IndirectPointer Expressions", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)

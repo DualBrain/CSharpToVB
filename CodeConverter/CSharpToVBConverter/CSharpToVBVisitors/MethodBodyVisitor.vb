@@ -1206,7 +1206,79 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement().With(leadingTrivia, trailingTrivia))
             End Function
 
+            ''' <summary>
+            ''' A statement that writes through a pointer or moves it (p[i] = v, *p = v, p++, p += n), written with the Marshal methods and IntPtr.Add.
+            ''' </summary>
+            Private Function TryConvertPointerStatement(node As CSS.ExpressionStatementSyntax) As StatementSyntax
+                If Not ConvertsPointers(_semanticModel, node) Then
+                    Return Nothing
+                End If
+                Dim expression As CSS.ExpressionSyntax = node.Expression
+                Dim text As Func(Of CSS.ExpressionSyntax, String) = Function(e As CSS.ExpressionSyntax) e.Accept(_nodesVisitor).WithoutTrivia.ToString
+                Dim step1 As CSS.ExpressionSyntax = Nothing
+                Dim subtract As Boolean = False
+                If expression.IsKind(CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression) Then
+                    step1 = DirectCast(expression, CSS.PostfixUnaryExpressionSyntax).Operand
+                    subtract = expression.IsKind(CS.SyntaxKind.PostDecrementExpression)
+                ElseIf expression.IsKind(CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression) Then
+                    step1 = DirectCast(expression, CSS.PrefixUnaryExpressionSyntax).Operand
+                    subtract = expression.IsKind(CS.SyntaxKind.PreDecrementExpression)
+                End If
+                If step1 IsNot Nothing Then
+                    Dim stepElement As PointerElement = ElementOfPointer(_semanticModel, step1)
+                    If stepElement Is Nothing Then
+                        Return Nothing
+                    End If
+                    Dim pointerName As String = text(step1)
+                    Return Factory.ParseExecutableStatement($"{pointerName} = {MovedText(pointerName, "1", stepElement, subtract)}")
+                End If
+                Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(expression, CSS.AssignmentExpressionSyntax)
+                If assignment Is Nothing OrElse Not assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression, CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression) Then
+                    Return Nothing
+                End If
+                Dim right As String = text(assignment.Right)
+                Dim left As CSS.ExpressionSyntax = assignment.Left
+                Dim leftElement As PointerElement = ElementOfPointer(_semanticModel, left)
+                If leftElement IsNot Nothing AndAlso TypeOf _semanticModel.GetTypeInfo(left).Type Is IPointerTypeSymbol Then
+                    ' the pointer itself: p = q, p += n, p -= n
+                    Dim target As String = text(left)
+                    If assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                        Return Factory.ParseExecutableStatement($"{target} = {right}")
+                    End If
+                    Return Factory.ParseExecutableStatement($"{target} = {MovedText(target, right, leftElement, assignment.IsKind(CS.SyntaxKind.SubtractAssignmentExpression))}")
+                End If
+                Dim pointerText As String
+                Dim indexText As String
+                Dim element As PointerElement
+                Dim access As CSS.ElementAccessExpressionSyntax = TryCast(left, CSS.ElementAccessExpressionSyntax)
+                If access IsNot Nothing AndAlso access.ArgumentList.Arguments.Count = 1 Then
+                    element = ElementOfPointer(_semanticModel, access.Expression)
+                    pointerText = text(access.Expression)
+                    indexText = text(access.ArgumentList.Arguments(0).Expression)
+                ElseIf left.IsKind(CS.SyntaxKind.PointerIndirectionExpression) Then
+                    element = ElementOfPointer(_semanticModel, DirectCast(left, CSS.PrefixUnaryExpressionSyntax).Operand)
+                    pointerText = text(DirectCast(left, CSS.PrefixUnaryExpressionSyntax).Operand)
+                    indexText = "0"
+                Else
+                    Return Nothing
+                End If
+                If element Is Nothing Then
+                    Return Nothing
+                End If
+                Dim value As String = right
+                If assignment.IsKind(CS.SyntaxKind.AddAssignmentExpression) Then
+                    value = $"{ReadText(pointerText, indexText, element)} + ({right})"
+                ElseIf assignment.IsKind(CS.SyntaxKind.SubtractAssignmentExpression) Then
+                    value = $"{ReadText(pointerText, indexText, element)} - ({right})"
+                End If
+                Return Factory.ParseExecutableStatement(WriteText(pointerText, indexText, element, value))
+            End Function
+
             Public Overrides Function VisitExpressionStatement(node As CSS.ExpressionStatementSyntax) As SyntaxList(Of StatementSyntax)
+                Dim pointerStatement As StatementSyntax = Me.TryConvertPointerStatement(node)
+                If pointerStatement IsNot Nothing Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(pointerStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                End If
                 ' a?.b = c is parsed as a?.(b = c), it only assigns when a isn't Nothing
                 Dim nullConditionalAccess As CSS.ConditionalAccessExpressionSyntax = TryCast(node.Expression, CSS.ConditionalAccessExpressionSyntax)
                 Dim nullConditionalAssignment As CSS.AssignmentExpressionSyntax = TryCast(nullConditionalAccess?.WhenNotNull, CSS.AssignmentExpressionSyntax)
@@ -1915,6 +1987,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitLocalDeclarationStatement(node As CSS.LocalDeclarationStatementSyntax) As SyntaxList(Of StatementSyntax)
+                If TypeOf node.Declaration.Type Is CSS.PointerTypeSyntax AndAlso ConvertsPointers(_semanticModel, node) Then
+                    ' byte* p = (byte*)ptr; is an IntPtr
+                    Dim pointerDeclarations As New List(Of StatementSyntax)
+                    For Each declarator As CSS.VariableDeclaratorSyntax In node.Declaration.Variables
+                        Dim initializer As String = If(declarator.Initializer Is Nothing, "", " = " & declarator.Initializer.Value.Accept(_nodesVisitor).WithoutTrivia.ToString)
+                        pointerDeclarations.Add(Factory.ParseExecutableStatement($"Dim {MakeVbSafeName(declarator.Identifier.ValueText)} As IntPtr{initializer}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol)
+                    Next
+                    Return ReplaceStatementsWithMarkedStatements(node, pointerDeclarations)
+                End If
                 Dim aliasSnapshots As List(Of StatementSyntax) = Nothing
                 If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax AndAlso Me.TryAliasRefLocal(node, aliasSnapshots) Then
                     Dim aliasStatements As New List(Of StatementSyntax)(aliasSnapshots)

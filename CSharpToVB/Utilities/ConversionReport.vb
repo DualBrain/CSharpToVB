@@ -482,9 +482,11 @@ End Module
 
 Friend Module TargetFolderLauncher
 
-    ''' <summary>What the converted folder is opened with, as the preferences say: File Explorer, Visual Studio Code or a terminal.</summary>
+    ''' <summary>What the converted folder is opened with, as the preferences say: File Explorer, Visual Studio, Visual Studio Code or a terminal.</summary>
     Friend Function OpenTargetName() As String
         Select Case My.Settings.OpenTargetWith
+            Case "VisualStudio"
+                Return "Visual Studio"
             Case "VSCode"
                 Return "Visual Studio Code"
             Case "Terminal"
@@ -501,6 +503,8 @@ Friend Module TargetFolderLauncher
     Friend Sub OpenTargetFolder(folder As String)
         Dim started As Boolean = True
         Select Case My.Settings.OpenTargetWith
+            Case "VisualStudio"
+                started = LaunchVisualStudio(folder)
             Case "VSCode"
                 started = LaunchVsCode(folder)
             Case "Terminal"
@@ -508,11 +512,79 @@ Friend Module TargetFolderLauncher
         End Select
         If Not started Then
             ThemedMsgBox($"{OpenTargetName()} could not be started, the folder is shown in File Explorer instead. The choice is in the Preferences.", MsgBoxStyle.Information, "Open the converted folder")
-        ElseIf My.Settings.OpenTargetWith = "VSCode" OrElse My.Settings.OpenTargetWith = "Terminal" Then
+        ElseIf My.Settings.OpenTargetWith = "VisualStudio" OrElse My.Settings.OpenTargetWith = "VSCode" OrElse My.Settings.OpenTargetWith = "Terminal" Then
             Return
         End If
         Process.Start("explorer.exe", $"/root,{folder}")
     End Sub
+
+    Private ReadOnly s_visualStudioTargets As String() = {"*.slnx", "*.sln", "*.vbproj"}
+
+    ''' <summary>
+    ''' What Visual Studio is asked to open in a converted folder: a .slnx, else a .sln, else a .vbproj (the one nearest the top
+    ''' of the folder when there are several). Nothing when there is none.
+    ''' </summary>
+    Friend Function FindVisualStudioTarget(folder As String) As String
+        If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then
+            Return Nothing
+        End If
+        Try
+            Dim buildFolders As String() = {Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar, Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar}
+            For Each pattern As String In s_visualStudioTargets
+                Dim found As String = Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories).
+                    Where(Function(f As String) Not buildFolders.Any(Function(b As String) f.Contains(b, StringComparison.OrdinalIgnoreCase))).
+                    OrderBy(Function(f As String) f.Count(Function(c As Char) c = Path.DirectorySeparatorChar)).
+                    ThenBy(Function(f As String) f, StringComparer.OrdinalIgnoreCase).
+                    FirstOrDefault()
+                If found IsNot Nothing Then
+                    Return found
+                End If
+            Next
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            ' a folder that can't be read has nothing to open
+        End Try
+        Return Nothing
+    End Function
+
+    ''' <summary>
+    ''' Opens the solution or project of the converted folder in Visual Studio: the newest installed one when vswhere finds it,
+    ''' otherwise whatever the file type is opened with.
+    ''' </summary>
+    Friend Function LaunchVisualStudio(folder As String) As Boolean
+        Dim target As String = FindVisualStudioTarget(folder)
+        If target Is Nothing Then
+            Return False
+        End If
+        Try
+            Dim q As String = ChrW(34)
+            Dim devenv As String = FindDevenv()
+            If devenv IsNot Nothing Then
+                Process.Start(New ProcessStartInfo(devenv, $"{q}{target}{q}") With {.UseShellExecute = False})
+            Else
+                Process.Start(New ProcessStartInfo(target) With {.UseShellExecute = True})
+            End If
+            Return True
+        Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+            Return False
+        End Try
+    End Function
+
+    Private Function FindDevenv() As String
+        Try
+            Dim vswhere As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Installer", "vswhere.exe")
+            If Not File.Exists(vswhere) Then
+                Return Nothing
+            End If
+            Dim startInfo As New ProcessStartInfo(vswhere, "-latest -property productPath") With {.UseShellExecute = False, .RedirectStandardOutput = True, .CreateNoWindow = True}
+            Using process1 As Process = Process.Start(startInfo)
+                Dim output As String = process1.StandardOutput.ReadToEnd().Trim()
+                process1.WaitForExit(5000)
+                Return If(output.Length > 0 AndAlso File.Exists(output), output, Nothing)
+            End Using
+        Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IOException
+            Return Nothing
+        End Try
+    End Function
 
     ''' <summary>
     ''' A terminal in the folder: Windows Terminal where there is one, otherwise a console window.
@@ -602,6 +674,7 @@ Friend NotInheritable Class ReportDialog
     Private ReadOnly _actions As ReportActions
     Private ReadOnly _exportAnyway As CheckBox
     Private ReadOnly _openFolder As CheckBox
+    Private ReadOnly _openUnavailable As Boolean
     Private ReadOnly _closeButton As Button
 
     Friend Sub New(title As String, report As String, Optional actions As ReportActions = Nothing)
@@ -687,6 +760,15 @@ Friend NotInheritable Class ReportDialog
             End If
             If Not String.IsNullOrEmpty(actions.TargetFolder) Then
                 _openFolder = New CheckBox With {.Text = $"Open the target folder in {OpenTargetName()}", .AutoSize = True, .Margin = New Padding(0)}
+                If My.Settings.OpenTargetWith = "VisualStudio" Then
+                    ' Visual Studio opens a solution or a project, so it is only offered when the result has one (what is still to be copied is not there yet)
+                    _openFolder.Text = "Open the converted project in Visual Studio"
+                    _openUnavailable = Not actions.CanExportAnyway AndAlso FindVisualStudioTarget(actions.TargetFolder) Is Nothing
+                    If _openUnavailable Then
+                        _openFolder.Text = "Open in Visual Studio (there is no .slnx, .sln or .vbproj in the target)"
+                        _openFolder.Enabled = False
+                    End If
+                End If
                 ' it is the choice of the user: the result is what is looked at first, the folder is for later
                 _openFolder.Checked = False
                 AddHandler _openFolder.CheckedChanged, AddressOf Me.ChoicesChanged
@@ -710,7 +792,7 @@ Friend NotInheritable Class ReportDialog
     ''' </summary>
     Private Sub ChoicesChanged(sender As Object, e As EventArgs)
         If _openFolder IsNot Nothing AndAlso _exportAnyway IsNot Nothing Then
-            _openFolder.Enabled = _exportAnyway.Checked
+            _openFolder.Enabled = _exportAnyway.Checked AndAlso Not _openUnavailable
             If Not _exportAnyway.Checked Then
                 _openFolder.Checked = False
             End If

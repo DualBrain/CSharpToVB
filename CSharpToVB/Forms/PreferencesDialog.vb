@@ -24,8 +24,8 @@ Friend NotInheritable Class PreferencesDialog
     Private ReadOnly _frameworkSelection As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 300}
     Private ReadOnly _frameworkUpgradeItems As String() = {"Leave as they are", "Upgrade .NET 5 and later to the newest installed"}
     Private ReadOnly _frameworkUpgrade As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 300}
-    Private ReadOnly _openTargetItems As String() = {"File Explorer", "Visual Studio Code", "Terminal"}
-    Private ReadOnly _openTargetValues As String() = {"Explorer", "VSCode", "Terminal"}
+    Private ReadOnly _openTargetItems As String() = {"File Explorer", "Visual Studio", "Visual Studio Code", "Terminal"}
+    Private ReadOnly _openTargetValues As String() = {"Explorer", "VisualStudio", "VSCode", "Terminal"}
     Private ReadOnly _openTarget As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 200}
 
     ''' <summary>

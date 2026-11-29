@@ -542,10 +542,10 @@ Public Module ConvertProjectFileUtilities
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If
         If isProjectConversion AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//UseWindowsForms") IsNot Nothing Then
-            ' The designer hooks events up with AddHandler, which works, but the WinForms analyzers (WFO3011, WFO3012) insist on
+            ' The designer hooks events up with AddHandler, which works, but the WinForms analyzers (WFO3011, WFO3012, and WFO1000 for a designable property) insist on
             ' WithEvents and Handles; CA1416 asks for the Windows platform attribute that GenerateAssemblyInfo=false does not write.
             Dim noWarn As XmlNode = xmlDoc.CreateElement("NoWarn")
-            noWarn.AppendChild(xmlDoc.CreateTextNode("$(NoWarn);WFO3011;WFO3012;CA1416"))
+            noWarn.AppendChild(xmlDoc.CreateTextNode("$(NoWarn);WFO1000;WFO3011;WFO3012;CA1416"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(noWarn)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If

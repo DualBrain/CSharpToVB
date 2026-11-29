@@ -20,7 +20,9 @@ Public Module ExpressionSyntaxExtensions
 
     <Extension>
     Private Function StartsWithSystemDot(expression As SyntaxNode) As Boolean
-        Return expression.ToString.StartsWith("System.", StringComparison.Ordinal)
+        Dim text As String = expression.ToString
+        ' Windows.Forms.X does not resolve in a project, so System.Windows keeps its System
+        Return text.StartsWith("System.", StringComparison.Ordinal) AndAlso Not text.StartsWith("System.Windows.", StringComparison.Ordinal)
     End Function
 
     <Extension>

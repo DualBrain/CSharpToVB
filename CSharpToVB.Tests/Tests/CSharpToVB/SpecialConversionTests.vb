@@ -525,14 +525,9 @@ End Class
 
     Private Sub TestMethod()
         Dim a, b As Integer
-        b = __InlineAssignHelper(a, 5)
+        a = 5
+        b = a
     End Sub
-
-    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate inline assignment in VB!"")>
-    Private Shared Function __InlineAssignHelper(Of T)(ByRef target As T, value As T) As T
-        target = value
-        Return value
-    End Function
 End Class")
         End Sub
 
@@ -722,14 +717,9 @@ End Class")
 
     Private Sub TestMethod()
         Dim a, b As Integer
-        b = __InlineAssignHelper(a, 5)
+        a = 5
+        b = a
     End Sub
-
-    <Obsolete(""Please refactor code that uses this function, it is a simple work-around to simulate inline assignment in VB!"")>
-    Private Shared Function __InlineAssignHelper(Of T)(ByRef target As T, value As T) As T
-        target = value
-        Return value
-    End Function
 End Class")
         End Sub
 

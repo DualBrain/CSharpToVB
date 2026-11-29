@@ -76,7 +76,8 @@ Public Module StringExtensions
 
     <Extension>
     Friend Function WithoutLeadingSystemDot(input As String) As String
-        If Not input.StartsWith("System.", StringComparison.Ordinal) Then
+        ' Windows.Forms.X does not resolve in a project, so System.Windows keeps its System
+        If Not input.StartsWith("System.", StringComparison.Ordinal) OrElse input.StartsWith("System.Windows.", StringComparison.Ordinal) Then
             Return input
         End If
         Return input.Substring("System.".Length)

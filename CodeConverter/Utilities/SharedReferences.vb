@@ -66,6 +66,18 @@ Public Module SharedReferences
         ' Windows Forms
         If Not String.IsNullOrWhiteSpace(windowsFormsLocation) Then
             AddReferences(s_referencePath, windowsFormsLocation)
+            ' The rest of the desktop framework (System.Drawing.Common with Graphics, Bitmap and WrapMode, the primitives, ...) lives beside it;
+            ' without it those types are unknown and so are the names that clash with them.
+            Dim desktopDirectory As String = Path.GetDirectoryName(windowsFormsLocation)
+            If Not String.IsNullOrEmpty(desktopDirectory) AndAlso Directory.Exists(desktopDirectory) AndAlso
+               Not String.Equals(Path.GetFullPath(desktopDirectory).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(s_frameworkDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) Then
+                Dim alreadyThere As New HashSet(Of String)(s_referencePath.Select(Function(r As String) Path.GetFileName(r)), StringComparer.OrdinalIgnoreCase)
+                For Each dllPath As String In Directory.EnumerateFiles(desktopDirectory, "*.dll")
+                    If Not alreadyThere.Contains(Path.GetFileName(dllPath)) Then
+                        AddReferences(s_referencePath, dllPath)
+                    End If
+                Next
+            End If
         End If
 
     End Sub
