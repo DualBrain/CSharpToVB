@@ -272,13 +272,14 @@ Friend Module ConversionReport
         builder.AppendLine()
         Dim inProjects As String = If(summary.Projects.Count > 0, $" in {summary.Projects.Count:N0} {Plural(summary.Projects.Count, "project", "projects")}", "")
         builder.AppendLine($"- **Converted:** {summary.FilesConverted:N0} C# {Plural(summary.FilesConverted, "file", "files")} written as Visual Basic{inProjects}")
-        If summary.SharedFiles.Count > 0 Then
-            builder.AppendLine($"- **Shared by projects:** {summary.SharedFiles.Count:N0} {Plural(summary.SharedFiles.Count, "file is", "files are")} linked into more than one project. {Plural(summary.SharedFiles.Count, "It is", "They are")} in the result once, converted as the first project that has {Plural(summary.SharedFiles.Count, "it", "them")}:")
-            For Each sharedFile As String In summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).Take(10)
+        Dim sharedFiles As List(Of String) = summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+        If sharedFiles.Count > 0 Then
+            builder.AppendLine($"- **Shared by projects:** {sharedFiles.Count:N0} {Plural(sharedFiles.Count, "file is", "files are")} linked into more than one project. {Plural(sharedFiles.Count, "It is", "They are")} in the result once, converted as the first project that has {Plural(sharedFiles.Count, "it", "them")}:")
+            For Each sharedFile As String In sharedFiles.Take(10)
                 builder.AppendLine($"  - `{RelativePath(mainForm, sharedFile)}`")
             Next
-            If summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() > 10 Then
-                builder.AppendLine($"  - and {summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() - 10:N0} more")
+            If sharedFiles.Count > 10 Then
+                builder.AppendLine($"  - and {sharedFiles.Count - 10:N0} more")
             End If
         End If
         If summary.AuthorTodos.Count > 0 Then
@@ -606,8 +607,8 @@ Friend NotInheritable Class ReportDialog
             End If
             If Not String.IsNullOrEmpty(actions.TargetFolder) Then
                 _openFolder = New CheckBox With {.Text = "Show the target folder in the file explorer", .AutoSize = True, .Margin = New Padding(0)}
-                ' what went well is shown right away, what is waiting can only be shown once it is copied
-                _openFolder.Checked = actions.Severity <> ReportSeverity.Serious
+                ' it is the choice of the user: the result is what is looked at first, the folder is for later
+                _openFolder.Checked = False
                 AddHandler _openFolder.CheckedChanged, AddressOf Me.ChoicesChanged
                 choices.Controls.Add(_openFolder)
             End If

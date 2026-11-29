@@ -14,6 +14,41 @@ Imports VBS = Microsoft.CodeAnalysis.VisualBasic.Syntax
 
 Friend Module SyntaxTriviaListExtensions
 
+    ''' <summary>
+    ''' Whether inactive text is a continuation of the base list of a type declaration, such as ", IAsyncDisposable".
+    ''' </summary>
+    Private Function IsInterfacesOfBaseList(trivia As SyntaxTrivia) As Boolean
+        Dim td As CSS.TypeDeclarationSyntax = TryCast(trivia.Token.Parent, CSS.TypeDeclarationSyntax)
+        If td Is Nothing OrElse td.BaseList Is Nothing OrElse Not trivia.Token.IsKind(CS.SyntaxKind.OpenBraceToken) Then
+            Return False
+        End If
+        Dim text As String = trivia.ToString().Trim()
+        Return text.StartsWith(","c) AndAlso text.All(Function(c As Char) Char.IsLetterOrDigit(c) OrElse " ,._<>".IndexOf(c) >= 0)
+    End Function
+
+    ''' <summary>
+    ''' Whether inactive text holds nothing but semicolons and comments.
+    ''' </summary>
+    Private Function IsOnlyEmptyStatements(text As String) As Boolean
+        Dim any As Boolean = False
+        For Each line As String In text.Replace(vbCrLf, vbLf, StringComparison.Ordinal).Split(vbLf(0))
+            Dim code As String = line
+            Dim comment As Integer = code.IndexOf("//", StringComparison.Ordinal)
+            If comment >= 0 Then
+                code = code.Substring(0, comment)
+            End If
+            code = code.Trim()
+            If code.Length = 0 Then
+                Continue For
+            End If
+            If code <> ";" Then
+                Return False
+            End If
+            any = True
+        Next
+        Return any
+    End Function
+
     Private Function RemoveLeadingSpacesAndStar(line As String) As String
         Dim newStringBuilder As New StringBuilder
         Dim skipSpace As Boolean = True
@@ -410,6 +445,16 @@ Friend Module SyntaxTriviaListExtensions
                                 newTriviaList.AddRange(SpaceLineContinue)
                                 newTriviaList.Add(Factory.CommentTrivia($" ' {line}"))
                                 newTriviaList.Add(VbEolTrivia)
+                            Next
+                        ElseIf IsInterfacesOfBaseList(trivia) Then
+                            ' more interfaces of the type (", IAsyncDisposable"): VB has them on a line of their own
+                            Dim td As CSS.TypeDeclarationSyntax = DirectCast(trivia.Token.Parent, CSS.TypeDeclarationSyntax)
+                            Dim names As String = trivia.ToString.Trim().TrimStart(","c).Trim()
+                            newTriviaList.Add(Factory.DisabledTextTrivia($"{If(td.Keyword.IsKind(CS.SyntaxKind.InterfaceKeyword), "Inherits", "Implements")} {names}{vbCrLf}"))
+                        ElseIf IsOnlyEmptyStatements(trivia.ToString()) Then
+                            ' nothing to convert (an abstract member's ";"): the text stays as a comment, it is not work to do
+                            For Each line As String In trivia.ToString().Replace(vbCrLf, vbLf, StringComparison.Ordinal).TrimEnd(vbLf(0)).Split(vbLf(0))
+                                newTriviaList.Add(Factory.DisabledTextTrivia($"' {line.TrimEnd(vbCr(0))}{vbCrLf}"))
                             Next
                         Else
                             ' The inactive branch is C#, which VB cannot compile if that branch ever becomes active

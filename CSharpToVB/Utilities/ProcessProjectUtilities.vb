@@ -182,7 +182,10 @@ Public Module ProcessProjectUtilities
             Return False
         End If
         Dim filesProcessed As Integer = 0
-        Dim totalFilesToProcess As Integer = currentProject.Documents.Count
+        ' what a build generates in obj (AssemblyInfo, global usings) is not part of the project and is not converted
+        Dim projectDirectory As String = If(String.IsNullOrEmpty(currentProject.FilePath), Nothing, Path.GetDirectoryName(currentProject.FilePath))
+        Dim isBuildOutput As Func(Of Document, Boolean) = Function(document As Document) projectDirectory IsNot Nothing AndAlso Not String.IsNullOrEmpty(document.FilePath) AndAlso IsInBuildFolder(projectDirectory, document.FilePath)
+        Dim totalFilesToProcess As Integer = currentProject.Documents.Where(Function(document As Document) Not isBuildOutput(document)).Count()
         ' the symbols the SDK defines for the framework: NET6_0, NET6_0_OR_GREATER, NETCOREAPP3_1_OR_GREATER ...
         Dim symbolsOfFramework As List(Of String) = FrameworkSymbols(framework)
         Dim csPreprocessorSymbols As New List(Of String)(symbolsOfFramework)
@@ -194,6 +197,10 @@ Public Module ProcessProjectUtilities
         For Each currentDocument As Document In currentProject.Documents
             If mainForm._cancellationTokenSource.IsCancellationRequested Then
                 Return False
+            End If
+            If isBuildOutput(currentDocument) Then
+                mainForm.Summary.BuildOutputSkipped += 1
+                Continue For
             End If
             Dim targetFileWithPath As String = DestinationFilePath(currentDocument.FilePath, solutionRoot)
             filesProcessed += 1

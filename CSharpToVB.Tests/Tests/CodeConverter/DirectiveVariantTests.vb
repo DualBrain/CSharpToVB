@@ -39,6 +39,35 @@ Namespace Tests.CodeConverter
         End Sub
 
         <Fact>
+        Public Shared Sub InterfacesOfABaseListInADirectiveAreImplementsLines()
+            Dim converted As String = Convert("class C : IDisposable
+#if ASYNC_DISPOSE
+    , IAsyncDisposable
+#endif
+{
+    public void Dispose() { }
+}
+", New List(Of String) From {"NET6_0"}, New List(Of List(Of String)))
+            Assert.DoesNotContain("inactive branch not converted", converted, StringComparison.Ordinal)
+            Assert.Contains("Implements IAsyncDisposable", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub AnAbstractSemicolonInAnInactiveBranchIsNotWorkToDo()
+            Dim converted As String = Convert("interface I
+{
+    int GetCount()
+#if NET6_0_OR_GREATER
+    { return 1; }
+#else
+        ; // abstract
+#endif
+}
+", New List(Of String) From {"NET6_0", "NET6_0_OR_GREATER"}, New List(Of List(Of String)))
+            Assert.DoesNotContain("inactive branch not converted", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub BranchOfAnotherFrameworkIsConvertedToo()
             Dim converted As String = Convert("class C
 {

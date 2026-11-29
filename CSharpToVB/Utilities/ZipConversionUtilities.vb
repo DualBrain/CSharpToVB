@@ -15,7 +15,7 @@ Public Module ZipConversionUtilities
     ''' <summary>Folders that hold what was built or fetched, their C# files are not converted.</summary>
     Private ReadOnly s_buildFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"bin", "obj", ".git", ".vs", "node_modules"}
 
-    Private Function IsInBuildFolder(root As String, path As String) As Boolean
+    Friend Function IsInBuildFolder(root As String, path As String) As Boolean
         For Each part As String In System.IO.Path.GetRelativePath(root, path).Split(System.IO.Path.DirectorySeparatorChar)
             If s_buildFolders.Contains(part) Then
                 Return True
