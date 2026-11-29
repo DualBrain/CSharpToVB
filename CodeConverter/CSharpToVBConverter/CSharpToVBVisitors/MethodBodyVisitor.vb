@@ -1190,11 +1190,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return MyBase.VisitDeclarationExpression(node)
             End Function
 
+            ''' <summary>Whether a continue in the body of <paramref name="node"/> belongs to that loop (it jumps to the condition).</summary>
+            Private Shared Function HasOwnContinue(node As CSS.DoStatementSyntax) As Boolean
+                Return node.Statement.DescendantNodes.OfType(Of CSS.ContinueStatementSyntax).Any(
+                    Function(c As CSS.ContinueStatementSyntax) c.Ancestors.First(Function(a As SyntaxNode) TypeOf a Is CSS.WhileStatementSyntax OrElse TypeOf a Is CSS.DoStatementSyntax OrElse TypeOf a Is CSS.ForStatementSyntax OrElse TypeOf a Is CSS.ForEachStatementSyntax OrElse TypeOf a Is CSS.ForEachVariableStatementSyntax) Is node)
+            End Function
+
             Public Overrides Function VisitDoStatement(node As CSS.DoStatementSyntax) As SyntaxList(Of StatementSyntax)
-                Dim condition As ExpressionSyntax = DirectCast(node.Condition.Accept(_nodesVisitor), ExpressionSyntax)
+                Dim condition As ExpressionSyntax
+                Dim loopAssignment As StatementSyntax = Nothing
+                ' do { ... } while ((x = Next()) != null): the value is read after the body, just before the condition is checked
+                ' (not when a continue would skip that read)
+                If Not HasOwnContinue(node) AndAlso _nodesVisitor.TryHoistLoopCondition(node.Condition, loopAssignment, condition) Then
+                Else
+                    loopAssignment = Nothing
+                    condition = DirectCast(node.Condition.Accept(_nodesVisitor), ExpressionSyntax)
+                End If
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
                 Dim stmt As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
+                If loopAssignment IsNot Nothing Then
+                    stmt = stmt.Add(loopAssignment)
+                End If
                 If openBraceLeadingTrivia.Any OrElse closingBraceTrailingTrivia.Any Then
                     Stop
                 End If

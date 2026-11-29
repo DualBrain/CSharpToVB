@@ -54,6 +54,19 @@ Namespace Tests.CodeConverter
             Assert.True(errors.Length = 0, errors & vbLf & result.ConvertedCode)
         End Sub
 
+        <Fact>
+        Public Shared Sub DoWhileConditionAssignmentComesAfterTheBody()
+            Dim code As String = "using System.IO; class C { void M(TextReader reader) { string line = null; int n = 0; do { n++; } while ((line = reader.ReadLine()) != null); } }"
+            Dim request As New ConvertRequest(True, True, Nothing, Threading.CancellationToken.None) With {.SourceCode = code}
+            Dim references As MetadataReference() = CSharpReferences(GetType(System.Windows.Forms.Form).Assembly.Location, Nothing).ToArray
+            Dim result As ConversionResult = ConvertInputRequest(request, New DefaultVbOptions, New List(Of String), New List(Of KeyValuePair(Of String, Object)), references, Nothing, Nothing)
+            Assert.True(result.ResultStatus = ConversionResult.ResultTriState.Success)
+            Assert.DoesNotContain("__InlineAssignHelper", result.ConvertedCode, StringComparison.Ordinal)
+            Assert.Contains("Loop While line IsNot Nothing", result.ConvertedCode, StringComparison.Ordinal)
+            Dim errors As String = String.Join(" | ", VisualBasicSyntaxTree.ParseText(result.ConvertedCode).GetDiagnostics().Where(Function(d As Diagnostic) d.Severity = DiagnosticSeverity.Error).Select(Function(d As Diagnostic) d.ToString()))
+            Assert.True(errors.Length = 0, errors & vbLf & result.ConvertedCode)
+        End Sub
+
     End Class
 
 End Namespace
