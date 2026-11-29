@@ -48,7 +48,7 @@ Namespace Tests.CodeConverter
 
     readonly struct S { readonly int x; }
 }")
-            Assert.Contains("Private Structure S", converted, StringComparison.Ordinal)
+            Assert.Contains("Private ReadOnly Structure S", converted, StringComparison.Ordinal)
         End Sub
 
         <Fact>

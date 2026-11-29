@@ -63,13 +63,15 @@ Friend Module ProcessFileUtilities
         ' that it knows how to get back to the main thread to invoke the callback there no matter what thread calls
         ' IProgress.Report.
         Dim progress As New Progress(Of ProgressReport)(AddressOf mainForm.ProgressPanel1.ReportStep)
-        mainForm._resultOfConversion = Await Task.Run(Function() ConvertInputRequest(requestToConvert,
-                                                                                     defaultVbOptions,
-                                                                                     csPreprocessorSymbols,
-                                                                                     vbPreprocessorSymbols,
-                                                                                     optionalReferences,
-                                                                                     reportException,
-                                                                                     progress)
+        ' the branches of the #if directives that the symbols leave inactive are converted with other symbols, as for a file of a project
+        mainForm._resultOfConversion = Await Task.Run(Function() ConvertInputRequestWithVariants(requestToConvert,
+                                                                                                  defaultVbOptions,
+                                                                                                  csPreprocessorSymbols,
+                                                                                                  vbPreprocessorSymbols,
+                                                                                                  optionalReferences,
+                                                                                                  reportException,
+                                                                                                  progress,
+                                                                                                  alternateSymbolSets:=Nothing)
                                                                                     ).ConfigureAwait(True)
 
         If mainForm._resultOfConversion Is Nothing Then
@@ -125,8 +127,8 @@ Friend Module ProcessFileUtilities
 
         Dim doNotDisplayLineNumbers As Boolean = Await Convert_Compile_ColorizeAsync(mainForm,
                                                                                      mainForm._requestToConvert,
-                                                                                     New List(Of String) From {My.Settings.Framework},
-                                                                                     New List(Of KeyValuePair(Of String, Object)) From {KeyValuePair.Create(Of String, Object)(My.Settings.Framework, True)},
+                                                                                     FrameworkSymbols(My.Settings.Framework),
+                                                                                     FrameworkVbSymbols(My.Settings.Framework),
                                                                                      CSharpReferences(Assembly.Load("System.Windows.Forms").Location,
                                                                                      optionalReference:=Nothing).ToArray
                                                                                     ).ConfigureAwait(True)

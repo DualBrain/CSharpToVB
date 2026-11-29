@@ -69,7 +69,8 @@ Friend Module DirectiveExpansion
         Dim newLine As String = If(source.Contains(vbCrLf, StringComparison.Ordinal), vbCrLf, vbLf)
         Dim edits As New List(Of (Start As Integer, [End] As Integer, Text As String))
         For Each pair As KeyValuePair(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax)) In owners.OrderBy(Function(p As KeyValuePair(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax))) p.Key.SpanStart)
-            Dim text As String = ExpandStatement(source, pair.Key, pair.Value, newLine)
+            Dim replaceEnd As Integer = pair.Key.Span.End
+            Dim text As String = ExpandStatement(source, pair.Key, pair.Value, newLine, replaceEnd)
             If text Is Nothing Then
                 Continue For
             End If
@@ -77,7 +78,7 @@ Friend Module DirectiveExpansion
             If edits.Count > 0 AndAlso span.Start < edits(edits.Count - 1).End Then
                 Continue For
             End If
-            edits.Add((span.Start, span.End, text))
+            edits.Add((span.Start, replaceEnd, text))
         Next
         If edits.Count = 0 Then
             Return source
@@ -111,7 +112,7 @@ Friend Module DirectiveExpansion
         Return Nothing
     End Function
 
-    Private Function ExpandStatement(source As String, owner As SyntaxNode, ifs As List(Of CSS.IfDirectiveTriviaSyntax), newLine As String) As String
+    Private Function ExpandStatement(source As String, owner As SyntaxNode, ifs As List(Of CSS.IfDirectiveTriviaSyntax), newLine As String, ByRef replaceEnd As Integer) As String
         Dim span As Text.TextSpan = owner.Span
         ' it has to be alone on its lines, the #if lines go before and after it
         Dim lineStart As Integer = span.Start
@@ -135,9 +136,16 @@ Friend Module DirectiveExpansion
         Dim chains As New List(Of DirectiveChain)
         For Each ifDirective As CSS.IfDirectiveTriviaSyntax In ifs
             Dim related As List(Of CSS.DirectiveTriviaSyntax) = ifDirective.GetRelatedDirectives().ToList()
-            If related.Count < 2 OrElse Not related(related.Count - 1).IsKind(CS.SyntaxKind.EndIfDirectiveTrivia) OrElse
-               related(0).SpanStart < span.Start OrElse related(related.Count - 1).Span.End > span.End Then
+            If related.Count < 2 OrElse Not related(related.Count - 1).IsKind(CS.SyntaxKind.EndIfDirectiveTrivia) OrElse related(0).SpanStart < span.Start Then
                 Return Nothing
+            End If
+            ' the #endif is inside the statement, or just after it (return a && #if X b; #else c; #endif ends with the last branch)
+            Dim endDirective As CSS.DirectiveTriviaSyntax = related(related.Count - 1)
+            If endDirective.Span.End > span.End Then
+                If endDirective.SpanStart < span.End OrElse Not String.IsNullOrWhiteSpace(source.Substring(span.End, endDirective.SpanStart - span.End)) Then
+                    Return Nothing
+                End If
+                replaceEnd = Math.Max(replaceEnd, endDirective.Span.End)
             End If
             Dim chain As New DirectiveChain
             chain.Directives.AddRange(related)

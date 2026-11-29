@@ -362,7 +362,7 @@ End Class")
         <Fact>
         Public Shared Sub CSharpToVbReadonlyStruct()
             TestConversionCSharpToVisualBasic("public readonly struct S { public int X { get; } }",
-"Public Structure S
+"Public ReadOnly Structure S
 
     Public ReadOnly Property X As Integer
 
@@ -2291,7 +2291,7 @@ End Module")
     public static bool operator !(Small a) => a.V == 0;
     public static Small operator ~(Small a) => new Small(~a.V);
 }",
-"Public Structure Small
+"Public ReadOnly Structure Small
 
     Public ReadOnly Property V As Integer
     Public Sub New(v1 As Integer)
@@ -9488,7 +9488,7 @@ public class T
 "' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Imports System.Runtime.InteropServices
 
-Public Structure Pt
+Public ReadOnly Structure Pt
 
     Public Property X As Integer
     Public Property Y As Integer
@@ -18419,7 +18419,7 @@ public class Program
 "Imports System.Collections.Generic
 Imports System.Runtime.InteropServices
 
-Public Structure Money
+Public ReadOnly Structure Money
 
     Public ReadOnly Amount As Decimal
     Public Sub New(a As Decimal)
@@ -20020,7 +20020,7 @@ Public Interface IMoney
 End Interface
 
 ' C# record: its Equals, GetHashCode, ToString and Clone are written out
-Public Structure Money
+Public ReadOnly Structure Money
     Implements IMoney
 
     Public Shared Operator +(a As Money, b As Money) As Money

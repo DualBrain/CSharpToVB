@@ -1653,6 +1653,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                 DirectCast(rightNode, TypeSyntax),
                                                 CloseParenToken)
                         Case CS.SyntaxKind.IsExpression
+                            ' x is Color.Red is parsed like a type test, but Red is a constant: it is a comparison
+                            If Not TypeOf _semanticModel.GetSymbolInfo(node.Right).Symbol Is ITypeSymbol AndAlso _semanticModel.GetConstantValue(node.Right).HasValue AndAlso Not node.Right.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                                Dim comparison As ExpressionSyntax = Factory.ParseExpression(Me.ConstantPatternCondition(node.Right, DirectCast(leftNode, ExpressionSyntax).WithoutTrivia.ToString, rightNode.WithoutTrivia.ToString))
+                                Return If(TypeOf node.Parent Is CSS.BinaryExpressionSyntax OrElse TypeOf node.Parent Is CSS.PrefixUnaryExpressionSyntax, Factory.ParenthesizedExpression(comparison), comparison)
+                            End If
                             Dim newLeadingTrivia As New SyntaxTriviaList
                             If leftNode.HasLeadingTrivia AndAlso leftNode.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
                                 newLeadingTrivia = leftNode.GetLeadingTrivia
@@ -2442,7 +2447,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If parts.Count = 1 Then
                     joined = $"System.Linq.Enumerable.AsEnumerable(Of {elementTypeText})({joined})"
                 End If
-                If arrayType IsNot Nothing Then
+                If arrayType IsNot Nothing OrElse IsSpanType(namedType) Then
+                    ' a Span or a ReadOnlySpan is made from an array
                     Return Factory.ParseExpression($"System.Linq.Enumerable.ToArray(Of {elementTypeText})({joined})")
                 End If
                 If namedType.TypeKind = TypeKind.Interface Then
@@ -2453,6 +2459,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.ParseExpression($"New {ConvertToType(namedType.ToMinimalDisplayString(_semanticModel, node.SpanStart))}({joined})")
                 End If
                 Return Nothing
+            End Function
+
+            Private Shared Function IsSpanType(type As INamedTypeSymbol) As Boolean
+                Return type IsNot Nothing AndAlso type.TypeArguments.Length = 1 AndAlso (type.Name = "Span" OrElse type.Name = "ReadOnlySpan") AndAlso type.ContainingNamespace?.ToDisplayString() = "System"
             End Function
 
             Public Overrides Function VisitCollectionExpression(node As CSS.CollectionExpressionSyntax) As VB.VisualBasicSyntaxNode
@@ -2485,6 +2495,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim namedType As INamedTypeSymbol = TryCast(targetType, INamedTypeSymbol)
                 If namedType IsNot Nothing Then
+                    If IsSpanType(namedType) Then
+                        ' Span(Of T) and ReadOnlySpan(Of T) are made from an array
+                        Return Factory.ParseExpression($"New {namedType.TypeArguments(0).ConvertToType}() {{{items}}}")
+                    End If
                     If namedType.TypeKind = TypeKind.Interface Then
                         ' IEnumerable(Of T), IList(Of T), IReadOnlyList(Of T) ... are all satisfied by a List(Of T)
                         If namedType.TypeArguments.Length = 1 Then

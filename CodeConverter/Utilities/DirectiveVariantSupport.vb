@@ -140,6 +140,11 @@ Public Module DirectiveVariantSupport
             Dim conditionSymbols As List(Of String) = ConditionIdentifiers(source)
             candidates.Add(csSymbols.Union(conditionSymbols, StringComparer.Ordinal).ToList())
             candidates.Add(csSymbols.Except(conditionSymbols, StringComparer.Ordinal).ToList())
+            ' one symbol at a time too: a file that is all inside #if !NET has nothing left when NET and the others are all set
+            For Each symbol As String In conditionSymbols.Take(12)
+                candidates.Add(csSymbols.Union({symbol}, StringComparer.Ordinal).ToList())
+                candidates.Add(csSymbols.Except({symbol}, StringComparer.Ordinal).ToList())
+            Next
             Dim covered As New HashSet(Of (Group As Integer, Branch As Integer))
             AddCovered(covered, ActiveBranches(source, csSymbols))
             Do While candidates.Count > 0

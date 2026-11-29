@@ -250,6 +250,9 @@ Friend Module SyntaxTriviaListExtensions
     ''' True for #if, #else, #endif and the text of a branch that is not in use, when all of them are on modifiers (#if NET public #else internal #endif readonly ...).
     ''' </summary>
     Private Function IsConditionalCompilationAmongModifiers(trivia As SyntaxTrivia) As Boolean
+        If s_keepModifierDirectives Then
+            Return False
+        End If
         Dim kind As CS.SyntaxKind = CS.CSharpExtensions.Kind(trivia)
         If Not (IsConditionalDirectiveKind(kind) OrElse kind = CS.SyntaxKind.DisabledTextTrivia) Then
             Return False
@@ -282,6 +285,24 @@ Friend Module SyntaxTriviaListExtensions
             Next
         Next
         Return anyDirective
+    End Function
+
+    <ThreadStatic>
+    Private s_keepModifierDirectives As Boolean
+
+    ''' <summary>
+    ''' The same as ConvertTriviaList, and the #if directives that are among the modifiers of a declaration are converted too, not left out:
+    ''' the caller puts them around the whole declaration statement.
+    ''' </summary>
+    <Extension>
+    Friend Function ConvertTriviaListKeepingDirectives(initialTriviaList As SyntaxTriviaList) As SyntaxTriviaList
+        Dim previous As Boolean = s_keepModifierDirectives
+        s_keepModifierDirectives = True
+        Try
+            Return initialTriviaList.ConvertTriviaList()
+        Finally
+            s_keepModifierDirectives = previous
+        End Try
     End Function
 
     <Extension>

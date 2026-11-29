@@ -182,6 +182,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 If baseVbIdent.Equals("value", StringComparison.InvariantCulture) Then
                     newIdentifier = "_" & newIdentifier
+                    ' a field _value (the usual name for what a property Value holds) would be hidden by a parameter with the same name,
+                    ' and _value = _value would assign the parameter to itself: the name is numbered until it is free
+                    Dim visibleNames As HashSet(Of String) = _semanticModel.LookupSymbols(csIdentifier.SpanStart).Select(Function(symbol As ISymbol) symbol.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    Dim freeName As String = newIdentifier
+                    Dim number As Integer = 1
+                    Do While visibleNames.Contains(freeName)
+                        freeName = $"{newIdentifier}{number}"
+                        number += 1
+                    Loop
+                    newIdentifier = freeName
                 End If
                 _usedIdentifiers.Add(baseVbIdent, New SymbolTableEntry(newIdentifier, isQualifiedNameOrTypeName, isField))
                 Return (Factory.Identifier(newIdentifier), False)

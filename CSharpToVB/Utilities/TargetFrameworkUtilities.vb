@@ -158,6 +158,13 @@ Friend Module TargetFrameworkUtilities
     ''' (NET6_0, NET6_0_OR_GREATER, NETCOREAPP3_1_OR_GREATER, NETSTANDARD2_0 and so on), plus the name as it is written
     ''' in the project file.
     ''' </summary>
+    ''' <summary>
+    ''' The symbols of FrameworkSymbols for Visual Basic, where a symbol can't have a dot or a dash in it.
+    ''' </summary>
+    Friend Function FrameworkVbSymbols(framework As String) As List(Of KeyValuePair(Of String, Object))
+        Return New List(Of KeyValuePair(Of String, Object))(FrameworkSymbols(framework).Where(Function(symbol As String) symbol.IndexOfAny({"."c, "-"c}) < 0).Distinct(StringComparer.OrdinalIgnoreCase).Select(Function(symbol As String) KeyValuePair.Create(Of String, Object)(symbol, True)))
+    End Function
+
     Friend Function FrameworkSymbols(framework As String) As List(Of String)
         Dim symbols As New List(Of String)
         If String.IsNullOrWhiteSpace(framework) Then

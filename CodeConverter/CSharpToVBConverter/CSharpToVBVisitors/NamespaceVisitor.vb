@@ -412,6 +412,53 @@ End Function
                 Return input.Substring(trimString.Length)
             End Function
 
+            ''' <summary>
+            ''' struct S : A, B
+            ''' #if X
+            '''     , C
+            ''' #endif
+            ''' is an Implements statement for A and B, and another for C that is inside #If X ... #End If.
+            ''' False when the base list has no such group (or one that is not that simple).
+            ''' </summary>
+            Private Function TryConvertStructBaseListWithDirectives(baseType As CSS.BaseTypeDeclarationSyntax, [implements] As List(Of VBS.ImplementsStatementSyntax)) As Boolean
+                Dim baseTypes As SeparatedSyntaxList(Of CSS.BaseTypeSyntax) = If(baseType.BaseList Is Nothing, Nothing, baseType.BaseList.Types)
+                If baseType.BaseList Is Nothing OrElse baseTypes.Count < 2 Then
+                    Return False
+                End If
+                Dim separators As List(Of SyntaxToken) = baseTypes.GetSeparators.ToList
+                Dim isIf As Func(Of SyntaxTrivia, Boolean) = Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.IfDirectiveTrivia)
+                Dim isEndIf As Func(Of SyntaxTrivia, Boolean) = Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.EndIfDirectiveTrivia)
+                If Not separators.Any(Function(t As SyntaxToken) t.LeadingTrivia.Any(isIf)) OrElse
+                   separators.Any(Function(t As SyntaxToken) t.LeadingTrivia.Any(isIf) AndAlso t.LeadingTrivia.Any(isEndIf)) Then
+                    Return False
+                End If
+                Dim segmentTypes As New List(Of VBS.TypeSyntax)
+                Dim segmentLeading As New SyntaxTriviaList
+                Dim statements As New List(Of VBS.ImplementsStatementSyntax)
+                Dim finishSegment As Action(Of SyntaxTriviaList) = Sub(trailing As SyntaxTriviaList)
+                                                                       If segmentTypes.Count > 0 Then
+                                                                           statements.Add(Factory.ImplementsStatement(segmentTypes.ToArray()).WithLeadingTrivia(segmentLeading).WithTrailingTrivia(Factory.TriviaList(VbEolTrivia).AddRange(trailing)))
+                                                                       End If
+                                                                       segmentTypes.Clear()
+                                                                       segmentLeading = New SyntaxTriviaList
+                                                                   End Sub
+                For index As Integer = 0 To baseTypes.Count - 1
+                    If index > 0 Then
+                        Dim separatorTrivia As SyntaxTriviaList = separators(index - 1).LeadingTrivia
+                        If separatorTrivia.Any(isIf) Then
+                            finishSegment(New SyntaxTriviaList)
+                            segmentLeading = separatorTrivia.ConvertTriviaListKeepingDirectives()
+                        ElseIf separatorTrivia.Any(isEndIf) Then
+                            finishSegment(separatorTrivia.ConvertTriviaListKeepingDirectives())
+                        End If
+                    End If
+                    segmentTypes.Add(DirectCast(baseTypes(index).Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia)
+                Next
+                finishSegment(New SyntaxTriviaList)
+                [implements].AddRange(statements)
+                Return statements.Count > 0
+            End Function
+
             Private Sub ConvertBaseList(baseType As CSS.BaseTypeDeclarationSyntax, [inherits] As List(Of VBS.InheritsStatementSyntax), [implements] As List(Of VBS.ImplementsStatementSyntax), ByRef movedFinalTrivia As SyntaxTriviaList, ByRef Optional implementedMembers As ImmutableArray(Of (type As INamedTypeSymbol, members As ImmutableArray(Of ISymbol))) = Nothing)
                 Dim typeSyntaxArray As VBS.TypeSyntax()
                 Dim startImplementsIndex As Integer
@@ -487,6 +534,9 @@ End Function
                         End If
 
                     Case CS.SyntaxKind.StructDeclaration
+                        If Me.TryConvertStructBaseListWithDirectives(baseType, [implements]) Then
+                            Exit Sub
+                        End If
                         typeSyntaxArray = baseType.BaseList?.Types.Select(Function(t As CSS.BaseTypeSyntax) DirectCast(t.Type.Accept(Me), VBS.TypeSyntax)).ToArray()
                         If typeSyntaxArray?.Any Then
                             [implements].Add(Factory.ImplementsStatement(typeSyntaxArray))
@@ -1206,6 +1256,34 @@ End Function
                                             .WithUniqueLeadingTrivia(_vbHeaderLeadingTrivia)
             End Function
 
+            ''' <summary>
+            ''' #if SYSTEM_PRIVATE_CORELIB public #else internal #endif readonly struct S: the directives are put around the statement of the declaration,
+            ''' the branch that is in use is the statement and the others are comments (a conversion with other symbols fills them in), as VB has no
+            ''' directives in the middle of a statement. False when the modifiers have no such group.
+            ''' </summary>
+            Private Shared Function TryGetHeaderDirectives(modifiers As SyntaxTokenList, keyword As SyntaxToken, ByRef before As SyntaxTriviaList, ByRef after As SyntaxTriviaList) As Boolean
+                Dim tokens As List(Of SyntaxToken) = modifiers.Concat({keyword}).ToList()
+                Dim isIf As Func(Of SyntaxTrivia, Boolean) = Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.IfDirectiveTrivia)
+                Dim isEndIf As Func(Of SyntaxTrivia, Boolean) = Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.EndIfDirectiveTrivia)
+                If tokens.Count < 2 OrElse Not tokens(0).LeadingTrivia.Any(isIf) Then
+                    Return False
+                End If
+                Dim ifCount As Integer = tokens.Sum(Function(t As SyntaxToken) t.LeadingTrivia.Where(isIf).Count())
+                Dim endIfCount As Integer = tokens.Sum(Function(t As SyntaxToken) t.LeadingTrivia.Where(isEndIf).Count())
+                ' the group begins before the first token and ends before a later one
+                If ifCount <> endIfCount OrElse tokens(0).LeadingTrivia.Any(isEndIf) Then
+                    Return False
+                End If
+                before = tokens(0).LeadingTrivia.ConvertTriviaListKeepingDirectives()
+                after = New SyntaxTriviaList
+                For index As Integer = 1 To tokens.Count - 1
+                    If tokens(index).LeadingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.IfDirectiveTrivia) OrElse t.IsKind(CS.SyntaxKind.ElseDirectiveTrivia) OrElse t.IsKind(CS.SyntaxKind.ElifDirectiveTrivia) OrElse t.IsKind(CS.SyntaxKind.EndIfDirectiveTrivia)) Then
+                        after = after.AddRange(tokens(index).LeadingTrivia.ConvertTriviaListKeepingDirectives())
+                    End If
+                Next
+                Return after.Any
+            End Function
+
             Public Overrides Function VisitStructDeclaration(node As CSS.StructDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim [inherits] As New List(Of VBS.InheritsStatementSyntax)
                 Dim [implements] As New List(Of VBS.ImplementsStatementSyntax)
@@ -1253,7 +1331,11 @@ End Function
                                                                             Me.GenerateSafeVbToken(node.Identifier, node),
                                                                             typeParameterList
                                                                             ).RestructureAttributesAndModifiers(listOfAttributes.Any, modifiers.Any), VBS.StructureStatementSyntax).WithTrailingEol
-                If droppedModifierTrivia.Count > 0 Then
+                Dim headerBefore As SyntaxTriviaList
+                Dim headerAfter As SyntaxTriviaList
+                If TryGetHeaderDirectives(node.Modifiers, node.Keyword, headerBefore, headerAfter) Then
+                    structureStmt = structureStmt.WithPrependedLeadingTrivia(headerBefore).WithTrailingTrivia(structureStmt.GetTrailingTrivia.AddRange(headerAfter))
+                ElseIf droppedModifierTrivia.Count > 0 Then
                     structureStmt = structureStmt.WithPrependedLeadingTrivia(Factory.TriviaList(droppedModifierTrivia))
                 End If
 
