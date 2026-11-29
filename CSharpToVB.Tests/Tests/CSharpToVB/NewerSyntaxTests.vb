@@ -350,7 +350,7 @@ End Class")
         Public Shared Sub CSharpToVbNullableRef()
             TestConversionCSharpToVisualBasic("#nullable enable
 public class C { public string? F(string? s) => s; }",
-"' TODO: Skipped Null-able Directive enable 
+"' #nullable enable is not used in Visual Basic
 Public Class C
 
     Public Function F(s As String) As String
@@ -20563,7 +20563,7 @@ public class Finder
     }
     public void Use() { var p = GetParent(out _); Console.WriteLine(p); }
 }",
-"' TODO: Skipped Null-able Directive enable 
+"' #nullable enable is not used in Visual Basic
 Imports System.Runtime.InteropServices
 
 Public Class Holder(Of T)

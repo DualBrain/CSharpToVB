@@ -532,7 +532,7 @@ Friend Module SyntaxTriviaListExtensions
                         newTriviaList.Add(Factory.CommentTrivia($"' TODO: Skipped BadDirectiveTrivia"))
                     Case CS.SyntaxKind.NullableDirectiveTrivia
                         Dim nullableDirective As CSS.NullableDirectiveTriviaSyntax = CType(structuredTrivia, CSS.NullableDirectiveTriviaSyntax)
-                        newTriviaList.Add(Factory.CommentTrivia($"' TODO: Skipped Null-able Directive {nullableDirective.SettingToken.Text} {nullableDirective.TargetToken.Text}"))
+                        newTriviaList.Add(Factory.CommentTrivia($"' #nullable {nullableDirective.SettingToken.Text} {nullableDirective.TargetToken.Text}".TrimEnd() & " is not used in Visual Basic"))
                         newTriviaList.AddRange(nullableDirective.TargetToken.TrailingTrivia.ConvertTriviaList())
                         newTriviaList.AddRange(nullableDirective.EndOfDirectiveToken.TrailingTrivia.ConvertTriviaList())
                     Case CS.SyntaxKind.ErrorDirectiveTrivia
