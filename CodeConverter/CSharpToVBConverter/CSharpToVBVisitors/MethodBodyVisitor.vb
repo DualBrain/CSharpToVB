@@ -2143,12 +2143,35 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                             body,
                                                             endBlock)
                 Dim initializer As EqualsValueSyntax = Factory.EqualsValue(lambdaExpression)
-                Dim dimStatement As LocalDeclarationStatementSyntax = FactoryDimStatement(nameToken, asClause, initializer).WithConvertedTrailingTriviaFrom(node).
-                                        WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO Check: Local function was replaced with Lambda"))
+                Dim dimStatement As LocalDeclarationStatementSyntax = FactoryDimStatement(nameToken, asClause, initializer).WithConvertedTrailingTriviaFrom(node)
+                ' only worth a look when the lambda behaves differently: it calls itself, or is used above its declaration
+                If LocalFunctionNeedsCheck(node, localFunctionSymbol) Then
+                    dimStatement = dimStatement.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO Check: Local function was replaced with Lambda"))
+                End If
                 If stmtWithIssues.Equals(node) Then
                     Return Factory.SingletonList(Of StatementSyntax)(dimStatement.WithConvertedTriviaFrom(node))
                 End If
                 Return Factory.SingletonList(Of StatementSyntax)(dimStatement)
+            End Function
+
+            Private Function LocalFunctionNeedsCheck(node As CSS.LocalFunctionStatementSyntax, symbol As IMethodSymbol) As Boolean
+                If symbol Is Nothing OrElse node.Parent Is Nothing Then
+                    Return True
+                End If
+                Dim name As String = node.Identifier.ValueText
+                For Each reference As CSS.IdentifierNameSyntax In node.Parent.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)()
+                    If reference.Identifier.ValueText <> name Then
+                        Continue For
+                    End If
+                    If Not SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(reference).Symbol, symbol) Then
+                        Continue For
+                    End If
+                    ' a call inside itself, or before the declaration
+                    If node.Span.Contains(reference.Span) OrElse reference.SpanStart < node.SpanStart Then
+                        Return True
+                    End If
+                Next
+                Return False
             End Function
 
             Public Overrides Function VisitLockStatement(node As CSS.LockStatementSyntax) As SyntaxList(Of StatementSyntax)

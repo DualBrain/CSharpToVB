@@ -292,7 +292,6 @@ End Class")
 "Public Class C
 
     Public Function F() As Integer
-        ' TODO Check: Local function was replaced with Lambda
         Dim Add As Func(Of Integer, Integer, Integer) = Function(a As Integer, b As Integer) As Integer
                                                             Return a + b
                                                         End Function
@@ -376,7 +375,6 @@ End Structure")
 "Public Class C
 
     Public Function F() As Integer
-        ' TODO Check: Local function was replaced with Lambda
         Dim Sq As Func(Of Integer, Integer) = Function(x As Integer) As Integer
                                                   Return x * x
                                               End Function
@@ -3405,11 +3403,11 @@ public class Sample
 }",
 "Public Class Sample
 
-    ' TODO: Visual Basic does not support the constraint T: Delegate, it was removed.
+    ' Visual Basic can't express the constraint T: Delegate, so it was left out.
     Public Shared Sub Run(Of T)(_value As T)
     End Sub
 
-    ' TODO: Visual Basic does not support the constraint T: Enum, it was removed.
+    ' Visual Basic can't express the constraint T: Enum, so it was left out.
     Public Shared Sub Names(Of T)()
     End Sub
 End Class")
@@ -7859,13 +7857,11 @@ public class C
     End Function
 
     Public Shared Sub Local()
-        ' TODO Check: Local function was replaced with Lambda
         Dim Sq As Func(Of Integer, Integer) = Function(v As Integer) As Integer
                                                   Return v * v
                                               End Function
         Dim arr = Fill(3, Sq)
         Dim c1 = Sq(3)
-        ' TODO Check: Local function was replaced with Lambda
         Dim Inner As Action = Sub()
                                   Console.WriteLine(arr.Length)
                               End Sub
@@ -10575,7 +10571,6 @@ Public Class Program
         Return New __AsyncStream(Of String)(Function(channel2Token As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of String)
                                                 Dim channel2 As New __AsyncStreamEnumerator(Of String)()
                                                 channel2.Start(Async Function() As Task
-                                                                   ' TODO Check: Local function was replaced with Lambda
                                                                    Dim Local As Func(Of IAsyncEnumerable(Of Integer)) = Function() As IAsyncEnumerable(Of Integer)
                                                                                                                             Return New __AsyncStream(Of Integer)(Function(channel3Token As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of Integer)
                                                                                                                                                                      Dim channel3 As New __AsyncStreamEnumerator(Of Integer)()
@@ -17104,7 +17099,6 @@ Public Class Program
             sum += name1 + count1
         Next
 
-        ' TODO Check: Local function was replaced with Lambda
         Dim Local As Func(Of Integer, Integer, Integer) = Function(total3 As Integer, size2 As Integer) As Integer
                                                               Return total3 + size2
                                                           End Function
@@ -17221,7 +17215,6 @@ Public Class Program
         Dim f As Func(Of Integer, Integer) = Function(total1) total1 + Total()
         Dim g As Func(Of Integer, Integer) = Function(size1) size1 + Size
         Dim h As Func(Of Integer, Integer) = Function(limit) limit + Program.limit
-        ' TODO Check: Local function was replaced with Lambda
         Dim Local As Func(Of Integer, Integer) = Function(name1 As Integer) As Integer
                                                      Return name1 + Name().Length
                                                  End Function
@@ -18310,7 +18303,6 @@ Public Class Program
         [next]()
         [next]()
         Console.WriteLine(counter)
-        ' TODO Check: Local function was replaced with Lambda
         Dim Local As Func(Of Integer, Integer) = Function(a1 As Integer) As Integer
                                                      counter += a1
                                                      Return counter
@@ -20772,7 +20764,6 @@ Public Class [Rem]
                 Continue For
             End If
 
-            ' TODO Check: Local function was replaced with Lambda
             Dim Visitor As Func(Of Integer, Boolean) = Function(block As Integer) As Boolean
                                                            Return block = lclNum
                                                        End Function
@@ -20781,7 +20772,6 @@ Public Class [Rem]
                 Continue For
             End If
 
-            ' TODO Check: Local function was replaced with Lambda
             Dim Remove As Func(Of Integer, Boolean) = Function(block As Integer) As Boolean
 
                                                           list1.Remove(block)

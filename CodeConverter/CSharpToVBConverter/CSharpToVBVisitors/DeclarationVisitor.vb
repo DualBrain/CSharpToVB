@@ -1098,7 +1098,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If convertedMethod Is Nothing OrElse Not droppedConstraints.Any Then
                     Return convertedMethod
                 End If
-                Dim todo As SyntaxTriviaList = Factory.TriviaList(Factory.CommentTrivia($"' TODO: Visual Basic does not support the constraint {String.Join(", ", droppedConstraints)}, it was removed."), VbEolTrivia)
+                Dim todo As SyntaxTriviaList = Factory.TriviaList(Factory.CommentTrivia($"' Visual Basic can't express the constraint {String.Join(", ", droppedConstraints)}, so it was left out."), VbEolTrivia)
                 Return convertedMethod.WithPrependedLeadingTrivia(todo)
             End Function
 

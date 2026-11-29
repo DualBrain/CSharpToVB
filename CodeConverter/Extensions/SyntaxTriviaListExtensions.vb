@@ -265,6 +265,10 @@ Friend Module SyntaxTriviaListExtensions
             If directive Is Nothing OrElse Not IsConditionalDirectiveKind(CS.CSharpExtensions.Kind(directive)) Then
                 Continue For
             End If
+            If insideStatement AndAlso directive.GetRelatedDirectives().All(Function(d As CSS.DirectiveTriviaSyntax) d.SpanStart < StatementOf(token).SpanStart) Then
+                ' the whole #if is before the statement, between statements, nothing is in the middle of it
+                Return False
+            End If
             anyDirective = True
             For Each related As CSS.DirectiveTriviaSyntax In directive.GetRelatedDirectives()
                 If insideStatement Then
