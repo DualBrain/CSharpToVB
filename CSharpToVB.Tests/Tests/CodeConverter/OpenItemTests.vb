@@ -18,6 +18,9 @@ Namespace Tests.CodeConverter
             Dim references() As MetadataReference = CSharpReferences(GetType(System.Windows.Forms.Form).Assembly.Location, Nothing).ToArray
             Dim vbSymbols As New List(Of KeyValuePair(Of String, Object))(symbols.Select(Function(s As String) KeyValuePair.Create(Of String, Object)(s, True)))
             Dim result As ConversionResult = ConvertInputRequestWithVariants(request, New DefaultVbOptions, symbols, vbSymbols, references, Nothing, Nothing, alternates)
+            If result.ConvertedCode Is Nothing Then
+                Throw New InvalidOperationException(String.Join(Environment.NewLine, If(result.Exceptions, New List(Of Exception)).Select(Function(e As Exception) e.ToString())))
+            End If
             Return result.ConvertedCode.Replace(vbCrLf, vbLf)
         End Function
 
@@ -92,25 +95,27 @@ public interface I
             AssertParses(vb)
         End Sub
 
-        <Fact(Skip:="a comment between two calls of a chain is lost")>
+        <Fact>
         Public Shared Sub CommentAfterACallBeforeTheNextOneIsKept()
             Dim vb As String = Convert("class B { public B A() => this; public B C() => this; }
 class D { B M() { return new B() // the note
         .A().C(); } }")
-            Assert.Contains("the note", vb, StringComparison.Ordinal)
+            Assert.True(vb.Contains("the note", StringComparison.Ordinal), vb)
             AssertParses(vb)
         End Sub
 
-        <Fact(Skip:="a declarator with a value is moved ahead of one without")>
+        <Fact>
         Public Shared Sub DeclaratorsStayInTheirOrder()
             Dim vb As String = Convert("class C { int A = 2, B; }")
             Assert.True(vb.IndexOf("A As", StringComparison.Ordinal) < vb.IndexOf("B As", StringComparison.Ordinal), vb)
         End Sub
 
-        <Fact(Skip:="a constant byte table property allocates a new array on every read")>
+        <Fact>
         Public Shared Sub ConstantByteTableIsNotAllocatedOnEveryRead()
             Dim vb As String = Convert("using System; class C { static ReadOnlySpan<byte> Table => new byte[] { 1, 2, 3 }; }")
             Assert.DoesNotContain("Return New Byte()", vb, StringComparison.Ordinal)
+            Assert.Contains("Private Shared ReadOnly", vb, StringComparison.Ordinal)
+            AssertParses(vb)
         End Sub
 
         <Fact>

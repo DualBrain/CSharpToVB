@@ -222,15 +222,22 @@ Friend Module VariableDeclarationExtensions
             vbType = DirectCast(typeOrAddressOf, VBS.TypeSyntax)
         End If
         vbType = vbType.AdjustNodeTrivia(separatorFollows:=True)
-        Dim csDeclaratorsWithoutInitializers As New List(Of CSS.VariableDeclaratorSyntax)()
+        ' The names that have no value share a declarator (Dim B, D As Integer), a run of them stays where it is among the others
+        Dim csDeclaratorGroups As New List(Of (Index As Integer, Variables As List(Of CSS.VariableDeclaratorSyntax)))
+        Dim lastWasWithoutInitializer As Boolean = False
         Dim vbDeclarators As New List(Of VBS.VariableDeclaratorSyntax)
 
         For Each variable As CSS.VariableDeclaratorSyntax In variableDeclaration.Variables
             If variable.Initializer Is Nothing Then
-                csDeclaratorsWithoutInitializers.Add(variable.WithAppendedTrailingTrivia(csCollectedCommentTrivia))
+                If Not lastWasWithoutInitializer Then
+                    csDeclaratorGroups.Add((vbDeclarators.Count, New List(Of CSS.VariableDeclaratorSyntax)))
+                End If
+                csDeclaratorGroups(csDeclaratorGroups.Count - 1).Variables.Add(variable.WithAppendedTrailingTrivia(csCollectedCommentTrivia))
+                lastWasWithoutInitializer = True
                 csCollectedCommentTrivia = New SyntaxTriviaList
                 Continue For
             End If
+            lastWasWithoutInitializer = False
             Dim asClause As VBS.AsClauseSyntax = Nothing
             Dim csInitializer As CSS.ImplicitObjectCreationExpressionSyntax = Nothing
             If variableDeclaration.Type.IsKind(CS.SyntaxKind.RefType) Then
@@ -333,9 +340,9 @@ Friend Module VariableDeclarationExtensions
                                             ).WithModifiedNodeTrailingTrivia(separatorFollows:=False)
                             )
         Next
-        If csDeclaratorsWithoutInitializers.Any Then
+        For groupIndex As Integer = csDeclaratorGroups.Count - 1 To 0 Step -1
             Dim modifiedIdentifierList As New List(Of VBS.ModifiedIdentifierSyntax)
-            For Each csVarDeclaration As CSS.VariableDeclaratorSyntax In csDeclaratorsWithoutInitializers
+            For Each csVarDeclaration As CSS.VariableDeclaratorSyntax In csDeclaratorGroups(groupIndex).Variables
                 Dim dTrailingTrivia As SyntaxTriviaList = csVarDeclaration.GetTrailingTrivia
                 If csVarDeclaration.HasTrailingTrivia And dTrailingTrivia.ContainsCommentOrDirectiveTrivia Then
                     csCollectedCommentTrivia = csCollectedCommentTrivia.AddRange(dTrailingTrivia)
@@ -347,9 +354,9 @@ Friend Module VariableDeclarationExtensions
                 modifiedIdentifierList.Add(modifiedIdentifier.WithTrailingTrivia(SpaceTrivia))
             Next
             Dim varDeclarator As VBS.VariableDeclaratorSyntax = Factory.VariableDeclarator(Factory.SeparatedList(modifiedIdentifierList), asClause:=Factory.SimpleAsClause(vbType), initializer:=Nothing)
-            vbDeclarators.Insert(0, varDeclarator.WithTrailingTrivia(csCollectedCommentTrivia.ConvertTriviaList()))
+            vbDeclarators.Insert(csDeclaratorGroups(groupIndex).Index, varDeclarator.WithTrailingTrivia(csCollectedCommentTrivia.ConvertTriviaList()))
             csCollectedCommentTrivia = New SyntaxTriviaList
-        End If
+        Next
         If csCollectedCommentTrivia.Any Then
             Dim finalTrivia As SyntaxTriviaList = csCollectedCommentTrivia.ConvertTriviaList()
             finalTrivia = finalTrivia.AddRange(vbDeclarators.Last.GetTrailingTrivia)

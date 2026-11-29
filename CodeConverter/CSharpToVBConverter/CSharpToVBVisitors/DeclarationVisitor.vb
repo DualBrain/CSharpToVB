@@ -1815,8 +1815,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim asClause As VBS.SimpleAsClauseSyntax = Factory.SimpleAsClause(returnAttributes, typeNode.WithoutTrivia)
                     Dim context As TokenContext = TokenContext.Property
                     Dim localIsModule As Boolean = Me.IsModule OrElse node.Parent.IsKind(CS.SyntaxKind.CompilationUnit)
+                    Dim tableFieldName As String = Nothing
+                    Dim tableValue As VBS.ExpressionSyntax = Nothing
+                    Dim tableType As VBS.TypeSyntax = Nothing
                     If node.ExpressionBody IsNot Nothing Then
                         Dim exprSyntaxNode As VB.VisualBasicSyntaxNode = node.ExpressionBody.Expression.Accept(Me).WithConvertedLeadingTriviaFrom(node.ExpressionBody.Expression)
+                        If Me.IsConstantTable(node) Then
+                            ' a table of constants is one array of the type, not a new one on every read
+                            tableFieldName = Me.FieldKeywordBackingName(node)
+                            tableValue = DirectCast(exprSyntaxNode, VBS.ExpressionSyntax).WithoutTrivia
+                            tableType = _semanticModel.GetTypeInfo(node.ExpressionBody.Expression).Type.ConvertToType.WithoutTrivia
+                            exprSyntaxNode = Factory.IdentifierName(tableFieldName).WithConvertedTriviaFrom(node.ExpressionBody.Expression)
+                        End If
                         Dim statementList As New List(Of VBS.StatementSyntax)
                         Select Case True
                             Case TypeOf exprSyntaxNode Is VBS.ThrowStatementSyntax
@@ -2054,6 +2064,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                      Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia)))
                         GetStatementWithIssues(node).AddMarker(Factory.LocalDeclarationStatement(backingModifiers, backingDeclarators).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=False)
                     End If
+                    If tableFieldName IsNot Nothing Then
+                        Dim tableDeclarators As SeparatedSyntaxList(Of VBS.VariableDeclaratorSyntax) = Factory.SingletonSeparatedList(
+                            Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(tableFieldName)),
+                                                       Factory.SimpleAsClause(tableType.WithLeadingTrivia(SpaceTrivia)),
+                                                       Factory.EqualsValue(tableValue.WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(SpaceTrivia)))
+                        Dim tableModifiers As SyntaxTokenList = If(localIsModule,
+                                                                   Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia), ReadOnlyKeyword.WithTrailingTrivia(SpaceTrivia)),
+                                                                   Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia), SharedKeyword.WithTrailingTrivia(SpaceTrivia), ReadOnlyKeyword.WithTrailingTrivia(SpaceTrivia)))
+                        GetStatementWithIssues(node.ExpressionBody).AddMarker(Factory.LocalDeclarationStatement(tableModifiers, tableDeclarators).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=False)
+                    End If
                     Dim addedLeadingTrivia As New SyntaxTriviaList
                     Select Case stmtList.Count
                         Case 1
@@ -2100,6 +2120,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         _fieldKeywordNames.Pop()
                     End If
                 End Try
+            End Function
+
+            ''' <summary>
+            ''' A static property of a span type that is an array of literals, which is read-only data that is the same on every read.
+            ''' </summary>
+            Private Function IsConstantTable(node As CSS.PropertyDeclarationSyntax) As Boolean
+                If Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) OrElse node.ExpressionBody Is Nothing OrElse node.AccessorList IsNot Nothing Then
+                    Return False
+                End If
+                If Not (TypeOf node.Type Is CSS.GenericNameSyntax AndAlso DirectCast(node.Type, CSS.GenericNameSyntax).Identifier.ValueText = "ReadOnlySpan") Then
+                    Return False
+                End If
+                Dim initializer As CSS.InitializerExpressionSyntax = If(TryCast(node.ExpressionBody.Expression, CSS.ArrayCreationExpressionSyntax)?.Initializer, TryCast(node.ExpressionBody.Expression, CSS.ImplicitArrayCreationExpressionSyntax)?.Initializer)
+                If initializer Is Nothing OrElse initializer.Expressions.Count = 0 Then
+                    Return False
+                End If
+                Return initializer.Expressions.All(Function(e As CSS.ExpressionSyntax) _semanticModel.GetConstantValue(e).HasValue)
             End Function
 
             ''' <summary>

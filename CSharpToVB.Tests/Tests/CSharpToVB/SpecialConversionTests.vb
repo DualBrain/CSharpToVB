@@ -543,7 +543,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod()
-        Dim b As Integer, a = 5
+        Dim a = 5, b As Integer
         Dim tempVar = a
         a += 1
         b = tempVar
@@ -736,7 +736,7 @@ End Class")
 "Class TestClass
 
     Private Sub TestMethod()
-        Dim b As Integer, a = 5
+        Dim a = 5, b As Integer
         Dim tempVar = a
         a += 1
         b = tempVar

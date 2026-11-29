@@ -3232,10 +3232,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim expressionTrailingTrivia As SyntaxTriviaList = expression.GetTrailingTrivia
                 If TypeOf expression Is NewExpressionSyntax AndAlso TypeOf expression IsNot ArrayCreationExpressionSyntax Then
                     Dim expressionWithTrivia As ExpressionSyntax = CType(node.Expression.Accept(Me), ExpressionSyntax)
+                    Dim newName As SimpleNameSyntax = CType(node.Name.Accept(Me), SimpleNameSyntax)
+                    ' a comment between the creation and the next call is above the statement, where it is kept
+                    If Me.TryMoveCommentsAboveStatement(node, node.Expression.GetTrailingTrivia.ConvertTriviaList(), node.OperatorToken.LeadingTrivia.ConvertTriviaList(), node.OperatorToken.TrailingTrivia.ConvertTriviaList(), node.Name.GetLeadingTrivia.ConvertTriviaList()) Then
+                        expressionWithTrivia = expressionWithTrivia.WithoutTrailingTrivia
+                        newName = newName.WithoutLeadingTrivia
+                    End If
                     Return Me.WrapTypedNameIfNecessary(Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression,
                                                                                         expressionWithTrivia.AdjustExpressionTrivia(adjustLeading:=True, directiveNotAllowed:=False),
                                                                                         DotToken,
-                                                                                        CType(node.Name.Accept(Me), SimpleNameSyntax)
+                                                                                        newName
                                                                                         ),
                                                        node).WithConvertedTriviaFrom(node)
                 ElseIf TypeOf expression Is CollectionInitializerSyntax Then
