@@ -41,19 +41,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim expression As VBS.ExpressionSyntax = DirectCast(group.ByExpression.Accept(Me), VBS.ExpressionSyntax)
                     Dim keys As VBS.ExpressionRangeVariableSyntax
                     Dim functionNameToken As SyntaxToken
+                    Dim groupTrailingTrivia As SyntaxTriviaList = Nothing
                     If body.Continuation Is Nothing Then
                         keys = Factory.ExpressionRangeVariable(expression)
                         functionNameToken = Factory.Identifier("Group")
                     Else
                         keys = Factory.ExpressionRangeVariable(nameEquals, expression)
                         functionNameToken = Me.GenerateSafeVbToken(body.Continuation.Identifier, node)
+                        ' what follows the name (the line break) belongs after "Group", not between "g" and "="
+                        groupTrailingTrivia = functionNameToken.TrailingTrivia
+                        functionNameToken = functionNameToken.WithTrailingTrivia(SpaceTrivia)
                     End If
                     Dim aggravationRange As VBS.AggregationRangeVariableSyntax
                     If body.Continuation Is Nothing Then
                         aggravationRange = Factory.AggregationRangeVariable(Factory.FunctionAggregation(functionNameToken))
                     Else
                         ' Into g = Group, g.Key is then just Key
-                        aggravationRange = Factory.AggregationRangeVariable(Factory.VariableNameEquals(Factory.ModifiedIdentifier(functionNameToken)), Factory.GroupAggregation())
+                        aggravationRange = Factory.AggregationRangeVariable(Factory.VariableNameEquals(Factory.ModifiedIdentifier(functionNameToken)), Factory.GroupAggregation().WithTrailingTrivia(groupTrailingTrivia))
                         _groupContinuationNames.Add(body.Continuation.Identifier.ValueText)
                     End If
                     Yield Factory.GroupByClause(Factory.SingletonSeparatedList(items), Factory.SingletonSeparatedList(keys), Factory.SingletonSeparatedList(aggravationRange))
