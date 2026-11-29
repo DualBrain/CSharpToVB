@@ -111,6 +111,7 @@ Public Module ConvertProjectFileUtilities
              "UserSecretsId",
              "UseVSHostingProcess",
              "UseWindowsForms",
+             "MyType",
              "UseWpf",
              "Using",
              "UsingTask",
@@ -215,6 +216,10 @@ Public Module ConvertProjectFileUtilities
             .PreserveWhitespace = True
         }
         xmlDoc.Load(sourceFilePath)
+        If IsLegacyProject(xmlDoc) Then
+            ' an old style project is written as an SDK project for the newest .NET, which is what the rest of this does
+            xmlDoc = ConvertLegacyProject(xmlDoc, sourceFilePath, NewestInstalledFramework())
+        End If
         Dim root As XmlNode
         Dim isDocument As Boolean
         If xmlDoc.DocumentElement IsNot Nothing AndAlso xmlDoc.DocumentElement.Name.Equals("Project", StringComparison.OrdinalIgnoreCase) Then
@@ -534,6 +539,14 @@ Public Module ConvertProjectFileUtilities
             newChild = xmlDoc.CreateElement("OptionStrict")
             newChild.AppendChild(xmlDoc.CreateTextNode("Off"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
+            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+        End If
+        If isProjectConversion AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//UseWindowsForms") IsNot Nothing Then
+            ' The designer hooks events up with AddHandler, which works, but the WinForms analyzers (WFO3011, WFO3012) insist on
+            ' WithEvents and Handles; CA1416 asks for the Windows platform attribute that GenerateAssemblyInfo=false does not write.
+            Dim noWarn As XmlNode = xmlDoc.CreateElement("NoWarn")
+            noWarn.AppendChild(xmlDoc.CreateTextNode("$(NoWarn);WFO3011;WFO3012;CA1416"))
+            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(noWarn)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If
         If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then

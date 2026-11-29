@@ -133,7 +133,7 @@ Public Module ProcessProjectUtilities
                 Dim statusPrefix As String = $"{processedProjects} of {totalProjects} projects, {framework.Value}"
                 If mainForm.ProgressTitleBase Is Nothing Then mainForm.StatusStripCurrentFileName.Text = statusPrefix
                 If framework.IsFirst Then
-                    mainForm.Summary.AddProject(currentProject.Name, framework.Value, results.TargetFrameworks.ToList())
+                    mainForm.Summary.AddProject(currentProject.Name, framework.Value, results.TargetFrameworks.ToList(), LegacyProjectTarget(currentProject.FilePath))
                 End If
                 If mainForm.ProgressTitleBase IsNot Nothing AndAlso framework.IsFirst Then
                     mainForm.ProgressProjectNumber += 1

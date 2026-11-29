@@ -879,7 +879,7 @@ Partial Public Class Form1
                 Me.StatusStripCurrentFileName.Text = $"{copied:N0} files were copied to {targetFolder}"
             End If
             If actions.OpenFolder AndAlso Directory.Exists(targetFolder) Then
-                Process.Start("explorer.exe", $"/root,{targetFolder}")
+                OpenTargetFolder(targetFolder)
             End If
         Finally
             outcome.Discard()

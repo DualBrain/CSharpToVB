@@ -183,18 +183,23 @@ Public Module ConvertSolutionFileUtilities
         Dim sb As New StringBuilder
         Using sr As New StreamReader(solutionFilePath)
             ' Process File header
-            Dim currentLine As String
-            For Each headerLine As String In s_headerLines
-                currentLine = GetNextTextLine(sr)
-                If String.IsNullOrEmpty(currentLine) OrElse Not currentLine?.StartsWith(headerLine, StringComparison.Ordinal) Then
-                    Throw New Exception($"Error: Invalid solution header line '{currentLine}' does not start with '{headerLine}', while converting '{solutionFilePath}'")
-                End If
+            Dim currentLine As String = GetNextTextLine(sr)
+            If String.IsNullOrEmpty(currentLine) OrElse Not currentLine.StartsWith(s_headerLines(0), StringComparison.Ordinal) Then
+                Throw New Exception($"Error: Invalid solution header line '{currentLine}' does not start with '{s_headerLines(0)}', while converting '{solutionFilePath}'")
+            End If
+            sb.AppendLine(currentLine)
+            ' The lines after it say which Visual Studio wrote the file: older ones have only "# Visual Studio 2010" (or "# Visual Studio 14"),
+            ' newer ones have more. They are all kept as they are, the first line that is none of them begins the body.
+            currentLine = GetNextTextLine(sr)
+            While currentLine IsNot Nothing AndAlso (currentLine.StartsWith("#", StringComparison.Ordinal) OrElse
+                                                     currentLine.StartsWith("VisualStudioVersion", StringComparison.Ordinal) OrElse
+                                                     currentLine.StartsWith("MinimumVisualStudioVersion", StringComparison.Ordinal))
                 sb.AppendLine(currentLine)
-            Next
+                currentLine = GetNextTextLine(sr)
+            End While
             ' Process File body
             '   Process Projects
             Dim projectsGuidMap As New Dictionary(Of String, String)
-            currentLine = GetNextTextLine(sr)
             If currentLine Is Nothing Then
                 Throw New IOException($"Premature EOF in solution file '{solutionFilePath}'")
             End If

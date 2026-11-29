@@ -1253,7 +1253,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.AncestorsAndSelf().OfType(Of CSS.UsingDirectiveSyntax).Any Then
                     Return Factory.QualifiedName(DirectCast(left, VBS.NameSyntax), CType(right, VBS.SimpleNameSyntax))
                 End If
-                If left.ToString = "System" AndAlso Not _originalRequest.IsProjectConversion AndAlso Not Me.IsHiddenBySourceName(node) Then
+                ' Windows.Forms.Button does not resolve in a project (Windows is not found through the System import), so System.Windows keeps its System
+                If left.ToString = "System" AndAlso Not _originalRequest.IsProjectConversion AndAlso Not Me.IsHiddenBySourceName(node) AndAlso
+                   Not (node.Right.ToString = "Windows" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is INamespaceSymbol) Then
                     If TypeOf right Is VBS.NameSyntax Then
                         Return Me.WrapTypedNameIfNecessary(CType(right, VBS.ExpressionSyntax), node)
                     Else

@@ -113,5 +113,8 @@
     <Setting Name="FrameworkUpgrade" Type="System.String" Scope="User">
       <Value Profile="(Default)">Keep</Value>
     </Setting>
+    <Setting Name="OpenTargetWith" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Explorer</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

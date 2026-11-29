@@ -471,6 +471,18 @@ Namespace My
                 Me("FrameworkUpgrade") = value
             End Set
         End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("Explorer")>  _
+        Public Property OpenTargetWith() As String
+            Get
+                Return CType(Me("OpenTargetWith"),String)
+            End Get
+            Set
+                Me("OpenTargetWith") = value
+            End Set
+        End Property
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _

@@ -474,9 +474,86 @@ Friend Module ConversionReport
             dialog.ShowDialog(mainForm)
         End Using
         If ownActions AndAlso actions.OpenFolder AndAlso Not String.IsNullOrEmpty(actions.TargetFolder) AndAlso Directory.Exists(actions.TargetFolder) Then
-            Process.Start("explorer.exe", $"/root,{actions.TargetFolder}")
+            OpenTargetFolder(actions.TargetFolder)
         End If
     End Sub
+
+End Module
+
+Friend Module TargetFolderLauncher
+
+    ''' <summary>What the converted folder is opened with, as the preferences say: File Explorer, Visual Studio Code or a terminal.</summary>
+    Friend Function OpenTargetName() As String
+        Select Case My.Settings.OpenTargetWith
+            Case "VSCode"
+                Return "Visual Studio Code"
+            Case "Terminal"
+                Return "a terminal"
+            Case Else
+                Return "File Explorer"
+        End Select
+    End Function
+
+    ''' <summary>
+    ''' Opens the converted folder with what the preferences say. When that can't be started the File Explorer is used,
+    ''' and the user is told.
+    ''' </summary>
+    Friend Sub OpenTargetFolder(folder As String)
+        Dim started As Boolean = True
+        Select Case My.Settings.OpenTargetWith
+            Case "VSCode"
+                started = LaunchVsCode(folder)
+            Case "Terminal"
+                started = LaunchTerminal(folder)
+        End Select
+        If Not started Then
+            ThemedMsgBox($"{OpenTargetName()} could not be started, the folder is shown in File Explorer instead. The choice is in the Preferences.", MsgBoxStyle.Information, "Open the converted folder")
+        ElseIf My.Settings.OpenTargetWith = "VSCode" OrElse My.Settings.OpenTargetWith = "Terminal" Then
+            Return
+        End If
+        Process.Start("explorer.exe", $"/root,{folder}")
+    End Sub
+
+    ''' <summary>
+    ''' A terminal in the folder: Windows Terminal where there is one, otherwise a console window.
+    ''' </summary>
+    Friend Function LaunchTerminal(folder As String) As Boolean
+        Try
+            Dim q As String = ChrW(34)
+            Try
+                Process.Start(New ProcessStartInfo("wt.exe", $"-d {q}{folder}{q}") With {.UseShellExecute = True})
+                Return True
+            Catch ex As System.ComponentModel.Win32Exception
+                ' no Windows Terminal
+            End Try
+            Process.Start(New ProcessStartInfo("cmd.exe") With {.UseShellExecute = True, .WorkingDirectory = folder})
+            Return True
+        Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Opens a folder in Visual Studio Code: the program itself where it is usually installed, otherwise the code command.
+    ''' </summary>
+    Friend Function LaunchVsCode(folder As String) As Boolean
+        Try
+            Dim q As String = ChrW(34)
+            Dim candidates As String() = {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Microsoft VS Code", "Code.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft VS Code", "Code.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft VS Code", "Code.exe")}
+            Dim exe As String = candidates.FirstOrDefault(Function(c As String) File.Exists(c))
+            If exe IsNot Nothing Then
+                Process.Start(New ProcessStartInfo(exe, $"{q}{folder}{q}") With {.UseShellExecute = False})
+                Return True
+            End If
+            Process.Start(New ProcessStartInfo("cmd.exe", $"/c code {q}{folder}{q}") With {.UseShellExecute = False, .CreateNoWindow = True})
+            Return True
+        Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException
+            Return False
+        End Try
+    End Function
 
 End Module
 
@@ -500,7 +577,7 @@ Friend NotInheritable Class ReportActions
     ''' <summary>The icon of the report.</summary>
     Friend Property Severity As ReportSeverity
 
-    ''' <summary>The folder to show in the file explorer; Nothing when there is none.</summary>
+    ''' <summary>The folder to open once the report is closed (with what the preferences say); Nothing when there is none.</summary>
     Friend Property TargetFolder As String
 
     ''' <summary>The result waits, and can be copied to the target folder anyway.</summary>
@@ -509,7 +586,7 @@ Friend NotInheritable Class ReportActions
     ''' <summary>Chosen: copy what could be converted anyway.</summary>
     Friend Property ExportAnyway As Boolean
 
-    ''' <summary>Chosen: show the target folder in the file explorer.</summary>
+    ''' <summary>Chosen: open the target folder.</summary>
     Friend Property OpenFolder As Boolean
 
 End Class
@@ -609,7 +686,7 @@ Friend NotInheritable Class ReportDialog
                 choices.Controls.Add(_exportAnyway)
             End If
             If Not String.IsNullOrEmpty(actions.TargetFolder) Then
-                _openFolder = New CheckBox With {.Text = "Show the target folder in the file explorer", .AutoSize = True, .Margin = New Padding(0)}
+                _openFolder = New CheckBox With {.Text = $"Open the target folder in {OpenTargetName()}", .AutoSize = True, .Margin = New Padding(0)}
                 ' it is the choice of the user: the result is what is looked at first, the folder is for later
                 _openFolder.Checked = False
                 AddHandler _openFolder.CheckedChanged, AddressOf Me.ChoicesChanged
@@ -723,6 +800,9 @@ Friend NotInheritable Class ConversionSummary
     ''' <summary>The files that were met again, for another project, after they were converted.</summary>
     Friend ReadOnly SharedFiles As New List(Of String)
 
+    ''' <summary>The files that were left alone (empty, generated code), which are not converted and not expected in the result.</summary>
+    Friend ReadOnly SkippedFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
     ''' <summary>Files in bin and obj folders, which are build output and are not copied.</summary>
     Friend BuildOutputSkipped As Integer
 
@@ -743,6 +823,7 @@ Friend NotInheritable Class ConversionSummary
         Me.WrittenFiles.Clear()
         Me.ConvertedFiles.Clear()
         Me.SharedFiles.Clear()
+        Me.SkippedFiles.Clear()
         Me.BuildOutputSkipped = 0
         Me.OutsideSkipped = 0
         Me.AuthorTodos.Clear()
@@ -780,7 +861,7 @@ Friend NotInheritable Class ConversionSummary
     End Sub
 
     ''' <summary>Notes the framework a project is converted as, why that one, and whether its framework is upgraded.</summary>
-    Friend Sub AddProject(name As String, framework As String, allFrameworks As IReadOnlyList(Of String))
+    Friend Sub AddProject(name As String, framework As String, allFrameworks As IReadOnlyList(Of String), Optional legacyTarget As String = Nothing)
         Dim all As List(Of String) = allFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).ToList()
         Dim others As List(Of String) = all.Where(Function(f As String) Not f.Equals(framework, StringComparison.OrdinalIgnoreCase)).ToList()
         Dim choice As String = "the only framework"
@@ -800,6 +881,10 @@ Friend NotInheritable Class ConversionSummary
             If Not after.Equals(before, StringComparison.OrdinalIgnoreCase) Then
                 upgraded = after
             End If
+        End If
+        If legacyTarget IsNot Nothing Then
+            ' an old style project is written for the newest .NET, whatever the setting
+            upgraded = legacyTarget
         End If
         Me.Projects.Add(New ProjectNote With {.Name = name, .Framework = framework, .Choice = choice, .Others = others, .UpgradedTo = upgraded})
     End Sub
