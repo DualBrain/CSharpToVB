@@ -153,4 +153,123 @@ Friend Module TargetFrameworkUtilities
         Return sOutput.SplitLines
     End Function
 
+    ''' <summary>
+    ''' The symbols the SDK defines for a target framework, which is what decides the branches of the #if directives
+    ''' (NET6_0, NET6_0_OR_GREATER, NETCOREAPP3_1_OR_GREATER, NETSTANDARD2_0 and so on), plus the name as it is written
+    ''' in the project file.
+    ''' </summary>
+    Friend Function FrameworkSymbols(framework As String) As List(Of String)
+        Dim symbols As New List(Of String)
+        If String.IsNullOrWhiteSpace(framework) Then
+            Return symbols
+        End If
+        Dim name As String = framework.Trim()
+        symbols.Add(name)
+        ' a platform such as net6.0-windows adds its own symbols, the framework itself is what the rest is about
+        Dim dash As Integer = name.IndexOf("-"c)
+        If dash > 0 Then
+            Dim platform As String = name.Substring(dash + 1)
+            Dim platformName As String = New String(platform.TakeWhile(Function(c As Char) Char.IsLetter(c)).ToArray()).ToUpperInvariant()
+            If platformName.Length > 0 Then
+                symbols.Add(platformName)
+            End If
+            name = name.Substring(0, dash)
+        End If
+        Dim modern As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(name, "^net(?<major>\d+)\.(?<minor>\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        Dim core As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(name, "^netcoreapp(?<major>\d+)\.(?<minor>\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        Dim standard As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(name, "^netstandard(?<major>\d+)\.(?<minor>\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        Dim classic As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(name, "^net(?<digits>\d{2,3})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        If modern.Success AndAlso CInt(modern.Groups("major").Value) >= 5 Then
+            Dim major As Integer = CInt(modern.Groups("major").Value)
+            Dim minor As Integer = CInt(modern.Groups("minor").Value)
+            symbols.Add("NET")
+            symbols.Add("NETCOREAPP")
+            For m As Integer = 5 To major
+                For n As Integer = 0 To If(m = major, minor, 0)
+                    symbols.Add($"NET{m}_{n}_OR_GREATER")
+                Next
+            Next
+            symbols.Add($"NET{major}_{minor}")
+            symbols.AddRange({"NETCOREAPP3_1_OR_GREATER", "NETCOREAPP3_0_OR_GREATER", "NETCOREAPP2_2_OR_GREATER", "NETCOREAPP2_1_OR_GREATER", "NETCOREAPP2_0_OR_GREATER", "NETCOREAPP1_1_OR_GREATER", "NETCOREAPP1_0_OR_GREATER"})
+        ElseIf core.Success Then
+            Dim major As Integer = CInt(core.Groups("major").Value)
+            Dim minor As Integer = CInt(core.Groups("minor").Value)
+            symbols.Add("NETCOREAPP")
+            symbols.Add($"NETCOREAPP{major}_{minor}")
+            For m As Integer = 1 To major
+                For n As Integer = 0 To If(m = major, minor, 3)
+                    symbols.Add($"NETCOREAPP{m}_{n}_OR_GREATER")
+                Next
+            Next
+        ElseIf standard.Success Then
+            Dim major As Integer = CInt(standard.Groups("major").Value)
+            Dim minor As Integer = CInt(standard.Groups("minor").Value)
+            symbols.Add("NETSTANDARD")
+            symbols.Add($"NETSTANDARD{major}_{minor}")
+            For m As Integer = 1 To major
+                For n As Integer = 0 To If(m = major, minor, If(m = 1, 6, 0))
+                    symbols.Add($"NETSTANDARD{m}_{n}_OR_GREATER")
+                Next
+            Next
+        ElseIf classic.Success Then
+            Dim digits As String = classic.Groups("digits").Value
+            Dim version As Integer = CInt(digits.PadRight(3, "0"c))
+            symbols.Add("NETFRAMEWORK")
+            symbols.Add($"NET{digits}")
+            For Each known As String In {"20", "35", "40", "45", "451", "452", "46", "461", "462", "47", "471", "472", "48", "481"}
+                If CInt(known.PadRight(3, "0"c)) <= version Then
+                    symbols.Add($"NET{known}_OR_GREATER")
+                End If
+            Next
+        Else
+            symbols.Add(FrameworkNameToConstant(name))
+        End If
+        Return symbols.Distinct(StringComparer.Ordinal).ToList()
+    End Function
+
+    ''' <summary>
+    ''' The newest .NET (5 and later) that is installed, for example net10.0.
+    ''' </summary>
+    Friend Function NewestInstalledFramework() As String
+        Dim best As (Major As Integer, Minor As Integer) = (0, 0)
+        Try
+            For Each version As String In GetAllCoreVersions()
+                Dim match As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(version, "^NET(?<major>\d+)_(?<minor>\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                If match.Success Then
+                    Dim candidate As (Major As Integer, Minor As Integer) = (CInt(match.Groups("major").Value), CInt(match.Groups("minor").Value))
+                    If candidate.Major > best.Major OrElse (candidate.Major = best.Major AndAlso candidate.Minor > best.Minor) Then
+                        best = candidate
+                    End If
+                End If
+            Next
+        Catch ex As Exception
+            ' no SDK list is available
+        End Try
+        If best.Major < 5 Then
+            Return "net10.0"
+        End If
+        Return $"net{best.Major}.{best.Minor}"
+    End Function
+
+    ''' <summary>
+    ''' Moves the .NET Core and .NET 5 and later entries of a target framework list to <paramref name="newest"/>, for
+    ''' example net6.0;netstandard2.1;netstandard2.0 becomes net10.0;netstandard2.1;netstandard2.0. .NET Standard and
+    ''' .NET Framework are left as they are, the project may be there for something that still needs them.
+    ''' </summary>
+    Friend Function UpgradeFrameworkList(frameworks As String, newest As String) As String
+        Dim result As New List(Of String)
+        For Each entry As String In frameworks.Split(";"c)
+            Dim trimmed As String = entry.Trim()
+            Dim modern As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(trimmed, "^(?<name>net\d+\.\d+|netcoreapp\d+\.\d+)(?<platform>-.*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            Dim upgraded As String = trimmed
+            If modern.Success AndAlso (modern.Groups("name").Value.StartsWith("netcoreapp", StringComparison.OrdinalIgnoreCase) OrElse CInt(System.Text.RegularExpressions.Regex.Match(modern.Groups("name").Value, "\d+").Value) >= 5) Then
+                upgraded = newest & modern.Groups("platform").Value
+            End If
+            If Not result.Contains(upgraded, StringComparer.OrdinalIgnoreCase) Then
+                result.Add(upgraded)
+            End If
+        Next
+        Return String.Join(";", result)
+    End Function
+
 End Module

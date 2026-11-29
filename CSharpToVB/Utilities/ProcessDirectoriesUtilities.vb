@@ -131,10 +131,6 @@ Public Module ProcessDirectoriesUtilities
         If mainForm Is Nothing Then
             Exit Sub
         End If
-        If stopButtonVisible Then
-            mainForm.LabelErrorCount.Text = $"Number of Errors:"
-
-        End If
         If mainForm.ProgressPanel1 IsNot Nothing Then
             If stopButtonVisible Then
                 If Not mainForm.ProgressPanel1.IsBusy Then
@@ -148,7 +144,12 @@ Public Module ProcessDirectoriesUtilities
         End If
         Dim enableControl As Boolean = Not stopButtonVisible
         mainForm.ConversionInput.ReadOnly = Not enableControl
+        ' the window waits: the menus, the editors (they keep their normal look, they only stop taking input, drops and
+        ' their context menu) and the find bar, only the progress panel (with Abort) and the title bar stay usable
+        mainForm.MenuStrip1.Enabled = enableControl
         mainForm.MenuFile.Enabled = enableControl
+        mainForm.ConversionOutput.ReadOnly = Not enableControl
+        mainForm.TSFindToolStrip.Enabled = enableControl
         LocalUseWaitCursor(mainForm:=mainForm, waitCursorEnable:=stopButtonVisible)
     End Sub
 

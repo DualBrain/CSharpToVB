@@ -104,7 +104,6 @@ Public Module ColorizeSupport
     Friend Sub Compile_Colorize(mainForm As Form1, textToCompile As String, vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)))
         Dim compileResult As (Success As Boolean, EmitResult As EmitResult) = CompileVisualBasicString(textToCompile, vbPreprocessorSymbols, DiagnosticSeverity.Error, mainForm._resultOfConversion)
 
-        mainForm.LabelErrorCount.Text = $"Number of Errors:  {mainForm._resultOfConversion.GetFilteredListOfFailures().Count}"
         If compileResult.Success AndAlso compileResult.EmitResult.Success Then
             Colorize(mainForm, GetClassifiedRanges(textToCompile, LanguageNames.VisualBasic).ToList(), mainForm.ConversionOutput, textToCompile.SplitLines.Length)
             mainForm.ConversionOutput.Select(0, 0)

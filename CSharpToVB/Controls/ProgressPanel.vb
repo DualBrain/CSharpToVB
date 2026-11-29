@@ -17,6 +17,8 @@ Public Class ProgressPanel
 
     Private ReadOnly _titleLabel As New Label
     Private ReadOnly _statusLabel As New Label
+    Private ReadOnly _passLabel As New Label
+    Private _passText As String = ""
     Private ReadOnly _progressBar As New ProgressBar
     Private ReadOnly _detailLabel As New Label
     Private ReadOnly _elapsedLabel As New Label
@@ -59,6 +61,12 @@ Public Class ProgressPanel
         _statusLabel.SetBounds(16, 46, 526, 22)
         _statusLabel.UseMnemonic = False
 
+        ' the pass of a file that is converted more than once, after the name of the file
+        _passLabel.AutoSize = True
+        _passLabel.ForeColor = SystemColors.HotTrack
+        _passLabel.UseMnemonic = False
+        _passLabel.Visible = False
+
         _progressBar.SetBounds(16, 76, 526, 22)
         _progressBar.Style = ProgressBarStyle.Marquee
 
@@ -73,7 +81,7 @@ Public Class ProgressPanel
         _abortButton.Text = "Abort"
         _abortButton.UseVisualStyleBackColor = True
 
-        Me.Controls.AddRange({_titleLabel, _statusLabel, _progressBar, _detailLabel, _elapsedLabel, _abortButton})
+        Me.Controls.AddRange({_titleLabel, _statusLabel, _passLabel, _progressBar, _detailLabel, _elapsedLabel, _abortButton})
 
         _showTimer.Interval = ShowDelayMilliseconds
         _tickTimer.Interval = 500
@@ -122,6 +130,7 @@ Public Class ProgressPanel
     Public Sub Begin()
         _IsBusy = True
         _fullStatus = ""
+        _passText = ""
         _progressText = ""
         _hasOverallProgress = False
         _statusLabel.Text = ""
@@ -151,7 +160,17 @@ Public Class ProgressPanel
     ''' <summary>
     ''' Says what is being done right now, such as the file that is being converted.
     ''' </summary>
+    ''' <summary>
+    ''' Tells that the file is converted more than once, for example for each framework of a project: shows (pass 2 of 3)
+    ''' after the name of the file. It goes away when the next file is shown.
+    ''' </summary>
+    Public Sub SetPass(current As Integer, total As Integer)
+        _passText = If(total > 1, $"(pass {current} of {total})", "")
+        Me.FitStatus()
+    End Sub
+
     Public Sub SetStatus(text As String)
+        _passText = ""
         _fullStatus = If(text, "")
         Me.FitStatus()
     End Sub
@@ -213,6 +232,10 @@ Public Class ProgressPanel
     Private Sub FitStatus()
         Dim text As String = _fullStatus
         Dim width As Integer = _statusLabel.Width
+        Dim gap As Integer = TextRenderer.MeasureText(" ", _statusLabel.Font).Width
+        If _passText.Length > 0 Then
+            width -= TextRenderer.MeasureText(_passText, _statusLabel.Font).Width + gap
+        End If
         If text.Length > 0 AndAlso TextRenderer.MeasureText(text, _statusLabel.Font).Width > width Then
             Dim start As Integer = 1
             Do While start < text.Length AndAlso TextRenderer.MeasureText("..." & text.Substring(start), _statusLabel.Font).Width > width
@@ -221,6 +244,12 @@ Public Class ProgressPanel
             text = "..." & text.Substring(Math.Min(start, text.Length - 1))
         End If
         _statusLabel.Text = text
+        _passLabel.Visible = _passText.Length > 0
+        If _passText.Length > 0 Then
+            _passLabel.Text = _passText
+            _passLabel.Font = _statusLabel.Font
+            _passLabel.Location = New Point(_statusLabel.Left + TextRenderer.MeasureText(text, _statusLabel.Font).Width + gap, _statusLabel.Top)
+        End If
     End Sub
 
     Private Sub CenterInParent()

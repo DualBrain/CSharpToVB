@@ -161,7 +161,7 @@ Friend NotInheritable Class MessageDialog
     ''' <summary>
     ''' A green disc with a white check mark.
     ''' </summary>
-    Private Shared Function CreateSuccessImage(size As Integer) As Bitmap
+    Friend Shared Function CreateSuccessImage(size As Integer) As Bitmap
         Dim image As New Bitmap(size, size)
         Using g As Graphics = Graphics.FromImage(image)
             g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
@@ -173,6 +173,31 @@ Friend NotInheritable Class MessageDialog
                 pen.EndCap = Drawing2D.LineCap.Round
                 pen.LineJoin = Drawing2D.LineJoin.Round
                 g.DrawLines(pen, {New PointF(size * 0.27!, size * 0.52!), New PointF(size * 0.43!, size * 0.68!), New PointF(size * 0.74!, size * 0.34!)})
+            End Using
+        End Using
+        Return image
+    End Function
+
+    ''' <summary>
+    ''' A red disc with a white cross (serious trouble), or an amber disc with a white exclamation mark (something to look at).
+    ''' </summary>
+    Friend Shared Function CreateTroubleImage(size As Integer, serious As Boolean) As Bitmap
+        Dim image As New Bitmap(size, size)
+        Using g As Graphics = Graphics.FromImage(image)
+            g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
+            Using disc As New SolidBrush(If(serious, Color.FromArgb(&HD1, &H34, &H38), Color.FromArgb(&HE0, &H9A, &H1B)))
+                g.FillEllipse(disc, 1, 1, size - 3, size - 3)
+            End Using
+            Using pen As New Pen(Color.White, size / 9.0!)
+                pen.StartCap = Drawing2D.LineCap.Round
+                pen.EndCap = Drawing2D.LineCap.Round
+                If serious Then
+                    g.DrawLine(pen, size * 0.32!, size * 0.32!, size * 0.68!, size * 0.68!)
+                    g.DrawLine(pen, size * 0.68!, size * 0.32!, size * 0.32!, size * 0.68!)
+                Else
+                    g.DrawLine(pen, size * 0.5!, size * 0.25!, size * 0.5!, size * 0.55!)
+                    g.DrawLine(pen, size * 0.5!, size * 0.72!, size * 0.5!, size * 0.72!)
+                End If
             End Using
         End Using
         Return image

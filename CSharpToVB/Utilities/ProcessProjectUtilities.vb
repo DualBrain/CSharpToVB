@@ -31,44 +31,25 @@ Public Module ProcessProjectUtilities
     End Function
 
     ''' <summary>
-    ''' Newest first: a modern .NET, then .NET Core, .NET Standard and last .NET Framework.
-    ''' </summary>
-    Private Function FrameworkRank(framework As String) As Integer
-        Dim match As Match = Regex.Match(framework, "^net(?<major>\d+)\.(?<minor>\d+)", RegexOptions.IgnoreCase)
-        If match.Success Then
-            Return 4000 + CInt(match.Groups("major").Value) * 10 + CInt(match.Groups("minor").Value)
-        End If
-        match = Regex.Match(framework, "^netcoreapp(?<major>\d+)\.(?<minor>\d+)", RegexOptions.IgnoreCase)
-        If match.Success Then
-            Return 3000 + CInt(match.Groups("major").Value) * 10 + CInt(match.Groups("minor").Value)
-        End If
-        match = Regex.Match(framework, "^netstandard(?<major>\d+)\.(?<minor>\d+)", RegexOptions.IgnoreCase)
-        If match.Success Then
-            Return 2000 + CInt(match.Groups("major").Value) * 10 + CInt(match.Groups("minor").Value)
-        End If
-        match = Regex.Match(framework, "^net(?<digits>\d+)$", RegexOptions.IgnoreCase)
-        If match.Success Then
-            Return 1000 + CInt(match.Groups("digits").Value)
-        End If
-        Return 0
-    End Function
-
-    ''' <summary>
-    ''' The framework to convert a project for. A project that targets several is asked about once per conversion,
-    ''' the answer is used for the other projects that target it too.
+    ''' The framework to convert a project for. A project that targets several gets the first one listed, unless the
+    ''' preferences ask for a choice: that is asked once per conversion, the answer is used for the other projects that target it too.
     ''' </summary>
     ''' <param name="projectFile">The project, so that the question says what it is about.</param>
     <Extension>
     Friend Function GetFrameworks(mainForm As Form1, targetFrameworks As List(Of String), Optional projectFile As String = Nothing) As List(Of String)
         ' The analyzer can report an empty entry (the outer build of a multi-targeted project); it can't be chosen.
-        targetFrameworks = targetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).Distinct().
-                                            OrderByDescending(Function(f As String) FrameworkRank(f)).ThenBy(Function(f As String) f, StringComparer.OrdinalIgnoreCase).ToList()
+        ' The order is the one of the project file, the author's.
+        targetFrameworks = targetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).Distinct().ToList()
         Select Case targetFrameworks.Count
             Case 0
                 Return New List(Of String)
             Case 1
                 Return New List(Of String)({targetFrameworks(0)})
             Case Else
+                If Not My.Settings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
+                    ' automatic: the first one listed is the primary
+                    Return New List(Of String)({targetFrameworks(0)})
+                End If
                 Dim remembered As String = targetFrameworks.FirstOrDefault(Function(f As String) f.Equals(mainForm.FrameworkChoice, StringComparison.OrdinalIgnoreCase))
                 If remembered IsNot Nothing Then
                     Return New List(Of String)({remembered})
@@ -77,7 +58,7 @@ Public Module ProcessProjectUtilities
                 Dim chosen As String = ThemedChoice(
                     $"{projectName} targets several frameworks. The converted project keeps all of them, but its code is converted for one, the primary. " &
                     "The primary decides which branches of the #if directives (NET6_0 and so on) are converted, the others are left as comments." & vbCrLf & vbCrLf &
-                    "The newest is selected. Your pick is used as the primary for the other projects of this conversion that target it too.",
+                    "The first one listed in the project is selected. Your pick is used as the primary for the other projects of this conversion that target it too.",
                     "Select the primary framework",
                     targetFrameworks)
                 If chosen IsNot Nothing Then
@@ -149,6 +130,9 @@ Public Module ProcessProjectUtilities
                 Dim currentProject As Project = workspace.CurrentSolution.Projects(0)
                 Dim statusPrefix As String = $"{processedProjects} of {totalProjects} projects, {framework.Value}"
                 If mainForm.ProgressTitleBase Is Nothing Then mainForm.StatusStripCurrentFileName.Text = statusPrefix
+                If framework.IsFirst Then
+                    mainForm.Summary.AddProject(currentProject.Name, framework.Value, results.TargetFrameworks.ToList())
+                End If
                 If mainForm.ProgressTitleBase IsNot Nothing AndAlso framework.IsFirst Then
                     mainForm.ProgressProjectNumber += 1
                     mainForm.ProgressPanel1.Title = $"{mainForm.ProgressTitleBase}: project {Math.Min(mainForm.ProgressProjectNumber, mainForm.ProgressProjectCount)} of {mainForm.ProgressProjectCount}..."
@@ -161,7 +145,8 @@ Public Module ProcessProjectUtilities
                                                 solutionRoot,
                                                 framework.Value,
                                                 csReferences,
-                                                statusPrefix
+                                                statusPrefix,
+                                                results.TargetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f) AndAlso Not f.Equals(framework.Value, StringComparison.OrdinalIgnoreCase)).ToList()
                                                )
                 Dim projectToBeAdd As String = ConvertProjectFile(currentProject.FilePath, solutionRoot, isProjectConversion:=True)
                 If projectToBeAdd.Length > 0 AndAlso Not projectsToBeAdd.Contains(projectToBeAdd) Then
@@ -190,20 +175,19 @@ Public Module ProcessProjectUtilities
     ''' <param name="framework"></param>
     ''' <returns>False if failed</returns>
     ''' <param name="references"></param>
-    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String) As Task(Of Boolean)
+    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String, Optional otherFrameworks As List(Of String) = Nothing) As Task(Of Boolean)
         If mainForm._cancellationTokenSource.IsCancellationRequested Then
             Return False
         End If
         Dim filesProcessed As Integer = 0
         Dim totalFilesToProcess As Integer = currentProject.Documents.Count
-        Dim convertedFramework As String = FrameworkNameToConstant(framework)
-        Dim csPreprocessorSymbols As New List(Of String) From {framework, convertedFramework}
+        ' the symbols the SDK defines for the framework: NET6_0, NET6_0_OR_GREATER, NETCOREAPP3_1_OR_GREATER ...
+        Dim symbolsOfFramework As List(Of String) = FrameworkSymbols(framework)
+        Dim csPreprocessorSymbols As New List(Of String)(symbolsOfFramework)
+        Dim vbPreprocessorSymbols As New List(Of KeyValuePair(Of String, Object))(symbolsOfFramework.Where(Function(symbol As String) symbol.IndexOfAny({"."c, "-"c}) < 0).Distinct(StringComparer.OrdinalIgnoreCase).Select(Function(symbol As String) KeyValuePair.Create(Of String, Object)(symbol, True)))
 
-        Dim vbPreprocessorSymbols As New List(Of KeyValuePair(Of String, Object)) From {
-                                    KeyValuePair.Create(Of String, Object)(convertedFramework, True)}
-        If Not convertedFramework.Equals(framework, StringComparison.OrdinalIgnoreCase) Then
-            vbPreprocessorSymbols.Add(KeyValuePair.Create(Of String, Object)(framework, True))
-        End If
+        ' the branches of the #if directives that the other frameworks of the project take are converted too
+        Dim alternateSymbolSets As List(Of List(Of String)) = If(otherFrameworks, New List(Of String)).Select(Function(f As String) FrameworkSymbols(f)).ToList()
 
         For Each currentDocument As Document In currentProject.Documents
             If mainForm._cancellationTokenSource.IsCancellationRequested Then
@@ -224,7 +208,8 @@ Public Module ProcessProjectUtilities
                                           references,
                                           skipAutoGenerated:=False,
                                           isProjectConversion:=True,
-                                          cancelToken:=mainForm._cancellationTokenSource.Token).ConfigureAwait(True) _
+                                          cancelToken:=mainForm._cancellationTokenSource.Token,
+                                          alternateSymbolSets:=alternateSymbolSets).ConfigureAwait(True) _
                                                     OrElse mainForm._requestToConvert.CancelToken.IsCancellationRequested Then
                 Return False
             End If
@@ -257,6 +242,9 @@ Public Module ProcessProjectUtilities
             mainForm._cancellationTokenSource = New CancellationTokenSource
         Else
             mainForm.ConversionProblems.Clear()
+            mainForm.WorkList.Clear()
+            mainForm.SkippedCount = 0
+            mainForm.Summary.Reset()
             mainForm.ReportRoot = Path.GetDirectoryName(fileName)
             mainForm.ProgressPathRoot = Nothing
             mainForm.FrameworkChoice = Nothing
@@ -273,6 +261,7 @@ Public Module ProcessProjectUtilities
         ' Allow user to read
         If Not quiet Then
             Await Task.Delay(5000, mainForm._cancellationTokenSource.Token).ConfigureAwait(True)
+            mainForm.Summary.RestartClock()
         End If
         Try
             Dim taskAnalyzerManager As Task(Of AnalyzerManager) = GetManagerAsync(fileName)
@@ -333,7 +322,7 @@ Public Module ProcessProjectUtilities
                 End If
                 succeeded = prompt.StartsWith("Conversion completed", StringComparison.Ordinal)
                 If prompt.Length > 0 AndAlso Not quiet Then
-                    ShowConversionResult(mainForm, prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase))
+                    ShowConversionResult(mainForm, prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase) OrElse prompt.Contains("canceled because", StringComparison.OrdinalIgnoreCase), targetFolder:=saveSolutionRoot)
                 End If
             Else
                 ' Single project
@@ -361,15 +350,9 @@ Public Module ProcessProjectUtilities
                 If conversionComplete Then
                     prompt = $"{If(mainForm._cancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.ProgressPanel1.ProgressText.ToLower(CultureInfo.CurrentCulture)} completed successfully."
                 End If
-                If Not quiet Then
-                    ShowConversionResult(mainForm, prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase))
-                End If
                 succeeded = conversionComplete AndAlso Not mainForm._cancellationTokenSource.Token.IsCancellationRequested
-                If conversionComplete AndAlso Not quiet Then
-                    Dim projectSavePath As String = DestinationFilePath(fileName, saveSolutionRoot)
-                    If Directory.Exists(projectSavePath) Then
-                        Process.Start("explorer.exe", $"/root,{projectSavePath}")
-                    End If
+                If Not quiet Then
+                    ShowConversionResult(mainForm, prompt, failed:=Not conversionComplete, targetFolder:=If(conversionComplete, DestinationFilePath(fileName, saveSolutionRoot), Nothing))
                 End If
             End If
         Catch ex As ObjectDisposedException

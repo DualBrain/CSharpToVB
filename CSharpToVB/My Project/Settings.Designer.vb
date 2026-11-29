@@ -450,6 +450,30 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("Auto")>  _
+        Public Property FrameworkSelection() As String
+            Get
+                Return CType(Me("FrameworkSelection"),String)
+            End Get
+            Set
+                Me("FrameworkSelection") = value
+            End Set
+        End Property
+        
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("Keep")>  _
+        Public Property FrameworkUpgrade() As String
+            Get
+                Return CType(Me("FrameworkUpgrade"),String)
+            End Get
+            Set
+                Me("FrameworkUpgrade") = value
+            End Set
+        End Property
+        
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("On")>  _
         Public Property OptionInfer() As String
             Get

@@ -536,6 +536,14 @@ Public Module ConvertProjectFileUtilities
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If
+        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+            Dim newest As String = NewestInstalledFramework()
+            For Each frameworkNode As XmlNode In xmlDoc.SelectNodes("//TargetFramework | //TargetFrameworks")
+                If Not frameworkNode.InnerText.Contains("$", StringComparison.Ordinal) Then
+                    frameworkNode.InnerText = UpgradeFrameworkList(frameworkNode.InnerText, newest)
+                End If
+            Next
+        End If
         If Not String.IsNullOrWhiteSpace(basePath) Then
             xmlDoc.Save(Path.Combine(basePath, Path.GetFileName(sourceFilePath).Replace(".csproj", ".vbproj", StringComparison.OrdinalIgnoreCase)))
         End If

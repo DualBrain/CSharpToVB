@@ -15,6 +15,12 @@ Partial Public Class Form1
     Friend _doNotFailOnError As Boolean
     ''' <summary>The files of the conversion of many files that have a problem, for the report at its end.</summary>
     Friend ReadOnly ConversionProblems As New List(Of ConversionProblem)
+    ''' <summary>The TODO comments the converter left in the converted files: what is left to do by hand.</summary>
+    Friend ReadOnly WorkList As New List(Of ConversionProblem)
+    ''' <summary>The number of files the conversion of many files left alone: on the ignore list, empty, or skipped by the converter (auto-generated).</summary>
+    Friend SkippedCount As Integer
+    ''' <summary>What the conversion of many files did, for the summary of the report.</summary>
+    Friend ReadOnly Summary As New ConversionSummary
     ''' <summary>The folder the paths of the report are shown relative to.</summary>
     Friend ReportRoot As String
     ''' <summary>The framework picked for the projects that target several, kept for the rest of the conversion.</summary>
@@ -145,6 +151,10 @@ Partial Public Class Form1
     End Sub
 
     Private Sub ContextMenuStrip1_Opening(sender As Object, e As CancelEventArgs) Handles ContextMenuStrip1.Opening
+        If Me.ProgressPanel1.IsBusy Then
+            e.Cancel = True
+            Return
+        End If
         Dim contextMenu As ContextMenuStrip = CType(sender, ContextMenuStrip)
         ' the commands of a pane are only in its menu, and the lists only have the editing commands
         Dim isCSharpPane As Boolean = Me.ContextMenuStrip1.SourceControl Is Me.ConversionInput
@@ -647,7 +657,7 @@ Partial Public Class Form1
                 prompt = "Conversion stopped."
             End If
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
-            ShowConversionResult(Me, prompt)
+            ShowConversionResult(Me, prompt, targetFolder:=solutionSavePath)
         Finally
             Me.MenuFileOpenFolder.Enabled = True
         End Try
@@ -846,19 +856,34 @@ Partial Public Class Form1
                 targetFolder = .SelectedPath
             End With
         End Using
+        Dim clearTarget As Boolean = False
         If Directory.Exists(targetFolder) AndAlso Directory.EnumerateFileSystemEntries(targetFolder).Any() Then
-            If ThemedMsgBox($"{targetFolder} already has files in it, files with the same name will be replaced.{vbCrLf}{vbCrLf}Continue?",
-                            MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
-                            "Convert C# to Visual Basic") <> MsgBoxResult.Yes Then
+            Const replaceAll As String = "Replace what is there: its contents go to the Recycle Bin once the conversion is done"
+            Const keepOthers As String = "Keep what is there: only files with the same name are replaced"
+            Dim choice As String = ThemedChoice($"{targetFolder} already has files in it.", "Convert C# to Visual Basic", {replaceAll, keepOthers})
+            If choice Is Nothing Then
                 Exit Function
             End If
+            clearTarget = choice = replaceAll
         End If
         Directory.CreateDirectory(targetFolder)
-        Dim result As (Succeeded As Boolean, Message As String) = Await ConvertZipAsync(Me, zipPath, targetFolder).ConfigureAwait(True)
-        ShowConversionResult(Me, result.Message, failed:=Not result.Succeeded)
-        If result.Succeeded AndAlso Directory.Exists(targetFolder) Then
-            Process.Start("explorer.exe", $"/root,{targetFolder}")
-        End If
+        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, zipPath, targetFolder, clearTarget).ConfigureAwait(True)
+        Try
+            Dim actions As New ReportActions With {
+                .Severity = If(outcome.Serious, ReportSeverity.Serious, If(Me.ConversionProblems.Count > 0 OrElse Not outcome.Succeeded, ReportSeverity.Warning, ReportSeverity.Success)),
+                .TargetFolder = outcome.TargetFolder,
+                .CanExportAnyway = outcome.CanExportAnyway}
+            ShowConversionResult(Me, outcome.Message, failed:=Not outcome.Succeeded, actions:=actions)
+            If actions.ExportAnyway AndAlso outcome.CanExportAnyway Then
+                Dim copied As Integer = Await CopyToTargetAsync(Me, outcome.ConvertedRoot, targetFolder, outcome.ClearTarget).ConfigureAwait(True)
+                Me.StatusStripCurrentFileName.Text = $"{copied:N0} files were copied to {targetFolder}"
+            End If
+            If actions.OpenFolder AndAlso Directory.Exists(targetFolder) Then
+                Process.Start("explorer.exe", $"/root,{targetFolder}")
+            End If
+        Finally
+            outcome.Discard()
+        End Try
     End Function
 
     Private Sub MenuFileOpenProject_Click(sender As Object, e As EventArgs) Handles MenuFileConvertProject.Click
@@ -940,6 +965,10 @@ Partial Public Class Form1
     End Function
 
     Private Sub ConversionInput_DragEnter(sender As Object, e As DragEventArgs) Handles ConversionInput.DragEnter, ConversionInputPanelEx.DragEnter
+        If Me.ProgressPanel1.IsBusy Then
+            e.Effect = DragDropEffects.None
+            Return
+        End If
         If Me.GetDroppedItem(e) IsNot Nothing Then
             e.Effect = DragDropEffects.Copy
         ElseIf sender Is Me.ConversionInputPanelEx OrElse e.Data.GetDataPresent(DataFormats.FileDrop) Then

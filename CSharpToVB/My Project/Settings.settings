@@ -107,5 +107,11 @@
     <Setting Name="TSFindWhat" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="FrameworkSelection" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Auto</Value>
+    </Setting>
+    <Setting Name="FrameworkUpgrade" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Keep</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

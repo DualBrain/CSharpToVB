@@ -1,0 +1,66 @@
+' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports Microsoft.CodeAnalysis
+Imports Xunit
+
+Namespace Tests.CodeConverter
+
+    ''' <summary>
+    ''' The branches of #if directives that the symbols of a conversion leave inactive are converted too.
+    ''' </summary>
+    Public Class DirectiveVariantTests
+
+        Private Shared Function Convert(code As String, symbols As List(Of String), alternates As List(Of List(Of String))) As String
+            Dim request As New ConvertRequest(True, False, Nothing, Threading.CancellationToken.None) With {.SourceCode = code}
+            Dim references() As MetadataReference = {MetadataReference.CreateFromFile(GetType(Object).Assembly.Location)}
+            Dim vbSymbols As New List(Of KeyValuePair(Of String, Object))(symbols.Select(Function(s As String) KeyValuePair.Create(Of String, Object)(s, True)))
+            Dim result As ConversionResult = ConvertInputRequestWithVariants(request, New DefaultVbOptions, symbols, vbSymbols, references, Nothing, Nothing, alternates)
+            Assert.True(result.ResultStatus = ConversionResult.ResultTriState.Success)
+            Return result.ConvertedCode.Replace(vbCrLf, vbLf)
+        End Function
+
+        <Fact>
+        Public Shared Sub BranchOfAnotherFrameworkIsConvertedToo()
+            Dim converted As String = Convert("class C
+{
+#if NET6_0_OR_GREATER
+    public int A() { return 1; }
+#else
+    public int A() { return 2; }
+#endif
+}
+", New List(Of String) From {"NET5_0"}, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0", "NET6_0_OR_GREATER"}})
+            Assert.Contains("Return 1", converted, StringComparison.Ordinal)
+            Assert.Contains("Return 2", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("inactive branch", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub BranchOfACustomConditionIsConvertedToo()
+            Dim converted As String = Convert("class C
+{
+    public int A()
+    {
+#if DEBUG
+        return 1;
+#else
+        return 2;
+#endif
+    }
+}
+", New List(Of String) From {"NET6_0"}, Nothing)
+            Assert.Contains("Return 1", converted, StringComparison.Ordinal)
+            Assert.Contains("Return 2", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub FileWithoutDirectivesIsConvertedOnce()
+            Dim converted As String = Convert("class C { public int A() { return 1; } }", New List(Of String) From {"NET6_0"}, Nothing)
+            Assert.Contains("Return 1", converted, StringComparison.Ordinal)
+        End Sub
+
+    End Class
+
+End Namespace

@@ -86,7 +86,6 @@ Partial Class Form1
         Me.ContextMenuPaste = New System.Windows.Forms.ToolStripMenuItem()
         Me.ContextMenuSelectAll = New System.Windows.Forms.ToolStripMenuItem()
         Me.InputFolderBrowserDialog1 = New System.Windows.Forms.FolderBrowserDialog()
-        Me.LabelErrorCount = New System.Windows.Forms.Label()
         Me.SplitContainer1 = New System.Windows.Forms.SplitContainer()
         Me.ConversionInputPanelEx = New System.Windows.Forms.Panel()
         Me.ConversionInput = New CSharpToVBApp.WatermarkRichTextBox()
@@ -555,15 +554,6 @@ Partial Class Form1
         Me.InputFolderBrowserDialog1.RootFolder = System.Environment.SpecialFolder.CommonDocuments
         Me.InputFolderBrowserDialog1.ShowNewFolderButton = False
         '
-        'LabelErrorCount
-        '
-        Me.LabelErrorCount.AutoSize = True
-        Me.LabelErrorCount.Location = New System.Drawing.Point(1463, 4)
-        Me.LabelErrorCount.Name = "LabelErrorCount"
-        Me.LabelErrorCount.Size = New System.Drawing.Size(101, 15)
-        Me.LabelErrorCount.TabIndex = 5
-        Me.LabelErrorCount.Text = "Number of Errors:"
-        '
         'SplitContainer1
         '
         Me.SplitContainer1.BackColor = System.Drawing.SystemColors.Control
@@ -788,7 +778,6 @@ Partial Class Form1
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
         Me.ClientSize = New System.Drawing.Size(800, 600)
         Me.Controls.Add(Me.ProgressPanel1)
-        Me.Controls.Add(Me.LabelErrorCount)
         Me.Controls.Add(Me.SplitContainer1)
         Me.Controls.Add(Me.TSFindToolStrip)
         Me.Controls.Add(Me.MenuStrip1)
@@ -842,7 +831,6 @@ Partial Class Form1
     Friend WithEvents ErrorListListBox As ListBox
     Friend WithEvents FileListListBox As ListBox
     Friend WithEvents InputFolderBrowserDialog1 As FolderBrowserDialog
-    Friend WithEvents LabelErrorCount As Label
     Friend WithEvents LineNumbersForConversionInput As LineNumbersForRichTextBox
     Friend WithEvents LineNumbersForConversionOutput As LineNumbersForRichTextBox
     Friend WithEvents MenuFileOpenFolder As ToolStripMenuItem

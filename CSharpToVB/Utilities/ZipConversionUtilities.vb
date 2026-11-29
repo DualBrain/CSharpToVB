@@ -93,7 +93,7 @@ Public Module ZipConversionUtilities
     ''' Copies everything the conversion left behind (documents, images, resources, props files...) so that the result
     ''' is the whole of the zip. C# files and projects are only there when they were converted.
     ''' </summary>
-    Friend Function CopyRemainingFiles(sourceRoot As String, convertedRoot As String, problems As List(Of ConversionProblem)) As Integer
+    Friend Function CopyRemainingFiles(sourceRoot As String, convertedRoot As String, problems As List(Of ConversionProblem), Optional tally As IDictionary(Of String, Integer) = Nothing) As Integer
         Dim copied As Integer = 0
         For Each file As String In Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories)
             Dim extension As String = System.IO.Path.GetExtension(file)
@@ -107,6 +107,10 @@ Public Module ZipConversionUtilities
             Try
                 CopyFileShared(file, target, overwrite:=False)
                 copied += 1
+                If tally IsNot Nothing Then
+                    Dim key As String = If(extension.Length = 0, "(no extension)", extension.ToLowerInvariant())
+                    tally(key) = If(tally.ContainsKey(key), tally(key), 0) + 1
+                End If
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
                 problems.Add(New ConversionProblem(file, "Not copied, it is not a C# file and is copied as it is:", DescribeException(ex)))
             End Try
@@ -130,10 +134,53 @@ Public Module ZipConversionUtilities
     End Sub
 
     ''' <summary>
+    ''' Sends everything in a folder to the Recycle Bin, the folder itself stays.
+    ''' </summary>
+    Private Sub SendContentsToRecycleBin(folder As String)
+        For Each entry As String In Directory.EnumerateFileSystemEntries(folder).ToList()
+            If Directory.Exists(entry) Then
+                FileIO.FileSystem.DeleteDirectory(entry, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
+            Else
+                FileIO.FileSystem.DeleteFile(entry, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
+            End If
+        Next
+    End Sub
+
+    Friend Sub DeleteStage(stage As String)
+        Try
+            Directory.Delete(stage, recursive:=True)
+        Catch ex As Exception
+            ' it is in the temp folder, the system cleans it up
+        End Try
+    End Sub
+
+    ''' <summary>
+    ''' Puts the converted tree in the target folder, after moving what was there to the Recycle Bin when that was asked for.
+    ''' </summary>
+    ''' <returns>The number of files in the target folder that came from the conversion.</returns>
+    Friend Async Function CopyToTargetAsync(mainForm As Form1, convertedRoot As String, targetFolder As String, clearTarget As Boolean) As Task(Of Integer)
+        mainForm.StatusStripCurrentFileName.Text = $"Copying the result to {targetFolder}"
+        Application.DoEvents()
+        If clearTarget Then
+            ' only now that the conversion is done: if it had failed or been canceled the folder is as it was
+            mainForm.StatusStripCurrentFileName.Text = $"Moving the old contents of {targetFolder} to the Recycle Bin"
+            Application.DoEvents()
+            Try
+                SendContentsToRecycleBin(targetFolder)
+                mainForm.Summary.TargetCleared = True
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is OperationCanceledException
+                mainForm.ConversionProblems.Add(New ConversionProblem(targetFolder, "The old contents could not all be moved to the Recycle Bin, the new files were still copied:", DescribeException(ex)))
+            End Try
+        End If
+        Return Await Task.Run(Function() CopyTree(convertedRoot, targetFolder, overwrite:=True, mainForm.ConversionProblems)).ConfigureAwait(True)
+    End Function
+
+    ''' <summary>
     ''' Converts the zip and puts the result in <paramref name="targetFolder"/>.
     ''' </summary>
     ''' <returns>What to tell the user, and whether the whole of it was converted.</returns>
-    Friend Async Function ConvertZipAsync(mainForm As Form1, zipPath As String, targetFolder As String) As Task(Of (Succeeded As Boolean, Message As String))
+    Friend Async Function ConvertZipAsync(mainForm As Form1, zipPath As String, targetFolder As String, Optional clearTarget As Boolean = False) As Task(Of ZipConversionOutcome)
+        Dim keepStage As Boolean = False
         Dim stage As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N"))
         Try
             Directory.CreateDirectory(stage)
@@ -141,6 +188,9 @@ Public Module ZipConversionUtilities
             Application.DoEvents()
             Dim sourceRoot As String = Await Task.Run(Function() ExtractZip(zipPath, stage)).ConfigureAwait(True)
             mainForm.ConversionProblems.Clear()
+            mainForm.WorkList.Clear()
+            mainForm.SkippedCount = 0
+            mainForm.Summary.Reset()
             mainForm.ReportRoot = sourceRoot
             mainForm.ProgressPathRoot = sourceRoot
             mainForm.ProgressProjectCount = Math.Max(1, SourceFilesOf(sourceRoot, "*.csproj").Count)
@@ -164,7 +214,7 @@ Public Module ZipConversionUtilities
                     failed.Add(System.IO.Path.GetRelativePath(sourceRoot, solution))
                 End If
                 If mainForm._cancellationTokenSource.IsCancellationRequested Then
-                    Return (False, "Conversion canceled, nothing was copied to the target folder.")
+                    Return New ZipConversionOutcome(False, "Conversion canceled, nothing was copied to the target folder.", serious:=False, targetFolder:=Nothing)
                 End If
                 MoveConverted(savedIn, sourceRoot, solutionDirectory, convertedRoot, mainForm.ConversionProblems)
             Next
@@ -183,7 +233,7 @@ Public Module ZipConversionUtilities
                     failed.Add(System.IO.Path.GetRelativePath(sourceRoot, project))
                 End If
                 If mainForm._cancellationTokenSource.IsCancellationRequested Then
-                    Return (False, "Conversion canceled, nothing was copied to the target folder.")
+                    Return New ZipConversionOutcome(False, "Conversion canceled, nothing was copied to the target folder.", serious:=False, targetFolder:=Nothing)
                 End If
                 MoveConverted(savedIn, sourceRoot, projectDirectory, convertedRoot, mainForm.ConversionProblems)
             Next
@@ -216,34 +266,37 @@ Public Module ZipConversionUtilities
                 Next
                 SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
                 If mainForm._cancellationTokenSource.IsCancellationRequested Then
-                    Return (False, "Conversion canceled, nothing was copied to the target folder.")
+                    Return New ZipConversionOutcome(False, "Conversion canceled, nothing was copied to the target folder.", serious:=False, targetFolder:=Nothing)
                 End If
             End If
 
-            Dim other As Integer = CopyRemainingFiles(sourceRoot, convertedRoot, mainForm.ConversionProblems)
-            mainForm.StatusStripCurrentFileName.Text = $"Copying the result to {targetFolder}"
-            Application.DoEvents()
-            Dim total As Integer = Await Task.Run(Function() CopyTree(convertedRoot, targetFolder, overwrite:=True, mainForm.ConversionProblems)).ConfigureAwait(True)
+            Dim other As Integer = CopyRemainingFiles(sourceRoot, convertedRoot, mainForm.ConversionProblems, mainForm.Summary.CopiedAsIs)
             For Each notCompleted As String In failed
                 mainForm.ConversionProblems.Add(New ConversionProblem(System.IO.Path.Combine(sourceRoot, notCompleted), "This solution or project was not converted completely, see the other entries and the messages shown while it ran.", Array.Empty(Of String)))
             Next
+            If failed.Count > 0 Then
+                ' what could be converted waits: the report offers to copy it anyway, and the target folder is as it was until then
+                keepStage = True
+                Return New ZipConversionOutcome(False,
+                                                $"{failed.Count} of the solutions and projects could not be converted ({String.Join(", ", failed)}). Nothing was copied to {targetFolder}.",
+                                                serious:=True, targetFolder:=targetFolder, stage:=stage, convertedRoot:=convertedRoot, clearTarget:=clearTarget)
+            End If
+            Dim total As Integer = Await CopyToTargetAsync(mainForm, convertedRoot, targetFolder, clearTarget).ConfigureAwait(True)
             Dim resultFiles As String() = Directory.GetFiles(convertedRoot, "*", SearchOption.AllDirectories)
             Dim vbFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vb", StringComparison.OrdinalIgnoreCase))
             Dim vbProjects As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vbproj", StringComparison.OrdinalIgnoreCase))
             Dim solutionFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".sln", StringComparison.OrdinalIgnoreCase) OrElse System.IO.Path.GetExtension(f).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
             Dim message As String = $"{total:N0} files are in {targetFolder}: {vbFiles:N0} C# files were converted to Visual Basic, in {vbProjects:N0} {If(vbProjects = 1, "project", "projects")} ({solutionFiles:N0} {If(solutionFiles = 1, "solution", "solutions")}), and {total - vbFiles - vbProjects - solutionFiles:N0} other files were copied as they are."
-            Return (failed.Count = 0 AndAlso mainForm.ConversionProblems.Count = 0, message)
+            Return New ZipConversionOutcome(mainForm.ConversionProblems.Count = 0, message, serious:=False, targetFolder:=targetFolder)
         Catch ex As InvalidDataException
-            Return (False, $"{System.IO.Path.GetFileName(zipPath)} is not a valid zip file.")
+            Return New ZipConversionOutcome(False, $"{System.IO.Path.GetFileName(zipPath)} is not a valid zip file.", serious:=True, targetFolder:=Nothing)
         Catch ex As IOException
             mainForm.ConversionProblems.Add(New ConversionProblem(zipPath, "The conversion stopped:", DescribeException(ex)))
-            Return (False, $"The zip file could not be converted: {ex.Message}")
+            Return New ZipConversionOutcome(False, $"The zip file could not be converted: {ex.Message}", serious:=True, targetFolder:=Nothing)
         Finally
-            Try
-                Directory.Delete(stage, recursive:=True)
-            Catch ex As Exception
-                ' it is in the temp folder, the system cleans it up
-            End Try
+            If Not keepStage Then
+                DeleteStage(stage)
+            End If
             mainForm.ProgressPathRoot = Nothing
             mainForm.ProgressTitleBase = Nothing
             mainForm.StatusStripCurrentFileName.Text = ""
@@ -251,3 +304,50 @@ Public Module ZipConversionUtilities
     End Function
 
 End Module
+
+''' <summary>
+''' How the conversion of a zip went. When a solution or project could not be converted the result is not copied to the
+''' target folder yet: it waits in <see cref="ConvertedRoot"/> for the choice to copy what could be converted anyway.
+''' </summary>
+Friend NotInheritable Class ZipConversionOutcome
+
+    Friend Sub New(succeeded As Boolean, message As String, serious As Boolean, targetFolder As String, Optional stage As String = Nothing, Optional convertedRoot As String = Nothing, Optional clearTarget As Boolean = False)
+        Me.Succeeded = succeeded
+        Me.Message = message
+        Me.Serious = serious
+        Me.TargetFolder = targetFolder
+        Me.Stage = stage
+        Me.ConvertedRoot = convertedRoot
+        Me.ClearTarget = clearTarget
+    End Sub
+
+    ''' <summary>Everything went well.</summary>
+    Friend ReadOnly Property Succeeded As Boolean
+
+    Friend ReadOnly Property Message As String
+
+    ''' <summary>Something went so wrong that the result was not copied (or the conversion stopped).</summary>
+    Friend ReadOnly Property Serious As Boolean
+
+    ''' <summary>The folder the result is in, or would be in; Nothing when there is no folder to show.</summary>
+    Friend ReadOnly Property TargetFolder As String
+
+    Friend ReadOnly Property Stage As String
+    Friend ReadOnly Property ConvertedRoot As String
+    Friend ReadOnly Property ClearTarget As Boolean
+
+    ''' <summary>The converted files wait for the choice to copy them anyway.</summary>
+    Friend ReadOnly Property CanExportAnyway As Boolean
+        Get
+            Return Me.ConvertedRoot IsNot Nothing
+        End Get
+    End Property
+
+    ''' <summary>Throws away the files that waited.</summary>
+    Friend Sub Discard()
+        If Me.Stage IsNot Nothing Then
+            DeleteStage(Me.Stage)
+        End If
+    End Sub
+
+End Class

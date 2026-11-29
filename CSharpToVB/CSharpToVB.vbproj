@@ -125,4 +125,7 @@
       <LastGenOutput>Resources.Designer.vb</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CSharpToVB.Tests" />
+  </ItemGroup>
 </Project>
