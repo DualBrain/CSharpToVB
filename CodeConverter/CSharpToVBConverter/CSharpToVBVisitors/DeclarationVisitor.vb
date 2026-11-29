@@ -410,6 +410,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Else
                     statements = ReplaceStatementsWithMarkedStatements(node, statements)
                 End If
+                statements = statements.InsertRange(0, Me.StructFieldInitializerStatements(node))
                 Return Factory.ConstructorBlock(CType(subNewStatement, VBS.SubNewStatementSyntax),
                                                 statements,
                                                 endSubStmt).WithConvertedTriviaFrom(node)
@@ -705,7 +706,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    declarators.Any(Function(d As VBS.VariableDeclaratorSyntax) d.Initializer IsNot Nothing) Then
                     ' VB only allows initializers on shared structure members
                     declarators = Factory.SeparatedList(declarators.Select(Function(d As VBS.VariableDeclaratorSyntax) d.WithInitializer(Nothing)))
-                    newLeadingTrivia = newLeadingTrivia.AddRange({Factory.CommentTrivia("' TODO: Visual Basic does not allow initializers on structure fields, set the value in a constructor"), VbEolTrivia})
+                    If Not Me.StructInitializersMoveToConstructors(TryCast(node.Parent, CSS.StructDeclarationSyntax)) Then
+                        newLeadingTrivia = newLeadingTrivia.AddRange({Factory.CommentTrivia("' TODO: Visual Basic does not allow initializers on structure fields, set the value in a constructor"), VbEolTrivia})
+                    End If
                 End If
                 ' an initializer that uses a primary constructor parameter is assigned in the constructor, where the parameter is in scope
                 If TypeOf node.Parent Is CSS.TypeDeclarationSyntax AndAlso DirectCast(node.Parent, CSS.TypeDeclarationSyntax).ParameterList IsNot Nothing AndAlso
@@ -1646,6 +1649,48 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim refExpression As CSS.RefExpressionSyntax = TryCast(node.ExpressionBody?.Expression, CSS.RefExpressionSyntax)
                 Return refExpression IsNot Nothing AndAlso TypeOf node.Type Is CSS.RefTypeSyntax AndAlso
                        (TypeOf refExpression.Expression Is CSS.IdentifierNameSyntax OrElse TypeOf refExpression.Expression Is CSS.MemberAccessExpressionSyntax OrElse TypeOf refExpression.Expression Is CSS.ElementAccessExpressionSyntax)
+            End Function
+
+            ''' <summary>
+            ''' VB has no initializers on the fields of a structure, so the initializers are the first statements of the constructors that do not call
+            ''' another one (which does it). That needs a constructor of that kind, and a structure that is not a record.
+            ''' </summary>
+            Private Function StructInitializersMoveToConstructors(node As CSS.StructDeclarationSyntax) As Boolean
+                Return node IsNot Nothing AndAlso node.ParameterList Is Nothing AndAlso
+                       node.Members.OfType(Of CSS.ConstructorDeclarationSyntax).Any(Function(c As CSS.ConstructorDeclarationSyntax) Me.TakesStructFieldInitializers(c))
+            End Function
+
+            Private Shared Function TakesStructFieldInitializers(node As CSS.ConstructorDeclarationSyntax) As Boolean
+                Return Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso node.ParameterList.Parameters.Count > 0 AndAlso
+                       (node.Initializer Is Nothing OrElse Not node.Initializer.ThisOrBaseKeyword.IsKind(CS.SyntaxKind.ThisKeyword))
+            End Function
+
+            ''' <summary>
+            ''' Me.Field = value for each field of the structure that is declared with a value.
+            ''' </summary>
+            Private Function StructFieldInitializerStatements(node As CSS.ConstructorDeclarationSyntax) As List(Of VBS.StatementSyntax)
+                Dim statements As New List(Of VBS.StatementSyntax)
+                Dim parent As CSS.StructDeclarationSyntax = TryCast(node.Parent, CSS.StructDeclarationSyntax)
+                If Not TakesStructFieldInitializers(node) OrElse Not Me.StructInitializersMoveToConstructors(parent) Then
+                    Return statements
+                End If
+                For Each field As CSS.FieldDeclarationSyntax In parent.Members.OfType(Of CSS.FieldDeclarationSyntax)
+                    If field.Modifiers.Any(CS.SyntaxKind.StaticKeyword) OrElse field.Modifiers.Any(CS.SyntaxKind.ConstKeyword) OrElse
+                       Not field.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) v.Initializer IsNot Nothing) Then
+                        Continue For
+                    End If
+                    For Each declarator As VBS.VariableDeclaratorSyntax In field.Declaration.RemodelVariableDeclaration(Me, _semanticModel, isFieldDeclaration:=True, New SyntaxTriviaList)
+                        If declarator.Initializer Is Nothing Then
+                            Continue For
+                        End If
+                        For Each name As VBS.ModifiedIdentifierSyntax In declarator.Names
+                            statements.Add(Factory.SimpleAssignmentStatement(Factory.SimpleMemberAccessExpression(MeExpression, Factory.IdentifierName(name.Identifier.WithoutTrivia)),
+                                                                           Factory.Token(VB.SyntaxKind.EqualsToken).WithTrailingTrivia(SpaceTrivia).WithLeadingTrivia(SpaceTrivia),
+                                                                           declarator.Initializer.Value.WithoutTrivia).WithTrailingEol)
+                        Next
+                    Next
+                Next
+                Return statements
             End Function
 
             Private Function IsStructInstanceInitializer(node As CSS.PropertyDeclarationSyntax) As Boolean

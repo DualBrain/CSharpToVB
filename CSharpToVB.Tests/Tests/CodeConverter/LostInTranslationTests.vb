@@ -226,6 +226,51 @@ int M2(int a) => a; }")
             Assert.Contains("<param name=""_value1"">", vb, StringComparison.Ordinal)
         End Sub
 
+        <Fact>
+        Public Shared Sub StructFieldInitializersAreSetByTheConstructors()
+            Dim vb As String = ConvertWithProject("struct S { public int A = 5; public string B = ""x""; public static int Z = 1; public S(int a) { A = a; } public S(string b) : this(1) { B = b; } }")
+            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(vb, "Me\.A = 5").Count)
+            Assert.Contains("Me.B = ""x""", vb, StringComparison.Ordinal)
+            Assert.Contains("Public Shared Z As Integer = 1", vb, StringComparison.Ordinal)
+            Assert.DoesNotContain("does not allow initializers", vb, StringComparison.Ordinal)
+            ' the initializers come before what the constructor does, and a constructor that calls another leaves them to it
+            Assert.True(vb.IndexOf("Me.A = 5", StringComparison.Ordinal) < vb.IndexOf("Me.A = a1", StringComparison.Ordinal))
+            Assert.True(vb.IndexOf("Me.New(1)", StringComparison.Ordinal) < vb.IndexOf("Me.B = b1", StringComparison.Ordinal))
+        End Sub
+
+        <Fact>
+        Public Shared Sub StructFieldInitializersWithoutAConstructorToSetThemAreFlagged()
+            Dim vb As String = ConvertWithProject("struct U { public int A = 5; }")
+            Assert.Contains("does not allow initializers on structure fields", vb, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub FolderScanFindsTheSignaturesOfOtherFiles()
+            Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "sigs" & Guid.NewGuid().ToString("N"))
+            IO.Directory.CreateDirectory(folder)
+            Try
+                IO.File.WriteAllText(IO.Path.Combine(folder, "U.cs"), "static class U { public static bool InRange(uint v, uint lo, uint hi) => true; }")
+                Dim wirings As DesignerWirings = DesignerWirings.Scan(folder, False, Threading.CancellationToken.None)
+                Assert.Equal(Microsoft.CodeAnalysis.SpecialType.System_UInt32, wirings.ParameterNumberType("InRange", 3, 1))
+                Assert.Equal(Microsoft.CodeAnalysis.SpecialType.None, wirings.ParameterNumberType("InRange", 2, 1))
+            Finally
+                IO.Directory.Delete(folder, True)
+            End Try
+        End Sub
+
+        <Theory>
+        <InlineData("class C { string F(object o) => o switch { Point { X: 0, Y: 0 } => ""origin"", Point { X: var x } when x > 3 => ""far"", _ => ""other"" }; } class Point { public int X, Y; }", "TypeOf o Is Point AndAlso DirectCast(o, Point).X = 0")>
+        <InlineData("class C { int M(int n) { bool Check(int v) { return v > n; } return Check(1) ? 1 : 2; } }", "Dim Check As Func(Of Integer, Boolean)")>
+        <InlineData("class C { int M(int[] a) { ref int r = ref a[0]; r = 5; return r; } }", "a(0) = 5")>
+        <InlineData("class C { C Next; int V; void M(C c) { c?.V = 3; } }", "If c1 IsNot Nothing Then c1.V = 3")>
+        <InlineData("class C { int[] M(int[] a, string s) { var y = a[^1]; var z = s[..2]; return a[2..]; } }", "a(a.Length - 1)")>
+        Public Shared Sub NewerConstructsConvertWithoutAFlag(code As String, expected As String)
+            Dim vb As String = ConvertWithProject(code)
+            Assert.Contains(expected, vb, StringComparison.Ordinal)
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Empty(Microsoft.CodeAnalysis.VisualBasic.VisualBasicSyntaxTree.ParseText(vb).GetDiagnostics().Where(Function(d As Microsoft.CodeAnalysis.Diagnostic) d.Severity = Microsoft.CodeAnalysis.DiagnosticSeverity.Error))
+        End Sub
+
     End Class
 
 End Namespace

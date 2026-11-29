@@ -1473,7 +1473,6 @@ End Class")
 }",
 "Public Structure Counter
 
-    ' TODO: Visual Basic does not allow initializers on structure fields, set the value in a constructor
     Public Count As Integer
     Public Shared Total As Integer = 5
     ' TODO: Visual Basic does not support parameterless structure constructors.
@@ -1481,6 +1480,7 @@ End Class")
     ' public Counter() { }
 
     Public Sub New(start As Integer)
+        Me.Count = 1
         Count = start
     End Sub
 
