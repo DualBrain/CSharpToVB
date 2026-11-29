@@ -425,6 +425,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                             Dim isLast As Boolean = i = (_allImports.Count - 1)
                                             If Not isLast Then
                                                 _allImports(i + 1) = _allImports(i + 1).WithMergedLeadingTrivia(_allImports(i).GetLeadingTrivia)
+                                            ElseIf _membersList.Any AndAlso node.Members.Count > 0 AndAlso node.Members(0).GetLeadingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.IfDirectiveTrivia)) Then
+                                                ' the comments and directives that were before the first member (an #if around its header) go back to it
+                                                _membersList = _membersList.Replace(_membersList(0), _membersList(0).WithLeadingTrivia(_allImports(i).GetLeadingTrivia.AddRange(_membersList(0).GetLeadingTrivia)))
                                             End If
                                             _allImports.RemoveAt(i)
                                             Exit For

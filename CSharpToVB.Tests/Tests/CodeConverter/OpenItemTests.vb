@@ -189,5 +189,24 @@ class C
             AssertParses(vb)
         End Sub
 
+        <Fact>
+        Public Shared Sub HeaderInAnIfAfterAUsingOutsideANamespaceKeepsItsDirectives()
+            Dim vb As String = Convert("using System;
+#if NET6_0_OR_GREATER
+public interface I : IDisposable
+#else
+public interface I
+#endif
+{
+    void M();
+}
+", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("#If NET6_0_OR_GREATER", vb, StringComparison.Ordinal)
+            Assert.Contains("Inherits IDisposable", vb, StringComparison.Ordinal)
+            Assert.Contains("#End If", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
     End Class
 End Namespace
