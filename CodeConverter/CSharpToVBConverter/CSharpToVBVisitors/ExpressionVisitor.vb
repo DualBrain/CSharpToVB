@@ -3249,6 +3249,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     type1 = type1.WithTrailingTrivia(SpaceTrivia)
                 End If
+                If node.Initializer IsNot Nothing AndAlso node.Initializer.IsKind(CS.SyntaxKind.ObjectInitializerExpression) AndAlso HasNestedInitializer(node.Initializer) Then
+                    Dim expanded As ExpressionSyntax = Me.TryExpandNestedInitializers(node, type1, argumentList)
+                    If expanded IsNot Nothing Then
+                        Return expanded.WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 ' an empty initializer adds nothing, and From {} is not valid for a type that is not a collection
                 Dim possibleInitializer As VB.VisualBasicSyntaxNode = If(node.Initializer IsNot Nothing AndAlso node.Initializer.Expressions.Count = 0, Nothing, node.Initializer?.Accept(Me))
                 Dim initializer As ObjectCollectionInitializerSyntax = Nothing
@@ -3302,6 +3308,69 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     newToken = newToken.WithTrailingTrivia(SpaceTrivia)
                 End If
                 Return Factory.ObjectCreationExpression(newToken, Factory.List(Of AttributeListSyntax)(), type1, argumentList, initializer)
+            End Function
+
+            Private Shared Function HasNestedInitializer(initializer As CSS.InitializerExpressionSyntax) As Boolean
+                Return initializer.Expressions.OfType(Of CSS.AssignmentExpressionSyntax).Any(
+                    Function(a As CSS.AssignmentExpressionSyntax) TypeOf a.Right Is CSS.InitializerExpressionSyntax AndAlso DirectCast(a.Right, CSS.InitializerExpressionSyntax).Expressions.Count > 0 AndAlso
+                                                                  a.Right.IsKind(CS.SyntaxKind.ObjectInitializerExpression, CS.SyntaxKind.CollectionInitializerExpression))
+            End Function
+
+            ''' <summary>
+            ''' new T { Inner = { A = 1 } } sets members of the object Inner already refers to, which VB's With {} can't say.
+            ''' It is written as a function that makes the object, sets its members in the order of the C#, and returns it.
+            ''' </summary>
+            Private Function TryExpandNestedInitializers(node As CSS.ObjectCreationExpressionSyntax, type1 As TypeSyntax, argumentList As ArgumentListSyntax) As ExpressionSyntax
+                Dim name As String = Me.GetUniqueVariableNameInScope(node, "created", _usedIdentifiers)
+                Dim body As New System.Text.StringBuilder
+                If Not Me.AppendMemberSetters(name, node.Initializer, body) Then
+                    Return Nothing
+                End If
+                Dim arguments As String = If(argumentList Is Nothing OrElse argumentList.Arguments.Count = 0, "", argumentList.WithoutTrivia.ToString())
+                Dim text As String = $"(Function(){vbCrLf}Dim {name} As New {type1.WithoutTrivia.ToString().Trim()}{arguments}{vbCrLf}{body}Return {name}{vbCrLf}End Function)()"
+                Return Factory.ParseExpression(text)
+            End Function
+
+            Private Function AppendMemberSetters(prefix As String, initializer As CSS.InitializerExpressionSyntax, body As System.Text.StringBuilder) As Boolean
+                For Each item As CSS.ExpressionSyntax In initializer.Expressions
+                    Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(item, CSS.AssignmentExpressionSyntax)
+                    If assignment Is Nothing OrElse Not assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) OrElse TypeOf assignment.Left IsNot CSS.IdentifierNameSyntax Then
+                        Return False
+                    End If
+                    Dim member As ExpressionSyntax = TryCast(assignment.Left.Accept(Me), ExpressionSyntax)
+                    If member Is Nothing Then
+                        Return False
+                    End If
+                    Dim access As String = $"{prefix}.{member.WithoutTrivia.ToString()}"
+                    Dim nested As CSS.InitializerExpressionSyntax = TryCast(assignment.Right, CSS.InitializerExpressionSyntax)
+                    If nested Is Nothing Then
+                        Dim value As ExpressionSyntax = TryCast(assignment.Right.Accept(Me), ExpressionSyntax)
+                        If value Is Nothing Then
+                            Return False
+                        End If
+                        body.Append(access).Append(" = ").Append(value.WithoutTrivia.ToString()).Append(vbCrLf)
+                    ElseIf nested.IsKind(CS.SyntaxKind.ObjectInitializerExpression) Then
+                        body.Append("With ").Append(access).Append(vbCrLf)
+                        If Not Me.AppendMemberSetters("", nested, body) Then
+                            Return False
+                        End If
+                        body.Append("End With").Append(vbCrLf)
+                    ElseIf nested.IsKind(CS.SyntaxKind.CollectionInitializerExpression) Then
+                        For Each element As CSS.ExpressionSyntax In nested.Expressions
+                            Dim arguments As String
+                            Dim complex As CSS.InitializerExpressionSyntax = TryCast(element, CSS.InitializerExpressionSyntax)
+                            If complex IsNot Nothing Then
+                                arguments = String.Join(", ", complex.Expressions.Select(Function(e As CSS.ExpressionSyntax) DirectCast(e.Accept(Me), ExpressionSyntax).WithoutTrivia.ToString()))
+                            Else
+                                arguments = DirectCast(element.Accept(Me), ExpressionSyntax).WithoutTrivia.ToString()
+                            End If
+                            body.Append(access).Append(".Add(").Append(arguments).Append(")").Append(vbCrLf)
+                        Next
+                    Else
+                        Return False
+                    End If
+                Next
+                Return True
             End Function
 
             Public Overrides Function VisitParenthesizedExpression(node As CSS.ParenthesizedExpressionSyntax) As VB.VisualBasicSyntaxNode
