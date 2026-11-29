@@ -279,7 +279,7 @@ Friend Module SyntaxTriviaListExtensions
                     If StatementOf(related.ParentTrivia.Token) Is Nothing OrElse Not StatementOf(related.ParentTrivia.Token).Equals(StatementOf(token)) Then
                         Return False
                     End If
-                ElseIf Not IsModifierOrTypeOfMember(related.ParentTrivia.Token) OrElse Not MemberOf(related.ParentTrivia.Token).Equals(MemberOf(token)) Then
+                ElseIf Not IsModifierOrTypeOfMember(related.ParentTrivia.Token) OrElse MemberOf(related.ParentTrivia.Token) IsNot MemberOf(token) Then
                     Return False
                 End If
             Next

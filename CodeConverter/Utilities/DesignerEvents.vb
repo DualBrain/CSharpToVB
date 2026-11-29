@@ -23,13 +23,16 @@ Public NotInheritable Class DesignerWirings
     ''' <summary>The numbers a method or constructor of the project takes, by name: one list of parameter types for each declaration.</summary>
     Private ReadOnly _signatures As New Dictionary(Of String, List(Of SpecialType()))(StringComparer.Ordinal)
 
+    ''' <summary>The structures of the project that have a constructor without parameters, by name: the name of the function that Visual Basic has instead of it.</summary>
+    Private ReadOnly _structInitializers As New Dictionary(Of String, String)(StringComparer.Ordinal)
+
     ''' <summary>The folders whose files are left out, as when converting.</summary>
     Private Shared ReadOnly s_leftOut As String() = {"bin", "obj", "node_modules"}
 
     ''' <summary>Whether there is nothing found in the project that the conversion of a file needs.</summary>
     Public ReadOnly Property IsEmpty As Boolean
         Get
-            Return _wirings.Count = 0 AndAlso _signatures.Count = 0
+            Return _wirings.Count = 0 AndAlso _signatures.Count = 0 AndAlso _structInitializers.Count = 0
         End Get
     End Property
 
@@ -93,6 +96,43 @@ Public NotInheritable Class DesignerWirings
     End Sub
 
     ''' <summary>Whether the field of the type is declared WithEvents.</summary>
+    ''' <summary>
+    ''' The name of the function that is the constructor without parameters of a structure of the project, Nothing when the
+    ''' structure has none (or the name is the name of structures that are not the same).
+    ''' </summary>
+    Public Function StructInitializerName(structName As String) As String
+        Dim name As String = Nothing
+        Return If(_structInitializers.TryGetValue(structName, name), name, Nothing)
+    End Function
+
+    ''' <summary>The name of the function of a structure that is its constructor without parameters.</summary>
+    Public Shared Function InitializerFunctionName(declaration As CSS.StructDeclarationSyntax) As String
+        Dim members As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each member As CSS.MemberDeclarationSyntax In declaration.Members
+            Select Case True
+                Case TypeOf member Is CSS.FieldDeclarationSyntax
+                    For Each variable As CSS.VariableDeclaratorSyntax In DirectCast(member, CSS.FieldDeclarationSyntax).Declaration.Variables
+                        members.Add(variable.Identifier.ValueText)
+                    Next
+                Case TypeOf member Is CSS.MethodDeclarationSyntax
+                    members.Add(DirectCast(member, CSS.MethodDeclarationSyntax).Identifier.ValueText)
+                Case TypeOf member Is CSS.PropertyDeclarationSyntax
+                    members.Add(DirectCast(member, CSS.PropertyDeclarationSyntax).Identifier.ValueText)
+                Case TypeOf member Is CSS.EventFieldDeclarationSyntax
+                    For Each variable As CSS.VariableDeclaratorSyntax In DirectCast(member, CSS.EventFieldDeclarationSyntax).Declaration.Variables
+                        members.Add(variable.Identifier.ValueText)
+                    Next
+            End Select
+        Next
+        Dim name As String = "CreateDefault"
+        Dim number As Integer = 1
+        Do While members.Contains(name)
+            name = $"CreateDefault{number}"
+            number += 1
+        Loop
+        Return name
+    End Function
+
     Public Function IsWithEventsField(typeKey As String, fieldName As String) As Boolean
         Return _fields.Contains($"{typeKey}|{fieldName}")
     End Function
@@ -246,6 +286,11 @@ Public NotInheritable Class DesignerWirings
                 Dim constructorDeclaration As CSS.ConstructorDeclarationSyntax = TryCast(member, CSS.ConstructorDeclarationSyntax)
                 If constructorDeclaration IsNot Nothing Then
                     result.AddSignature(constructorDeclaration.Identifier.ValueText, constructorDeclaration.ParameterList)
+                    Dim owner As CSS.StructDeclarationSyntax = TryCast(constructorDeclaration.Parent, CSS.StructDeclarationSyntax)
+                    If owner IsNot Nothing AndAlso constructorDeclaration.ParameterList.Parameters.Count = 0 AndAlso Not constructorDeclaration.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.StaticKeyword)) AndAlso
+                       constructorDeclaration.Body IsNot Nothing AndAlso constructorDeclaration.Initializer Is Nothing AndAlso Not constructorDeclaration.Body.DescendantNodes().OfType(Of CSS.ReturnStatementSyntax).Any Then
+                        result._structInitializers(owner.Identifier.ValueText) = InitializerFunctionName(owner)
+                    End If
                     Continue For
                 End If
                 Dim methodDeclaration As CSS.MethodDeclarationSyntax = TryCast(member, CSS.MethodDeclarationSyntax)

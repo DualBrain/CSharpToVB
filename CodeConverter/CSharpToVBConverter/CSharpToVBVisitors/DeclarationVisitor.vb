@@ -426,7 +426,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' that returns the structure, which is what a New of it is replaced by
                     Dim owner As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node.Parent), INamedTypeSymbol)
                     Dim functionStatement As VBS.StatementSyntax = Factory.FunctionStatement(attrs, Factory.TokenList(modifiers), FunctionKeyword.WithTrailingTrivia(SpaceTrivia),
-                                                                                                   Factory.Identifier(ParameterlessStructInitializerName(owner)), Nothing, Factory.ParameterList(),
+                                                                                                   Factory.Identifier(If(_originalRequest.DesignerWirings?.StructInitializerName(owner.Name), ParameterlessStructInitializerName(owner))), Nothing, Factory.ParameterList(),
                                                                                                    Factory.SimpleAsClause(owner.ConvertToType.WithoutTrivia.WithLeadingTrivia(SpaceTrivia)), Nothing, Nothing).
                                                                                                WithTrailingEol.RestructureAttributesAndModifiers(attrs.Any, modifiers.Any)
                     If Not node.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) Then

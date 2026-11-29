@@ -182,6 +182,76 @@ class D { B M() { return new B() // the note
         End Sub
 
         <Fact>
+        Public Shared Sub HoistedCommentsAreNotPrecededByABlankLine()
+            Dim vb As String = Convert("class C { int M(bool f) {|if (f) {|return (1 // a|// b|+ 2);|}|return 0; } }".Replace("|", vbLf))
+            Dim lines As String() = vb.Split(vbLf)
+            Dim first As Integer = Array.FindIndex(lines, Function(l As String) l.Trim() = "' a")
+            Assert.True(first > 0, vb)
+            Assert.True(lines(first - 1).Trim().Length > 0, "a blank line is above the comments" & vbLf & vb)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ParameterlessStructConstructorOfAnotherFileIsAFunctionToo()
+            Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "dsg" & Guid.NewGuid().ToString("N"))
+            IO.Directory.CreateDirectory(folder)
+            Try
+                Dim structCode As String = "namespace N { public struct S { public int X; public S() { X = 5; } } }"
+                Dim user As String = "namespace N { class U { S Make() { return new S(); } } }"
+                IO.File.WriteAllText(IO.Path.Combine(folder, "S.cs"), structCode)
+                IO.File.WriteAllText(IO.Path.Combine(folder, "U.cs"), user)
+                Dim wirings As DesignerWirings = DesignerWirings.Scan(folder, False, Threading.CancellationToken.None)
+                Dim vb As String = Convert(user, wirings:=wirings)
+                Assert.True(vb.Contains("(New S).CreateDefault()", StringComparison.Ordinal), vb)
+                Assert.True(Convert(structCode, wirings:=wirings).Contains("Public Function CreateDefault() As ", StringComparison.Ordinal), Convert(structCode, wirings:=wirings))
+            Finally
+                IO.Directory.Delete(folder, True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Shared Sub ConstraintsInAnIfGiveBothHeaders()
+            Dim vb As String = Convert("namespace N {|public class C<T>|#if NET6_0_OR_GREATER| where T : class|#endif|{|public void M() { }|}|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("#If NET6_0_OR_GREATER", vb, StringComparison.Ordinal)
+            Assert.Contains("Of T As Class", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EnumHeaderInAnIfGivesBothHeaders()
+            Dim vb As String = Convert("namespace N {|#if NET6_0_OR_GREATER|public enum E : byte|#else|public enum E|#endif|{|A|}|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb.Replace("inactive branch", ""), StringComparison.Ordinal)
+            Assert.Contains("Enum E As Byte", vb, StringComparison.Ordinal)
+            Assert.Contains("#End If", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub RecordHeaderInAnIfGivesBothHeaders()
+            Dim vb As String = Convert("namespace N {|public record R(int A)|#if NET6_0_OR_GREATER| : System.IComparable|#endif|{|public int CompareTo(object o) => 0;|}|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("#If NET6_0_OR_GREATER", vb, StringComparison.Ordinal)
+            Assert.Contains("Implements System.IComparable", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ParameterNamedLikeAMemberUsedByItsSimpleNameIsRenamed()
+            Dim vb As String = Convert("class C { public int Value { get; } int M(int value) { return Value + value; } }")
+            Assert.Contains("value1 As Integer", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub IfWithModifiersThatEndsRightBeforeTheClosingBraceConverts()
+            Dim vb As String = Convert("class C { public int Count { get; }|#if X|static int M(C c) { return c.Count; }|#else|static int M(C c) { return 1; }|#endif|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"X"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("#If X", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
         Public Shared Sub DeclaratorsStayInTheirOrder()
             Dim vb As String = Convert("class C { int A = 2, B; }")
             Assert.True(vb.IndexOf("A As", StringComparison.Ordinal) < vb.IndexOf("B As", StringComparison.Ordinal), vb)
