@@ -3422,17 +3422,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    constructor.DeclaringSyntaxReferences.Any(Function(r As SyntaxReference) TypeOf r.GetSyntax() Is CSS.ConstructorDeclarationSyntax AndAlso IsParameterlessStructInitializer(DirectCast(r.GetSyntax(), CSS.ConstructorDeclarationSyntax))) Then
                     ' the constructor of a structure without parameters is a function of the structure
                     Dim created As ExpressionSyntax = DirectCast(creation, ExpressionSyntax)
-                    Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.ParenthesizedExpression(created.WithoutTrivia), Factory.IdentifierName(If(_originalRequest.DesignerWirings?.StructInitializerName(constructor.ContainingType.Name), ParameterlessStructInitializerName(constructor.ContainingType)))),
+                    Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.ParenthesizedExpression(created.WithoutTrivia), Factory.IdentifierName(If(_originalRequest.DesignerWirings IsNot Nothing AndAlso TypeOf constructor.ContainingType.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() Is CSS.StructDeclarationSyntax, DesignerWirings.InitializerFunctionName(DirectCast(constructor.ContainingType.DeclaringSyntaxReferences.First().GetSyntax(), CSS.StructDeclarationSyntax)), ParameterlessStructInitializerName(constructor.ContainingType)))),
                                                         Factory.ArgumentList()).WithTriviaFrom(created)
                 End If
                 ' the structure is in another file of the project
                 If constructor Is Nothing AndAlso node.Initializer Is Nothing AndAlso (node.ArgumentList Is Nothing OrElse node.ArgumentList.Arguments.Count = 0) AndAlso
                    _originalRequest.DesignerWirings IsNot Nothing AndAlso TypeOf creation Is ExpressionSyntax Then
-                    Dim typeName As String = TryCast(node.Type, CSS.QualifiedNameSyntax)?.Right.Identifier.ValueText
-                    If typeName Is Nothing Then
-                        typeName = TryCast(node.Type, CSS.IdentifierNameSyntax)?.Identifier.ValueText
-                    End If
-                    Dim functionName As String = If(typeName Is Nothing, Nothing, _originalRequest.DesignerWirings.StructInitializerName(typeName))
+                    Dim functionName As String = _originalRequest.DesignerWirings.StructInitializerName(node.Type, node)
                     If functionName IsNot Nothing Then
                         Dim created As ExpressionSyntax = DirectCast(creation, ExpressionSyntax)
                         Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.ParenthesizedExpression(created.WithoutTrivia), Factory.IdentifierName(functionName)),

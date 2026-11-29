@@ -696,11 +696,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 Next
                 ' A Structure can't declare a parameterless constructor
+                ' what is before the open brace (the #endif of a header written once for each branch) goes before the first member
+                Dim openBraceTrivia As SyntaxTriviaList = node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False)
+                If members.Any AndAlso openBraceTrivia.ContainsCommentOrDirectiveTrivia Then
+                    members(0) = members(0).WithPrependedLeadingTrivia(openBraceTrivia)
+                    openBraceTrivia = New SyntaxTriviaList
+                End If
                 If Not (isRecordStruct AndAlso (parameterList Is Nothing OrElse Not parameterList.Parameters.Any)) Then
                     members.Add(Factory.ConstructorBlock(Factory.SubNewStatement(attributeLists:=Nothing,
                                                      modifiers:=Nothing,
                                                      parameterList
-                                                    ).WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False)).WithTrailingEol(), constructorStatements))
+                                                    ).WithPrependedLeadingTrivia(openBraceTrivia).WithTrailingEol(), constructorStatements))
                 End If
 
                 ' Finalize Block (a Structure can't have one)

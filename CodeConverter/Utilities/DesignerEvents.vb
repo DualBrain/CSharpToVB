@@ -24,7 +24,7 @@ Public NotInheritable Class DesignerWirings
     Private ReadOnly _signatures As New Dictionary(Of String, List(Of SpecialType()))(StringComparer.Ordinal)
 
     ''' <summary>The structures of the project that have a constructor without parameters, by name: the name of the function that Visual Basic has instead of it.</summary>
-    Private ReadOnly _structInitializers As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private ReadOnly _structInitializers As New Dictionary(Of String, List(Of (Key As String, Name As String)))(StringComparer.Ordinal)
 
     ''' <summary>The folders whose files are left out, as when converting.</summary>
     Private Shared ReadOnly s_leftOut As String() = {"bin", "obj", "node_modules"}
@@ -97,12 +97,51 @@ Public NotInheritable Class DesignerWirings
 
     ''' <summary>Whether the field of the type is declared WithEvents.</summary>
     ''' <summary>
-    ''' The name of the function that is the constructor without parameters of a structure of the project, Nothing when the
-    ''' structure has none (or the name is the name of structures that are not the same).
+    ''' The name of the function that is the constructor without parameters of the structure of the project that a type name in a
+    ''' node means: the one of the namespace it is written in or an outer one, or the one the qualified name says. Nothing when the
+    ''' structure has none, or it is not known which structure the name means.
     ''' </summary>
-    Public Function StructInitializerName(structName As String) As String
-        Dim name As String = Nothing
-        Return If(_structInitializers.TryGetValue(structName, name), name, Nothing)
+    Public Function StructInitializerName(typeName As CSS.TypeSyntax, useSite As SyntaxNode) As String
+        Dim qualified As CSS.QualifiedNameSyntax = TryCast(typeName, CSS.QualifiedNameSyntax)
+        Dim simple As String = If(qualified IsNot Nothing, qualified.Right.Identifier.ValueText, TryCast(typeName, CSS.IdentifierNameSyntax)?.Identifier.ValueText)
+        Dim candidates As List(Of (Key As String, Name As String)) = Nothing
+        If simple Is Nothing OrElse Not _structInitializers.TryGetValue(simple, candidates) Then
+            Return Nothing
+        End If
+        If candidates.Count = 1 Then
+            Return candidates(0).Name
+        End If
+        Dim useSiteKey As String = TypeKey(useSite)
+        Dim best As (Key As String, Name As String) = Nothing
+        Dim bestLength As Integer = -1
+        Dim ties As Integer = 0
+        For Each candidate As (Key As String, Name As String) In candidates
+            Dim container As String = candidate.Key.Substring(0, Math.Max(0, candidate.Key.Length - simple.Length - 1))
+            Dim matches As Boolean
+            If qualified IsNot Nothing Then
+                Dim written As String = qualified.Left.ToString()
+                matches = container = written OrElse container.EndsWith("." & written, StringComparison.Ordinal)
+            Else
+                matches = container.Length = 0 OrElse useSiteKey = container OrElse useSiteKey.StartsWith(container & ".", StringComparison.Ordinal)
+            End If
+            If Not matches Then
+                Continue For
+            End If
+            If container.Length > bestLength Then
+                best = candidate
+                bestLength = container.Length
+                ties = 1
+            ElseIf container.Length = bestLength Then
+                ties += 1
+            End If
+        Next
+        Return If(ties = 1, best.Name, Nothing)
+    End Function
+
+    ''' <summary>The name of the structure with its namespaces and the types it is nested in.</summary>
+    Private Shared Function StructKey(declaration As CSS.StructDeclarationSyntax) As String
+        Dim container As String = TypeKey(declaration)
+        Return If(container.Length = 0, declaration.Identifier.ValueText, container & "." & declaration.Identifier.ValueText)
     End Function
 
     ''' <summary>The name of the function of a structure that is its constructor without parameters.</summary>
@@ -262,6 +301,19 @@ Public NotInheritable Class DesignerWirings
     End Function
 
     ''' <summary>Finds the hookups in syntax trees, which are all the files of one project.</summary>
+    Private Function StructEntries(owner As CSS.StructDeclarationSyntax) As List(Of (Key As String, Name As String))
+        Dim entries As List(Of (Key As String, Name As String)) = Nothing
+        If Not _structInitializers.TryGetValue(owner.Identifier.ValueText, entries) Then
+            entries = New List(Of (Key As String, Name As String))
+            _structInitializers(owner.Identifier.ValueText) = entries
+        End If
+        Dim key As String = StructKey(owner)
+        If Not entries.Any(Function(e As (Key As String, Name As String)) e.Key = key) Then
+            entries.Add((key, Nothing))
+        End If
+        Return entries
+    End Function
+
     Public Shared Function FromTrees(trees As IEnumerable(Of SyntaxTree)) As DesignerWirings
         Dim result As New DesignerWirings
         Dim fieldCounts As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
@@ -283,13 +335,20 @@ Public NotInheritable Class DesignerWirings
                     Next
                     Continue For
                 End If
+                Dim structDeclaration As CSS.StructDeclarationSyntax = TryCast(member, CSS.StructDeclarationSyntax)
+                If structDeclaration IsNot Nothing Then
+                    result.StructEntries(structDeclaration)
+                    Continue For
+                End If
                 Dim constructorDeclaration As CSS.ConstructorDeclarationSyntax = TryCast(member, CSS.ConstructorDeclarationSyntax)
                 If constructorDeclaration IsNot Nothing Then
                     result.AddSignature(constructorDeclaration.Identifier.ValueText, constructorDeclaration.ParameterList)
                     Dim owner As CSS.StructDeclarationSyntax = TryCast(constructorDeclaration.Parent, CSS.StructDeclarationSyntax)
                     If owner IsNot Nothing AndAlso constructorDeclaration.ParameterList.Parameters.Count = 0 AndAlso Not constructorDeclaration.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.StaticKeyword)) AndAlso
                        constructorDeclaration.Body IsNot Nothing AndAlso constructorDeclaration.Initializer Is Nothing AndAlso Not constructorDeclaration.Body.DescendantNodes().OfType(Of CSS.ReturnStatementSyntax).Any Then
-                        result._structInitializers(owner.Identifier.ValueText) = InitializerFunctionName(owner)
+                        Dim entries As List(Of (Key As String, Name As String)) = result.StructEntries(owner)
+                        Dim index As Integer = entries.FindIndex(Function(e As (Key As String, Name As String)) e.Key = StructKey(owner))
+                        entries(index) = (entries(index).Key, InitializerFunctionName(owner))
                     End If
                     Continue For
                 End If

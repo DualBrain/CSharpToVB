@@ -252,6 +252,40 @@ class D { B M() { return new B() // the note
         End Sub
 
         <Fact>
+        Public Shared Sub StructsWithTheSameNameInOtherNamespacesAreNotMixedUp()
+            Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "dsg" & Guid.NewGuid().ToString("N"))
+            IO.Directory.CreateDirectory(folder)
+            Try
+                Dim withConstructor As String = "namespace N1 { public struct S { public int X; public S() { X = 5; } } }"
+                Dim without As String = "namespace N2 { public struct S { public int Y; } }"
+                Dim userOfN2 As String = "namespace N2 { class U { object Make() { return new S(); } object Other() { return new N1.S(); } } }"
+                Dim userOfN1 As String = "namespace N1 { class V { object Make() { return new S(); } } }"
+                IO.File.WriteAllText(IO.Path.Combine(folder, "A.cs"), withConstructor)
+                IO.File.WriteAllText(IO.Path.Combine(folder, "B.cs"), without)
+                IO.File.WriteAllText(IO.Path.Combine(folder, "C.cs"), userOfN2)
+                IO.File.WriteAllText(IO.Path.Combine(folder, "D.cs"), userOfN1)
+                Dim wirings As DesignerWirings = DesignerWirings.Scan(folder, False, Threading.CancellationToken.None)
+                Dim n2 As String = Convert(userOfN2, wirings:=wirings)
+                Assert.Contains("Return New S", n2, StringComparison.Ordinal)
+                Assert.DoesNotContain("(New S).CreateDefault()", n2, StringComparison.Ordinal)
+                Assert.Contains("(New N1.S).CreateDefault()", n2, StringComparison.Ordinal)
+                Assert.Contains("(New S).CreateDefault()", Convert(userOfN1, wirings:=wirings), StringComparison.Ordinal)
+                Assert.DoesNotContain("CreateDefault", Convert(without, wirings:=wirings), StringComparison.Ordinal)
+            Finally
+                IO.Directory.Delete(folder, True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Shared Sub RecordHeaderInAnIfIsNotRepeatedWithTheMembers()
+            Dim vb As String = Convert("namespace N {|public record R(int A)|#if NET6_0_OR_GREATER| : System.IComparable|#endif|{|public int CompareTo(object o) => 0;|}|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.Equal(1, vb.Split({"Function CompareTo"}, StringSplitOptions.None).Length - 1)
+            Assert.Equal(1, vb.Split({"Property A "}, StringSplitOptions.None).Length - 1)
+            Assert.Contains("Implements System.IComparable", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
         Public Shared Sub DeclaratorsStayInTheirOrder()
             Dim vb As String = Convert("class C { int A = 2, B; }")
             Assert.True(vb.IndexOf("A As", StringComparison.Ordinal) < vb.IndexOf("B As", StringComparison.Ordinal), vb)
