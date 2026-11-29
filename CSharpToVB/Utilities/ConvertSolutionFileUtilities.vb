@@ -84,6 +84,14 @@ Public Module ConvertSolutionFileUtilities
                 "MinimumVisualStudioVersion ="
                 }
 
+    ''' <summary>
+    ''' The GUID a project has in the converted solution; one that is not in the map (a solution folder, a project that was not converted) stays as it is.
+    ''' </summary>
+    Private Function MappedGuid(guidMap As IDictionary(Of String, String), oldGuid As String) As String
+        Dim newGuid As String = Nothing
+        Return If(guidMap.TryGetValue(oldGuid, newGuid), newGuid, oldGuid)
+    End Function
+
     Private Function GetGuid(currentLine As String, first As Boolean) As String
         Dim start As Integer
         Dim len As Integer
@@ -255,7 +263,7 @@ Public Module ConvertSolutionFileUtilities
                             If String.IsNullOrWhiteSpace(oldProjectTypeGuid) Then
                                 sb.AppendLine(currentLine)
                             Else
-                                sb.AppendLine(currentLine.Replace(oldProjectTypeGuid, projectsGuidMap(oldProjectTypeGuid), StringComparison.OrdinalIgnoreCase))
+                                sb.AppendLine(currentLine.Replace(oldProjectTypeGuid, MappedGuid(projectsGuidMap, oldProjectTypeGuid), StringComparison.OrdinalIgnoreCase))
                             End If
                             currentLine = GetNextTextLine(sr)
                         End While
@@ -300,7 +308,7 @@ Public Module ConvertSolutionFileUtilities
                             If String.IsNullOrWhiteSpace(oldGuid) Then
                                 sb.AppendLine(currentLine)
                             Else
-                                sb.AppendLine(currentLine.Replace(oldGuid, projectsGuidMap(oldGuid), StringComparison.OrdinalIgnoreCase))
+                                sb.AppendLine(currentLine.Replace(oldGuid, MappedGuid(projectsGuidMap, oldGuid), StringComparison.OrdinalIgnoreCase))
                             End If
                             currentLine = GetNextTextLine(sr)
                         End While
@@ -313,7 +321,7 @@ Public Module ConvertSolutionFileUtilities
                             If currentLine.Contains("SolutionGuid", StringComparison.OrdinalIgnoreCase) OrElse String.IsNullOrWhiteSpace(oldGuid) Then
                                 sb.AppendLine(currentLine)
                             Else
-                                sb.AppendLine(currentLine.Replace(oldGuid, projectsGuidMap(oldGuid), StringComparison.OrdinalIgnoreCase))
+                                sb.AppendLine(currentLine.Replace(oldGuid, MappedGuid(projectsGuidMap, oldGuid), StringComparison.OrdinalIgnoreCase))
                             End If
                             currentLine = GetNextTextLine(sr)
                         End While
@@ -331,19 +339,27 @@ Public Module ConvertSolutionFileUtilities
                             If String.IsNullOrWhiteSpace(oldGuid) Then
                                 sb.AppendLine(currentLine)
                             Else
-                                currentLine = currentLine.Replace(oldGuid, projectsGuidMap(oldGuid), StringComparison.OrdinalIgnoreCase)
+                                currentLine = currentLine.Replace(oldGuid, MappedGuid(projectsGuidMap, oldGuid), StringComparison.OrdinalIgnoreCase)
                             End If
                             oldGuid = GetGuid(currentLine, first:=False)
                             If String.IsNullOrWhiteSpace(oldGuid) Then
                                 sb.AppendLine(currentLine)
                             Else
-                                sb.AppendLine(currentLine.Replace(oldGuid, projectsGuidMap(oldGuid), StringComparison.OrdinalIgnoreCase))
+                                sb.AppendLine(currentLine.Replace(oldGuid, MappedGuid(projectsGuidMap, oldGuid), StringComparison.OrdinalIgnoreCase))
                             End If
                             currentLine = GetNextTextLine(sr)
                         End While
 
                     Case Else
-                        Stop
+                        ' A section that is not known (source control, test settings, whatever a tool added) is copied as it is
+                        If currentLine.TrimStart().StartsWith("GlobalSection(", StringComparison.OrdinalIgnoreCase) Then
+                            sb.AppendLine(currentLine)
+                            currentLine = GetNextTextLine(sr)
+                            While (Not String.IsNullOrEmpty(currentLine)) AndAlso Not currentLine.Contains("EndGlobalSection", StringComparison.OrdinalIgnoreCase)
+                                sb.AppendLine(currentLine)
+                                currentLine = GetNextTextLine(sr)
+                            End While
+                        End If
                 End Select
                 If String.IsNullOrEmpty(currentLine) Then
                     Throw New IOException($"Premature EOF in solution file '{solutionFilePath}'")
