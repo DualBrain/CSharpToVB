@@ -1837,7 +1837,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' ref T x = ref y: where x is never pointed anywhere else and y can't change meaning, uses of x are written as y.
             ''' </summary>
-            Private Function TryAliasRefLocal(node As CSS.LocalDeclarationStatementSyntax) As Boolean
+            Private Function TryAliasRefLocal(node As CSS.LocalDeclarationStatementSyntax, ByRef snapshots As List(Of StatementSyntax)) As Boolean
+                snapshots = New List(Of StatementSyntax)
                 If node.Declaration.Variables.Count <> 1 Then
                     Return False
                 End If
@@ -1858,6 +1859,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim model As SemanticModel = _nodesVisitor._semanticModel
                 Dim targetSymbols As New List(Of ISymbol)
+                Dim changedAfter As New List(Of ISymbol)
                 For Each identifier As CSS.IdentifierNameSyntax In target.DescendantNodesAndSelf.OfType(Of CSS.IdentifierNameSyntax)
                     Dim symbol As ISymbol = model.GetSymbolInfo(identifier).Symbol
                     If TypeOf symbol Is ILocalSymbol OrElse TypeOf symbol Is IParameterSymbol Then
@@ -1881,17 +1883,44 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If changed IsNot Nothing AndAlso TypeOf changed Is CSS.IdentifierNameSyntax Then
                         Dim changedSymbol As ISymbol = model.GetSymbolInfo(changed).Symbol
                         If targetSymbols.Any(Function(t As ISymbol) SymbolEqualityComparer.Default.Equals(t, changedSymbol)) Then
-                            Return False
+                            If other.SpanStart < node.Span.End Then
+                                ' it changes before the alias is made, the alias is made with what it is then
+                                Continue For
+                            End If
+                            If TypeOf target Is CSS.InvocationExpressionSyntax Then
+                                Return False
+                            End If
+                            If Not changedAfter.Any(Function(c As ISymbol) SymbolEqualityComparer.Default.Equals(c, changedSymbol)) Then
+                                changedAfter.Add(changedSymbol)
+                            End If
                         End If
                     End If
                 Next
+                If changedAfter.Count > 0 Then
+                    ' what the alias is made of changes later: it keeps the value it has now, in a variable of its own
+                    Dim names As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
+                    For Each changedSymbol As ISymbol In changedAfter
+                        Dim use As CSS.IdentifierNameSyntax = target.DescendantNodesAndSelf.OfType(Of CSS.IdentifierNameSyntax).FirstOrDefault(Function(i As CSS.IdentifierNameSyntax) SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(i).Symbol, changedSymbol))
+                        If use Is Nothing Then
+                            Return False
+                        End If
+                        Dim snapshotName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, $"{changedSymbol.Name}Snapshot", _nodesVisitor._usedIdentifiers)
+                        names(changedSymbol) = snapshotName
+                        snapshots.Add(Factory.ParseExecutableStatement($"Dim {snapshotName} = {use.Accept(_nodesVisitor).WithoutTrivia.ToString}{vbCrLf}"))
+                    Next
+                    _nodesVisitor._refLocalSnapshots(localSymbol) = names
+                End If
                 _nodesVisitor._refLocalAliases(localSymbol) = target
                 Return True
             End Function
 
             Public Overrides Function VisitLocalDeclarationStatement(node As CSS.LocalDeclarationStatementSyntax) As SyntaxList(Of StatementSyntax)
-                If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax AndAlso Me.TryAliasRefLocal(node) Then
-                    Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement.WithLeadingTrivia(Factory.CommentTrivia($"' {node.Declaration.Variables(0).Identifier.ValueText} stands for {DirectCast(node.Declaration.Variables(0).Initializer.Value, CSS.RefExpressionSyntax).Expression.ToString.Replace(vbCr, "").Replace(vbLf, " ")} below, Visual Basic has no ref locals"), VbEolTrivia).WithTrailingEol)
+                Dim aliasSnapshots As List(Of StatementSyntax) = Nothing
+                If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax AndAlso Me.TryAliasRefLocal(node, aliasSnapshots) Then
+                    Dim aliasStatements As New List(Of StatementSyntax)(aliasSnapshots)
+                    Dim aliasNote As String = If(aliasSnapshots.Count > 0, ", with the value it has here,", "")
+                    aliasStatements.Add(Factory.EmptyStatement.WithLeadingTrivia(Factory.CommentTrivia($"' {node.Declaration.Variables(0).Identifier.ValueText} stands for {DirectCast(node.Declaration.Variables(0).Initializer.Value, CSS.RefExpressionSyntax).Expression.ToString.Replace(vbCr, "").Replace(vbLf, " ")}{aliasNote} below, Visual Basic has no ref locals"), VbEolTrivia).WithTrailingEol)
+                    Return Factory.List(aliasStatements)
                 End If
                 If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax Then
                     ' A ref local is an alias, copying the value would silently change what later writes do

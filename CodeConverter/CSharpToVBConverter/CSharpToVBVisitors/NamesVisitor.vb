@@ -886,6 +886,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Friend ReadOnly _refLocalAliases As New Dictionary(Of ISymbol, CSS.ExpressionSyntax)(SymbolEqualityComparer.Default)
 
             ''' <summary>
+            ''' For a ref local whose target is made of variables that change later: the variable that keeps the value each one had.
+            ''' </summary>
+            Friend ReadOnly _refLocalSnapshots As New Dictionary(Of ISymbol, Dictionary(Of ISymbol, String))(SymbolEqualityComparer.Default)
+
+            ''' <summary>
             ''' Parameters of an async iterator that are copied into locals of each enumeration, so enumerations don't share what the body changes.
             ''' </summary>
             Friend ReadOnly _parameterRenames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
@@ -902,6 +907,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim aliased As CSS.ExpressionSyntax = Nothing
                     Dim aliasSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
                     If aliasSymbol IsNot Nothing AndAlso _refLocalAliases.TryGetValue(aliasSymbol, aliased) Then
+                        Dim snapshots As Dictionary(Of ISymbol, String) = Nothing
+                        If _refLocalSnapshots.TryGetValue(aliasSymbol, snapshots) Then
+                            For Each pair As KeyValuePair(Of ISymbol, String) In snapshots
+                                _parameterRenames(pair.Key) = pair.Value
+                            Next
+                            Try
+                                Return aliased.Accept(Me).WithConvertedTriviaFrom(node)
+                            Finally
+                                For Each pair As KeyValuePair(Of ISymbol, String) In snapshots
+                                    _parameterRenames.Remove(pair.Key)
+                                Next
+                            End Try
+                        End If
                         Return aliased.Accept(Me).WithConvertedTriviaFrom(node)
                     End If
                 End If
