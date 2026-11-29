@@ -2193,26 +2193,39 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     endBound = Me.GetRangeBound(range.RightOperand)
                 End If
 
-                If targetType IsNot Nothing AndAlso targetType.SpecialType = SpecialType.System_String Then
+                ' strings have Substring, and a Span, a Memory or an ArraySegment has the Slice that C# uses for a range
+                Dim sliceMethod As String = Nothing
+                Dim lengthName As String = "Length"
+                If targetType IsNot Nothing Then
+                    If targetType.SpecialType = SpecialType.System_String Then
+                        sliceMethod = "Substring"
+                    ElseIf targetType.GetMembers("Slice").OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.Parameters.Length = 2 AndAlso m.Parameters.All(Function(parameter As IParameterSymbol) parameter.Type.SpecialType = SpecialType.System_Int32)) Then
+                        sliceMethod = "Slice"
+                        If Not targetType.GetMembers("Length").Any() AndAlso targetType.GetMembers("Count").Any() Then
+                            lengthName = "Count"
+                        End If
+                    End If
+                End If
+                If sliceMethod IsNot Nothing Then
                     Dim startText As String = "0"
                     If startBound.HasValue Then
-                        startText = If(startBound.Value.FromEnd, $"{target}.Length - {startBound.Value.Text}", startBound.Value.Text)
+                        startText = If(startBound.Value.FromEnd, $"{target}.{lengthName} - {startBound.Value.Text}", startBound.Value.Text)
                     End If
                     If Not endBound.HasValue Then
-                        Return Factory.ParseExpression($"{target}.Substring({startText})")
+                        Return Factory.ParseExpression($"{target}.{sliceMethod}({startText})")
                     End If
-                    Dim endText As String = If(endBound.Value.FromEnd, $"{target}.Length - {endBound.Value.Text}", endBound.Value.Text)
+                    Dim endText As String = If(endBound.Value.FromEnd, $"{target}.{lengthName} - {endBound.Value.Text}", endBound.Value.Text)
                     If startText = "0" Then
-                        Return Factory.ParseExpression($"{target}.Substring(0, {endText})")
+                        Return Factory.ParseExpression($"{target}.{sliceMethod}(0, {endText})")
                     End If
                     Dim startNumber As Integer
                     Dim endNumber As Integer
                     If Integer.TryParse(startText, startNumber) AndAlso Integer.TryParse(endText, endNumber) Then
-                        Return Factory.ParseExpression($"{target}.Substring({startText}, {endNumber - startNumber})")
+                        Return Factory.ParseExpression($"{target}.{sliceMethod}({startText}, {endNumber - startNumber})")
                     End If
-                    ' Substring takes a length, not an end position
+                    ' Substring and Slice take a length, not an end position
                     Dim startOperand As String = If(startText.All(Function(c As Char) Char.IsLetterOrDigit(c) OrElse c = "_"c), startText, $"({startText})")
-                    Return Factory.ParseExpression($"{target}.Substring({startText}, {endText} - {startOperand})")
+                    Return Factory.ParseExpression($"{target}.{sliceMethod}({startText}, {endText} - {startOperand})")
                 End If
 
                 If TypeOf targetType Is IArrayTypeSymbol Then

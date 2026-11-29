@@ -2910,7 +2910,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ElseIf channelName IsNot Nothing Then
                     ' an async iterator hands the value to the enumerator it returns, and waits to be asked for the next one
                     Dim yielded As ExpressionSyntax = DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)
-                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(Factory.ParseExpression($"{channelName}.YieldAsync({yielded.WithoutTrivia})"))).WithTrailingEol
+                    ' a value that spans lines (an object initializer) goes on one line, or the text does not parse as an argument
+                    Dim yieldedText As String = yielded.WithoutTrivia.NormalizeWhitespace().ToFullString
+                    Dim oneLine As String = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(yieldedText, "[ 	]+_[ 	]*?
+[ 	]*", " "), "[ 	]*?
+[ 	]*", " ")
+                    Dim yieldCall As ExpressionSyntax = Factory.ParseExpression($"{channelName}.YieldAsync({oneLine})")
+                    If yieldCall.ContainsDiagnostics Then
+                        yieldCall = Factory.ParseExpression($"{channelName}.YieldAsync({yieldedText})")
+                    End If
+                    stmt = Factory.ExpressionStatement(Factory.AwaitExpression(yieldCall)).WithTrailingEol
                 Else
                     stmt = Factory.YieldStatement(DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)).WithTrailingEol
                 End If

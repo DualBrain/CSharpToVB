@@ -22,6 +22,23 @@ Namespace Tests.CodeConverter
         End Function
 
         <Fact>
+        Public Shared Sub BlockOfMembersAtTheEndOfAClassKeepsItsDirectives()
+            Dim converted As String = Convert("class C
+{
+    public int A() { return 1; }
+
+#if NET6_0_OR_GREATER
+    public int B() { return 2; }
+#endif
+}
+", New List(Of String) From {"NET5_0"}, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0", "NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("does not allow directives", converted, StringComparison.Ordinal)
+            Assert.Contains("#If NET6_0_OR_GREATER", converted, StringComparison.Ordinal)
+            Assert.Contains("#End If", converted, StringComparison.Ordinal)
+            Assert.Contains("Return 2", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub BranchOfAnotherFrameworkIsConvertedToo()
             Dim converted As String = Convert("class C
 {

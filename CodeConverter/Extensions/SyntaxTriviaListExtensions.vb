@@ -344,7 +344,10 @@ Friend Module SyntaxTriviaListExtensions
                             classDcl = classDeclarationSyntax
                             If classDcl.Keyword.SpanStart > trivia.SpanStart OrElse
                                 (classDcl.BaseList IsNot Nothing AndAlso
-                                 classDcl.BaseList.FullSpan.End < trivia.FullSpan.End) Then
+                                 classDcl.BaseList.FullSpan.End < trivia.FullSpan.End) OrElse
+                                (Not classDcl.OpenBraceToken.IsMissing AndAlso classDcl.OpenBraceToken.Span.End <= trivia.SpanStart) Then
+                                ' before the class, after its base list, or in its body (the one before the closing brace
+                                ' included): VB takes the directive as it is, only the ones in the header are put aside
                                 classDcl = Nothing
                             End If
                         End If

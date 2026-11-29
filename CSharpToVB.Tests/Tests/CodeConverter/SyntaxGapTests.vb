@@ -65,6 +65,49 @@ Namespace Tests.CodeConverter
             Assert.DoesNotContain("#End If", converted, StringComparison.Ordinal)
         End Sub
 
+        <Fact>
+        Public Shared Sub RangeOnASpanIsASlice()
+            Dim converted As String = Convert("using System;
+class C
+{
+    void M(Span<char> s, ReadOnlySpan<byte> b, int n)
+    {
+        var a = s[2..5];
+        var c = b[n..];
+        var d = s[..^1];
+        var e = s[1..^2];
+    }
+}")
+            Assert.DoesNotContain("does not support Range", converted, StringComparison.Ordinal)
+            Assert.Contains("s.Slice(2, 3)", converted, StringComparison.Ordinal)
+            Assert.Contains("b.Slice(n)", converted, StringComparison.Ordinal)
+            Assert.Contains("s.Slice(0, s.Length - 1)", converted, StringComparison.Ordinal)
+            Assert.Contains("s.Slice(1, s.Length - 2 - 1)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub YieldedObjectInitializerOfAnAsyncIteratorStaysOnOneLine()
+            Dim converted As String = Convert("using System.Collections.Generic;
+using System.Threading.Tasks;
+class R { public string Name; public int? NullId; }
+class C
+{
+    static async IAsyncEnumerable<R> Get(int c)
+    {
+        for (int i = 0; i < c; i++)
+        {
+            await Task.Yield();
+            yield return new R
+            {
+                Name = ""Hi"" + i,
+                NullId = i % 2 == 1 ? i : (int?)null,
+            };
+        }
+    }
+}")
+            Assert.Contains("YieldAsync(New R With {.Name =", converted, StringComparison.Ordinal)
+        End Sub
+
     End Class
 
 End Namespace
