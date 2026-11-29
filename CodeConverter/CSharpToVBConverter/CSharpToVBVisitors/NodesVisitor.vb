@@ -408,6 +408,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             For Each t As SyntaxTrivia In headingTriviaList
                                 If Not t.IsWhitespaceOrEndOfLine Then
                                     newLeadingTrivia = newLeadingTrivia.Add(t)
+                                ElseIf t.IsKind(VB.SyntaxKind.EndOfLineTrivia) AndAlso newLeadingTrivia.Any AndAlso newLeadingTrivia.Last.IsKind(VB.SyntaxKind.CommentTrivia) Then
+                                    ' the comments stay on lines of their own
+                                    newLeadingTrivia = newLeadingTrivia.Add(t)
                                 End If
                             Next
                             _allImports(0) = _allImports(0).WithPrependedLeadingTrivia(newLeadingTrivia)
@@ -425,8 +428,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                             Dim isLast As Boolean = i = (_allImports.Count - 1)
                                             If Not isLast Then
                                                 _allImports(i + 1) = _allImports(i + 1).WithMergedLeadingTrivia(_allImports(i).GetLeadingTrivia)
-                                            ElseIf _membersList.Any AndAlso node.Members.Count > 0 AndAlso node.Members(0).GetLeadingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.IfDirectiveTrivia)) Then
-                                                ' the comments and directives that were before the first member (an #if around its header) go back to it
+                                            ElseIf _membersList.Any AndAlso node.Members.Count > 0 AndAlso node.Members(0).GetLeadingTrivia.Any(Function(t As SyntaxTrivia) t.IsKind(CS.SyntaxKind.IfDirectiveTrivia) OrElse t.IsKind(CS.SyntaxKind.SingleLineCommentTrivia) OrElse t.IsKind(CS.SyntaxKind.MultiLineCommentTrivia) OrElse t.IsKind(CS.SyntaxKind.SingleLineDocumentationCommentTrivia) OrElse t.IsKind(CS.SyntaxKind.MultiLineDocumentationCommentTrivia)) Then
+                                                ' the comments and directives that were before the first member go back to it
                                                 _membersList = _membersList.Replace(_membersList(0), _membersList(0).WithLeadingTrivia(_allImports(i).GetLeadingTrivia.AddRange(_membersList(0).GetLeadingTrivia)))
                                             End If
                                             _allImports.RemoveAt(i)

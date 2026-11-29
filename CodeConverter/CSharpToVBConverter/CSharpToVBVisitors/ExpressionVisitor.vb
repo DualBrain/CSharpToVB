@@ -3261,7 +3261,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim oldNameLeadingTrivia As SyntaxTriviaList = node.Name.GetLeadingTrivia.ConvertTriviaList()
                 ' Inside parentheses a line cannot begin with the dot of the next call, and a comment line cannot be between the calls,
                 ' so the calls are on one line and the comments are above the statement
-                Dim commentsMoved As Boolean = IsInsideParentheses(node) AndAlso Me.TryMoveCommentsAboveStatement(node, expressionTrailingTrivia, node.OperatorToken.LeadingTrivia.ConvertTriviaList(), node.OperatorToken.TrailingTrivia.ConvertTriviaList(), oldNameLeadingTrivia)
+                Dim csTrailingTrivia As SyntaxTriviaList = node.Expression.GetTrailingTrivia.ConvertTriviaList()
+                Dim commentCount As Integer = 0
+                For Each list As SyntaxTriviaList In {csTrailingTrivia, node.OperatorToken.LeadingTrivia.ConvertTriviaList(), node.OperatorToken.TrailingTrivia.ConvertTriviaList(), oldNameLeadingTrivia}
+                    For Each t As SyntaxTrivia In list
+                        If t.IsKind(VB.SyntaxKind.CommentTrivia) Then
+                            commentCount += 1
+                        End If
+                    Next
+                Next
+                ' a second comment line cannot follow the first between the calls either
+                Dim commentsMoved As Boolean = (IsInsideParentheses(node) OrElse commentCount > 1) AndAlso Me.TryMoveCommentsAboveStatement(node, csTrailingTrivia, node.OperatorToken.LeadingTrivia.ConvertTriviaList(), node.OperatorToken.TrailingTrivia.ConvertTriviaList(), oldNameLeadingTrivia)
                 If commentsMoved Then
                     expression = expression.WithoutTrailingTrivia
                     expressionTrailingTrivia = New SyntaxTriviaList
@@ -3375,18 +3385,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' are written above the statement. False, and nothing moved, when there are no comments, or there are directives with them.
             ''' </summary>
             Private Function TryMoveCommentsAboveStatement(node As CS.CSharpSyntaxNode, ParamArray trivia As SyntaxTriviaList()) As Boolean
-                Dim comments As New SyntaxTriviaList
+                Dim comments As New List(Of SyntaxTrivia)
                 For Each list As SyntaxTriviaList In trivia
-                    For Each e As IndexClass(Of SyntaxTrivia) In list.WithIndex
-                        If e.Value.IsDirective Then
+                    For Each t As SyntaxTrivia In list
+                        If t.IsDirective Then
                             Return False
                         End If
-                        If e.Value.IsKind(VB.SyntaxKind.CommentTrivia) Then
-                            ' the lines after the first keep the indentation they had
-                            If comments.Count > 0 AndAlso e.Index > 0 AndAlso list(e.Index - 1).IsKind(VB.SyntaxKind.WhitespaceTrivia) Then
-                                comments = comments.Add(list(e.Index - 1))
-                            End If
-                            comments = comments.Add(e.Value).Add(VbEolTrivia)
+                        If t.IsKind(VB.SyntaxKind.CommentTrivia) Then
+                            comments.Add(t)
                         End If
                     Next
                 Next
@@ -3397,7 +3403,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If stmtWithIssues Is Nothing Then
                     Return False
                 End If
-                stmtWithIssues.AddMarker(Factory.EmptyStatement.WithLeadingTrivia(comments), StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                ' each comment is a line of its own, which has the indentation of the statement
+                For Each comment As SyntaxTrivia In comments
+                    stmtWithIssues.AddMarker(Factory.EmptyStatement.WithLeadingTrivia(comment).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
+                Next
                 Return True
             End Function
 
@@ -3407,6 +3416,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitObjectCreationExpression(node As CSS.ObjectCreationExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim creation As VB.VisualBasicSyntaxNode = Me.ConvertObjectCreation(node)
+                Dim constructor As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If constructor IsNot Nothing AndAlso node.Initializer Is Nothing AndAlso constructor.Parameters.Length = 0 AndAlso constructor.ContainingType.TypeKind = TypeKind.Struct AndAlso TypeOf creation Is ExpressionSyntax AndAlso
+                   constructor.DeclaringSyntaxReferences.Any(Function(r As SyntaxReference) TypeOf r.GetSyntax() Is CSS.ConstructorDeclarationSyntax AndAlso IsParameterlessStructInitializer(DirectCast(r.GetSyntax(), CSS.ConstructorDeclarationSyntax))) Then
+                    ' the constructor of a structure without parameters is a function of the structure
+                    Dim created As ExpressionSyntax = DirectCast(creation, ExpressionSyntax)
+                    Return Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(Factory.ParenthesizedExpression(created.WithoutTrivia), Factory.IdentifierName(ParameterlessStructInitializerName(constructor.ContainingType))),
+                                                        Factory.ArgumentList()).WithTriviaFrom(created)
+                End If
+                Return creation
+            End Function
+
+            Private Function ConvertObjectCreation(node As CSS.ObjectCreationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim type1 As TypeSyntax = GetTypeSyntaxFromPossibleAddressOf(node.Type.Accept(Me))
                 ' the type of a New can't be broken over lines in VB
                 type1 = type1.ReplaceTrivia(type1.DescendantTrivia().Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.EndOfLineTrivia)), Function(t As SyntaxTrivia, __ As SyntaxTrivia) SpaceTrivia)

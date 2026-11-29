@@ -514,8 +514,13 @@ Public Module StatementMarker
         If Not removeStatement Then
             If newNodesList.Any Then
                 If newNodesList(0).IsKind(VB.SyntaxKind.EmptyStatement) Then
-                    Dim tempStmt As StatementSyntax = newNodesList(0)
-                    newNodesList.RemoveAt(0)
+                    ' the one next to the statement is the one that is part of it, so that the comments are in the order they were added
+                    Dim lastEmpty As Integer = 0
+                    Do While lastEmpty + 1 < newNodesList.Count AndAlso newNodesList(lastEmpty + 1).IsKind(VB.SyntaxKind.EmptyStatement)
+                        lastEmpty += 1
+                    Loop
+                    Dim tempStmt As StatementSyntax = newNodesList(lastEmpty)
+                    newNodesList.RemoveAt(lastEmpty)
                     statements = statements.Replace(statements(0), statements(0).WithPrependedLeadingTrivia(tempStmt.GetLeadingTrivia))
                 Else
                     ' The directives before the statement (an #endif, say) have to stay in front of what is put above it,

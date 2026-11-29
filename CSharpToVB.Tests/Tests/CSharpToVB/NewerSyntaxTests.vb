@@ -1483,10 +1483,10 @@ End Class")
 
     Public Count As Integer
     Public Shared Total As Integer = 5
-    ' TODO: Visual Basic does not support parameterless structure constructors.
-    ' Original statement:
-    ' public Counter() { }
-
+    Public Function CreateDefault() As Counter
+        Me.Count = 1
+        Return Me
+    End Function
     Public Sub New(start As Integer)
         Me.Count = 1
         Count = start

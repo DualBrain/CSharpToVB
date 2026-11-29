@@ -356,8 +356,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitConstructorDeclaration(node As CSS.ConstructorDeclarationSyntax) As VB.VisualBasicSyntaxNode
-                If node.ParameterList.Parameters.Count = 0 AndAlso Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso
-                   (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration)) Then
+                Dim parameterlessStruct As Boolean = node.ParameterList.Parameters.Count = 0 AndAlso Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso
+                   (TypeOf node.Parent Is CSS.StructDeclarationSyntax OrElse node.Parent.IsKind(CS.SyntaxKind.RecordStructDeclaration))
+                If parameterlessStruct AndAlso Not IsParameterlessStructInitializer(node) Then
                     Return FlagUnsupportedStatements(node, "parameterless structure constructors", commentOutOriginalStatements:=True)
                 End If
                 If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
@@ -420,9 +421,45 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     statements = ReplaceStatementsWithMarkedStatements(node, statements)
                 End If
                 statements = statements.InsertRange(0, Me.StructFieldInitializerStatements(node))
+                If parameterlessStruct Then
+                    ' Visual Basic has no constructor of a structure without parameters: the statements are in a function of the structure
+                    ' that returns the structure, which is what a New of it is replaced by
+                    Dim owner As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node.Parent), INamedTypeSymbol)
+                    Dim functionStatement As VBS.StatementSyntax = Factory.FunctionStatement(attrs, Factory.TokenList(modifiers), FunctionKeyword.WithTrailingTrivia(SpaceTrivia),
+                                                                                                   Factory.Identifier(ParameterlessStructInitializerName(owner)), Nothing, Factory.ParameterList(),
+                                                                                                   Factory.SimpleAsClause(owner.ConvertToType.WithoutTrivia.WithLeadingTrivia(SpaceTrivia)), Nothing, Nothing).
+                                                                                               WithTrailingEol.RestructureAttributesAndModifiers(attrs.Any, modifiers.Any)
+                    If Not node.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.PublicKeyword, CS.SyntaxKind.PrivateKeyword, CS.SyntaxKind.ProtectedKeyword, CS.SyntaxKind.InternalKeyword)) Then
+                        functionStatement = functionStatement.WithAdditionalAnnotations(NestedTypeAccessRewriter.PrivateByDefault)
+                    End If
+                    statements = statements.Add(Factory.ReturnStatement(MeExpression.WithLeadingTrivia(SpaceTrivia)).WithTrailingEol)
+                    Return Factory.FunctionBlock(DirectCast(functionStatement, VBS.MethodStatementSyntax), statements,
+                                                 Factory.EndFunctionStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), FunctionKeyword).WithTriviaFrom(endSubStmt)).WithConvertedTriviaFrom(node)
+                End If
                 Return Factory.ConstructorBlock(CType(subNewStatement, VBS.SubNewStatementSyntax),
                                                 statements,
                                                 endSubStmt).WithConvertedTriviaFrom(node)
+            End Function
+
+            ''' <summary>
+            ''' A constructor of a structure without parameters that is a body of statements, which is what Visual Basic can have as a function.
+            ''' </summary>
+            Friend Shared Function IsParameterlessStructInitializer(node As CSS.ConstructorDeclarationSyntax) As Boolean
+                Return node.Body IsNot Nothing AndAlso node.Initializer Is Nothing AndAlso Not node.Body.DescendantNodes().OfType(Of CSS.ReturnStatementSyntax).Any
+            End Function
+
+            ''' <summary>
+            ''' The name of the function that is the constructor of a structure without parameters.
+            ''' </summary>
+            Friend Shared Function ParameterlessStructInitializerName(owner As INamedTypeSymbol) As String
+                Dim members As HashSet(Of String) = owner.MemberNames.ToHashSet(StringComparer.OrdinalIgnoreCase)
+                Dim name As String = "CreateDefault"
+                Dim number As Integer = 1
+                Do While members.Contains(name)
+                    name = $"CreateDefault{number}"
+                    number += 1
+                Loop
+                Return name
             End Function
 
             Public Overrides Function VisitConstructorInitializer(node As CSS.ConstructorInitializerSyntax) As VB.VisualBasicSyntaxNode
@@ -1670,7 +1707,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Private Shared Function TakesStructFieldInitializers(node As CSS.ConstructorDeclarationSyntax) As Boolean
-                Return Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso node.ParameterList.Parameters.Count > 0 AndAlso
+                Return Not node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso (node.ParameterList.Parameters.Count > 0 OrElse IsParameterlessStructInitializer(node)) AndAlso
                        (node.Initializer Is Nothing OrElse Not node.Initializer.ThisOrBaseKeyword.IsKind(CS.SyntaxKind.ThisKeyword))
             End Function
 

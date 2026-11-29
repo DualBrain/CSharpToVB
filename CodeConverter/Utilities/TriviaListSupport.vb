@@ -27,6 +27,11 @@ Public Module TriviaListSupport
             If leadingTrivia(leadingTrivia.Count - index).RawKind <> nodeLeadingTrivia(nodeLeadingTrivia.Count - index).RawKind Then
                 Return False
             End If
+            ' two different comments are not the same comment written twice
+            If nodeLeadingTrivia(nodeLeadingTrivia.Count - index).IsKind(VB.SyntaxKind.CommentTrivia) AndAlso
+               leadingTrivia(leadingTrivia.Count - index).ToString() <> nodeLeadingTrivia(nodeLeadingTrivia.Count - index).ToString() Then
+                Return False
+            End If
         Next
         Return True
     End Function

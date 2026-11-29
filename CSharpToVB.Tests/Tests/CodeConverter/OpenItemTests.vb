@@ -105,6 +105,83 @@ class D { B M() { return new B() // the note
         End Sub
 
         <Fact>
+        Public Shared Sub CommentsBeforeTheFirstTypeAreKeptWhenTheOnlyUsingIsSystem()
+            Dim vb As String = Convert("using System;|// first|// second|class C { }".Replace("|", vbLf))
+            Assert.Contains("' first" & vbLf & "' second" & vbLf & "Class C", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub DocumentationCommentBeforeTheFirstTypeIsKeptWhenTheOnlyUsingIsSystem()
+            Dim vb As String = Convert("using System;|/// <summary>doc</summary>|class C { }".Replace("|", vbLf))
+            Assert.Contains("''' <summary>doc</summary>", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EmptyStructHeaderInAnIfKeepsItsEndIf()
+            Dim vb As String = Convert("namespace N {|#if NET6_0_OR_GREATER|public struct S : System.IDisposable|#else|public struct S|#endif|{|}|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb.Replace("inactive branch", ""), StringComparison.Ordinal)
+            Assert.Contains("#End If", vb, StringComparison.Ordinal)
+            Assert.True(vb.IndexOf("#End If", StringComparison.Ordinal) < vb.IndexOf("End Structure", StringComparison.Ordinal), vb)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EmptyInterfaceHeaderInAnIfKeepsItsEndIf()
+            Dim vb As String = Convert("namespace N {|#if NET6_0_OR_GREATER|public interface I : System.IDisposable|#else|public interface I|#endif|{|}|}".Replace("|", vbLf), Nothing, New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.Contains("#End If", vb, StringComparison.Ordinal)
+            Assert.True(vb.IndexOf("#End If", StringComparison.Ordinal) < vb.IndexOf("End Interface", StringComparison.Ordinal), vb)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ParameterlessStructConstructorIsAFunctionThatNewIsReplacedBy()
+            Dim vb As String = Convert("struct S { public int X; public S() { X = 5; } static S Make() { return new S(); } static void Use() { var a = new S(); S b = new S(); } }")
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("Public Function CreateDefault() As S", vb, StringComparison.Ordinal)
+            Assert.Contains("Return Me", vb, StringComparison.Ordinal)
+            Assert.Equal(3, vb.Split({"(New S).CreateDefault()"}, StringSplitOptions.None).Length - 1)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ParameterlessStructConstructorFunctionAvoidsTheNamesOfMembers()
+            Dim vb As String = Convert("struct S { public int X; public int CreateDefault; public S() { X = 5; } }")
+            Assert.Contains("Function CreateDefault1()", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ParameterlessStructConstructorWithAFieldInitializerSetsItInTheFunction()
+            Dim vb As String = Convert("struct S { public int X = 1; public S() { } public S(int a) { X = a; } }")
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.True(vb.IndexOf("Me.X = 1", StringComparison.Ordinal) > vb.IndexOf("CreateDefault", StringComparison.Ordinal), vb)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CommentsBetweenTheCallsOfAChainAreAboveTheStatementInOrder()
+            Dim vb As String = Convert("class C { string M(string s) {|if (s != null) {|return (s.Trim() // a|// b|.ToUpper() // c|// d|.ToLower());|}|return null; } }".Replace("|", vbLf))
+            Dim positions As Integer() = {vb.IndexOf("' a", StringComparison.Ordinal), vb.IndexOf("' b", StringComparison.Ordinal), vb.IndexOf("' c", StringComparison.Ordinal), vb.IndexOf("' d", StringComparison.Ordinal), vb.IndexOf("Return s.Trim()", StringComparison.Ordinal)}
+            Assert.True(positions(0) >= 0 AndAlso positions(0) < positions(1) AndAlso positions(1) < positions(2) AndAlso positions(2) < positions(3) AndAlso positions(3) < positions(4), vb)
+            For Each line As String In vb.Split(vbLf)
+                If line.TrimStart().StartsWith("' ", StringComparison.Ordinal) Then
+                    Assert.True(line.StartsWith("        ", StringComparison.Ordinal), "a comment line is not indented: " & line)
+                End If
+            Next
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub TwoCommentsBetweenCallsOutsideParenthesesAreOnLinesOfTheirOwn()
+            Dim vb As String = Convert("class C { string M(string s) {|return s.Trim() // a|// b|.ToUpper(); } }".Replace("|", vbLf))
+            Assert.Contains("' a" & vbLf, vb, StringComparison.Ordinal)
+            Assert.Contains("' b" & vbLf, vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
         Public Shared Sub DeclaratorsStayInTheirOrder()
             Dim vb As String = Convert("class C { int A = 2, B; }")
             Assert.True(vb.IndexOf("A As", StringComparison.Ordinal) < vb.IndexOf("B As", StringComparison.Ordinal), vb)

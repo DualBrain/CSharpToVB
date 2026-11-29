@@ -1167,6 +1167,10 @@ End Function
                 Dim implementsStatementList As SyntaxList(Of VBS.ImplementsStatementSyntax) = Factory.List([implements])
                 Dim statementList As SyntaxList(Of VBS.StatementSyntax) = Factory.List(members)
                 Dim endInterfaceStatement As VBS.EndBlockStatementSyntax = FactoryEndBlockStatement(VB.SyntaxKind.EndInterfaceStatement, InterfaceKeyword, node.CloseBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True))
+                If node.Members.Count = 0 AndAlso node.OpenBraceToken.LeadingTrivia.ContainsCommentOrDirectiveTrivia Then
+                    ' what is before the open brace (the #endif of a header written once for each branch) has no member to go before
+                    endInterfaceStatement = endInterfaceStatement.WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False))
+                End If
 
                 Return Factory.InterfaceBlock(interfaceStatement,
                                               inheritsStatementList,
@@ -1343,12 +1347,17 @@ End Function
                     structureStmt = structureStmt.WithPrependedLeadingTrivia(Factory.TriviaList(droppedModifierTrivia))
                 End If
 
+                Dim endStructure As VBS.EndBlockStatementSyntax = Factory.EndStructureStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), StructureKeyword).WithConvertedTriviaFrom(node.CloseBraceToken)
+                If node.Members.Count = 0 AndAlso node.OpenBraceToken.LeadingTrivia.ContainsCommentOrDirectiveTrivia Then
+                    ' what is before the open brace (the #endif of a header written once for each branch) has no member to go before
+                    endStructure = endStructure.WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False))
+                End If
                 Dim structureBlock As VBS.StructureBlockSyntax = Factory.StructureBlock(
                                                     structureStmt,
                                                     Factory.List([inherits]),
                                                     Factory.List([implements]),
                                                     Factory.List(members),
-                                                    Factory.EndStructureStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), StructureKeyword).WithConvertedTriviaFrom(node.CloseBraceToken)
+                                                    endStructure
                                                     )
                 Dim errorModifiers As New List(Of String)
                 For Each t As SyntaxToken In node.Modifiers
