@@ -31,6 +31,7 @@ Global
 	EndGlobalSection
 	GlobalSection(SourceCodeControl) = preSolution
 		SccNumberOfProjects = 1
+		SccProjectUniqueName0 = Chip8\Chip8.csproj
 	EndGlobalSection
 EndGlobal
 "
@@ -50,6 +51,8 @@ EndGlobal
                 Assert.Contains("GlobalSection(TestCaseManagementSettings) = postSolution", converted, StringComparison.Ordinal)
                 Assert.Contains("CategoryFile = Chip8.vsmdi", converted, StringComparison.Ordinal)
                 Assert.Contains("GlobalSection(SourceCodeControl) = preSolution", converted, StringComparison.Ordinal)
+                Assert.Contains("SccProjectUniqueName0 = Chip8\Chip8.vbproj", converted, StringComparison.Ordinal)
+                Assert.DoesNotContain("Chip8.csproj", converted, StringComparison.Ordinal)
                 ' the solution folder is not a project that was converted, its GUID stays
                 Assert.Contains("{99999999-8888-7777-6666-555555555555}", converted, StringComparison.Ordinal)
                 Assert.EndsWith("EndGlobal" & vbCrLf, converted, StringComparison.Ordinal)

@@ -353,10 +353,12 @@ Public Module ConvertSolutionFileUtilities
                     Case Else
                         ' A section that is not known (source control, test settings, whatever a tool added) is copied as it is
                         If currentLine.TrimStart().StartsWith("GlobalSection(", StringComparison.OrdinalIgnoreCase) Then
+                            ' source control entries (SccProjectUniqueName0 = Chip8\Chip8.csproj) name the project files, which are now .vbproj
+                            Dim namesProjects As Boolean = currentLine.Contains("GlobalSection(SourceCodeControl)", StringComparison.OrdinalIgnoreCase)
                             sb.AppendLine(currentLine)
                             currentLine = GetNextTextLine(sr)
                             While (Not String.IsNullOrEmpty(currentLine)) AndAlso Not currentLine.Contains("EndGlobalSection", StringComparison.OrdinalIgnoreCase)
-                                sb.AppendLine(currentLine)
+                                sb.AppendLine(If(namesProjects, currentLine.Replace(".csproj", ".vbproj", StringComparison.OrdinalIgnoreCase), currentLine))
                                 currentLine = GetNextTextLine(sr)
                             End While
                         End If
