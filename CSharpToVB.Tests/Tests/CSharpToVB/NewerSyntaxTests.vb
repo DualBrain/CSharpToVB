@@ -20957,7 +20957,7 @@ public class Imported
 }",
 "Imports System.Collections.Generic
 Imports System.Linq
-Imports Lib.Logging
+Imports [Lib].Logging
 Imports Registers
 Imports System.Runtime.CompilerServices
 

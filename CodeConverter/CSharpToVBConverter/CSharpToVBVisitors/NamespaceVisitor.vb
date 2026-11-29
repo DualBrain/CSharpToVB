@@ -1316,6 +1316,14 @@ End Function
                 If importsName.IsKind(VB.SyntaxKind.IdentifierName) AndAlso
                         VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(importsNameString)) Then
                     importsName = Factory.IdentifierName($"[{importsNameString}]")
+                ElseIf importsName.IsKind(VB.SyntaxKind.QualifiedName) AndAlso Not importsNameString.Contains("("c, StringComparison.Ordinal) Then
+                    ' Imports Lib.Logging: only the first part can't be a keyword (after a dot one is fine, and Global stays as it is)
+                    Dim parts() As String = importsNameString.Split("."c)
+                    If Not parts(0).Equals("Global", StringComparison.OrdinalIgnoreCase) AndAlso VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(parts(0))) Then
+                        parts(0) = $"[{parts(0)}]"
+                        importsName = Factory.ParseName(String.Join(".", parts))
+                        importsNameString = importsName.ToString
+                    End If
                 End If
 
                 Dim clause As VBS.ImportsClauseSyntax = Factory.SimpleImportsClause([alias], importsName)
