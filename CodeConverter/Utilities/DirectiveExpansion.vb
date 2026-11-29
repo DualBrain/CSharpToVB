@@ -48,11 +48,22 @@ Friend Module DirectiveExpansion
     Private Function Expand(source As String, symbols As IEnumerable(Of String)) As String
         Dim tree As SyntaxTree = CS.CSharpSyntaxTree.ParseText(source, CS.CSharpParseOptions.Default.WithPreprocessorSymbols(symbols))
         Dim owners As New Dictionary(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax))
+        Dim headerSpans As New Dictionary(Of SyntaxNode, Text.TextSpan)
         For Each trivia As SyntaxTrivia In tree.GetRoot().DescendantTrivia()
             If Not trivia.IsKind(CS.SyntaxKind.IfDirectiveTrivia) Then
                 Continue For
             End If
-            Dim owner As SyntaxNode = FindOwner(trivia)
+            Dim owner As SyntaxNode = Nothing
+            Dim headerSpan As Text.TextSpan
+            If TryFindHeader(source, trivia, owner, headerSpan) Then
+                Dim known As Text.TextSpan
+                If headerSpans.TryGetValue(owner, known) Then
+                    headerSpan = Text.TextSpan.FromBounds(Math.Min(known.Start, headerSpan.Start), Math.Max(known.End, headerSpan.End))
+                End If
+                headerSpans(owner) = headerSpan
+            Else
+                owner = FindOwner(trivia)
+            End If
             If owner Is Nothing Then
                 Continue For
             End If
@@ -69,12 +80,16 @@ Friend Module DirectiveExpansion
         Dim newLine As String = If(source.Contains(vbCrLf, StringComparison.Ordinal), vbCrLf, vbLf)
         Dim edits As New List(Of (Start As Integer, [End] As Integer, Text As String))
         For Each pair As KeyValuePair(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax)) In owners.OrderBy(Function(p As KeyValuePair(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax))) p.Key.SpanStart)
-            Dim replaceEnd As Integer = pair.Key.Span.End
-            Dim text As String = ExpandStatement(source, pair.Key, pair.Value, newLine, replaceEnd)
+            Dim span As Text.TextSpan = pair.Key.Span
+            Dim headerSpan As Text.TextSpan
+            If headerSpans.TryGetValue(pair.Key, headerSpan) Then
+                span = headerSpan
+            End If
+            Dim replaceEnd As Integer = span.End
+            Dim text As String = ExpandStatement(source, span, pair.Value, newLine, replaceEnd)
             If text Is Nothing Then
                 Continue For
             End If
-            Dim span As Text.TextSpan = pair.Key.Span
             If edits.Count > 0 AndAlso span.Start < edits(edits.Count - 1).End Then
                 Continue For
             End If
@@ -90,6 +105,40 @@ Friend Module DirectiveExpansion
         Next
         Return result.ToString()
     End Function
+
+    ''' <summary>
+    ''' An #if in the header of a type (its modifiers, base list or constraints) is the header written once for each branch, which is the
+    ''' #if around the whole header that Visual Basic accepts. The span is from the start of the declaration, or of the #if when
+    ''' that is before it (the modifiers of the declaration are what is in the branches), to the end of the header.
+    ''' </summary>
+    Private Function TryFindHeader(source As String, trivia As SyntaxTrivia, ByRef owner As SyntaxNode, ByRef span As Text.TextSpan) As Boolean
+        Dim declaration As CSS.BaseTypeDeclarationSyntax = trivia.Token.Parent?.AncestorsAndSelf().OfType(Of CSS.BaseTypeDeclarationSyntax).FirstOrDefault
+        If declaration Is Nothing OrElse declaration.OpenBraceToken.IsMissing OrElse declaration.OpenBraceToken.RawKind = 0 Then
+            Return False
+        End If
+        Dim openBrace As SyntaxToken = declaration.OpenBraceToken
+        Dim related As List(Of CSS.DirectiveTriviaSyntax) = DirectCast(trivia.GetStructure(), CSS.IfDirectiveTriviaSyntax).GetRelatedDirectives().ToList()
+        If related.Count < 2 OrElse Not related(related.Count - 1).IsKind(CS.SyntaxKind.EndIfDirectiveTrivia) OrElse trivia.SpanStart >= openBrace.SpanStart Then
+            Return False
+        End If
+        Dim endDirective1 As CSS.DirectiveTriviaSyntax = related(related.Count - 1)
+        If endDirective1.SpanStart >= openBrace.SpanStart Then
+            Return False
+        End If
+        Dim headerEnd As Integer = Math.Max(openBrace.GetPreviousToken().Span.End, endDirective1.Span.End)
+        If trivia.SpanStart > declaration.SpanStart Then
+            span = Text.TextSpan.FromBounds(declaration.SpanStart, headerEnd)
+        ElseIf endDirective1.SpanStart < declaration.SpanStart AndAlso Not s_typeKeyword.IsMatch(source.Substring(trivia.SpanStart, endDirective1.SpanStart - trivia.SpanStart)) Then
+            ' modifiers that are only in some of the branches: the group is before the keyword that makes the declaration
+            span = Text.TextSpan.FromBounds(LineStart(source, trivia.SpanStart), headerEnd)
+        Else
+            Return False
+        End If
+        owner = declaration
+        Return True
+    End Function
+
+    Private ReadOnly s_typeKeyword As New System.Text.RegularExpressions.Regex("\b(class|struct|interface|enum|record|delegate)\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
 
     ''' <summary>
     ''' The statement (or member) that has the #if inside an expression, Nothing when the #if is between statements.
@@ -112,8 +161,7 @@ Friend Module DirectiveExpansion
         Return Nothing
     End Function
 
-    Private Function ExpandStatement(source As String, owner As SyntaxNode, ifs As List(Of CSS.IfDirectiveTriviaSyntax), newLine As String, ByRef replaceEnd As Integer) As String
-        Dim span As Text.TextSpan = owner.Span
+    Private Function ExpandStatement(source As String, span As Text.TextSpan, ifs As List(Of CSS.IfDirectiveTriviaSyntax), newLine As String, ByRef replaceEnd As Integer) As String
         ' it has to be alone on its lines, the #if lines go before and after it
         Dim lineStart As Integer = span.Start
         While lineStart > 0 AndAlso source(lineStart - 1) <> ControlChars.Lf

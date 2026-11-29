@@ -911,6 +911,10 @@ End Function
                     Dim endClass As VBS.EndBlockStatementSyntax = FactoryEndBlockStatement(VB.SyntaxKind.EndClassStatement,
                                                                                        ClassKeyWord,
                                                                                        node.CloseBraceToken.TrailingTrivia.ConvertTriviaList).WithLeadingTrivia(node.CloseBraceToken.LeadingTrivia.ConvertTriviaList)
+                    If node.Members.Count = 0 AndAlso node.OpenBraceToken.LeadingTrivia.ContainsCommentOrDirectiveTrivia Then
+                        ' what is before the open brace (the #endif of a header written once for each branch) has no member to go before
+                        endClass = endClass.WithPrependedLeadingTrivia(node.OpenBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False))
+                    End If
                     Dim classBlock As VBS.ClassBlockSyntax = Factory.ClassBlock(
                                                                                 classStmt.WithTrailingEol,
                                                                                 Factory.List([inherits]),

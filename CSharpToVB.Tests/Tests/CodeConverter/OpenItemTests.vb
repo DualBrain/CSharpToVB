@@ -43,15 +43,18 @@ Namespace Tests.CodeConverter
             AssertParses(vb)
         End Sub
 
-        <Fact(Skip:="an #if around a class header is not converted for both branches")>
+        <Fact>
         Public Shared Sub ClassHeaderInAnIfGivesBothHeaders()
-            Dim vb As String = Convert("#if NET6_0_OR_GREATER
+            Dim vb As String = Convert("using System;
+namespace N {
+#if NET6_0_OR_GREATER
 public sealed class C : IDisposable
 #else
 public class C
 #endif
 {
     public void Dispose() { }
+}
 }
 ", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
             Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
@@ -63,13 +66,16 @@ public class C
 
         <Fact>
         Public Shared Sub InterfaceHeaderInAnIfGivesBothHeaders()
-            Dim vb As String = Convert("#if NET6_0_OR_GREATER
+            Dim vb As String = Convert("using System;
+namespace N {
+#if NET6_0_OR_GREATER
 public interface I : IDisposable
 #else
 public interface I
 #endif
 {
     void M();
+}
 }
 ", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
             Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
@@ -143,6 +149,43 @@ class D { B M() { return new B() // the note
             Dim vb As String = Convert("struct S { public int P { get => field; set => field = value; } = 5; public S(int a) { P = a; } }")
             Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
             Assert.Contains("Me._p = 5", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub BaseListInAnIfGivesBothHeaders()
+            Dim vb As String = Convert("using System;
+namespace N {
+public class C
+#if NET6_0_OR_GREATER
+    : IDisposable
+#endif
+{
+    public void Dispose() { }
+}
+}
+", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("#If NET6_0_OR_GREATER", vb, StringComparison.Ordinal)
+            Assert.Contains("Implements IDisposable", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ModifiersInAnIfGiveBothHeaders()
+            Dim vb As String = Convert("namespace N {
+#if NET6_0_OR_GREATER
+public sealed
+#endif
+class C
+{
+    public void M() { }
+}
+}
+", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("NotInheritable Class C", vb, StringComparison.Ordinal)
+            Assert.Contains("#End If", vb, StringComparison.Ordinal)
             AssertParses(vb)
         End Sub
 
