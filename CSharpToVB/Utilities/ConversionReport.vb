@@ -73,6 +73,42 @@ Friend Module ConversionReport
     End Function
 
     ''' <summary>
+    ''' Tells the TODO comments the converter left from those that are in the C# itself, which were carried over as
+    ''' comments: the text of one of the author's is a text of the C#.
+    ''' </summary>
+    Friend Function SplitWorkItems(items As IReadOnlyList(Of String), sourceText As String) As (Converter As List(Of String), Author As List(Of String))
+        Dim converter As New List(Of String)
+        Dim author As New List(Of String)
+        Dim inSource As New HashSet(Of String)(StringComparer.Ordinal)
+        If Not String.IsNullOrEmpty(sourceText) Then
+            For Each line As String In sourceText.Replace(vbCrLf, vbLf, StringComparison.Ordinal).Split(vbLf(0))
+                Dim at As Integer = line.IndexOf("TODO", StringComparison.Ordinal)
+                If at >= 0 Then
+                    inSource.Add(TodoText(line.Substring(at + 4)))
+                End If
+            Next
+        End If
+        For Each item As String In items
+            Dim text As String = item
+            Dim colon As Integer = text.IndexOf(": ", StringComparison.Ordinal)
+            If text.StartsWith("line ", StringComparison.Ordinal) AndAlso colon > 0 Then
+                text = text.Substring(colon + 2)
+            End If
+            Dim at As Integer = text.IndexOf("TODO", StringComparison.Ordinal)
+            If at >= 0 AndAlso inSource.Contains(TodoText(text.Substring(at + 4))) Then
+                author.Add(item)
+            Else
+                converter.Add(item)
+            End If
+        Next
+        Return (converter, author)
+    End Function
+
+    Private Function TodoText(text As String) As String
+        Return text.Trim().TrimStart(":"c, " "c).TrimEnd()
+    End Function
+
+    ''' <summary>
     ''' The summary of the work items of a file.
     ''' </summary>
     Friend Function DescribeWorkItems(items As IReadOnlyList(Of String)) As String
@@ -118,7 +154,7 @@ Friend Module ConversionReport
         builder.AppendLine()
         builder.AppendLine(headline)
         builder.AppendLine()
-        builder.AppendLine($"_Converter version {Application.ProductVersion}._")
+        builder.AppendLine($"_Converter version {DisplayVersion(My.Application.Info.Version)}._")
         AppendNextSteps(builder, mainForm, headline, actions)
         AppendTotals(builder, mainForm, actions)
         AppendFrameworks(builder, mainForm)
@@ -127,6 +163,7 @@ Friend Module ConversionReport
         AppendWorkKinds(builder, mainForm)
         AppendProblemDetails(builder, mainForm)
         AppendWorkListDetails(builder, mainForm)
+        AppendAuthorTodos(builder, mainForm)
         Return builder.ToString()
     End Function
 
@@ -235,6 +272,22 @@ Friend Module ConversionReport
         builder.AppendLine()
         Dim inProjects As String = If(summary.Projects.Count > 0, $" in {summary.Projects.Count:N0} {Plural(summary.Projects.Count, "project", "projects")}", "")
         builder.AppendLine($"- **Converted:** {summary.FilesConverted:N0} C# {Plural(summary.FilesConverted, "file", "files")} written as Visual Basic{inProjects}")
+        If summary.SharedFiles.Count > 0 Then
+            builder.AppendLine($"- **Shared by projects:** {summary.SharedFiles.Count:N0} {Plural(summary.SharedFiles.Count, "file is", "files are")} linked into more than one project. {Plural(summary.SharedFiles.Count, "It is", "They are")} in the result once, converted as the first project that has {Plural(summary.SharedFiles.Count, "it", "them")}:")
+            For Each sharedFile As String In summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).Take(10)
+                builder.AppendLine($"  - `{RelativePath(mainForm, sharedFile)}`")
+            Next
+            If summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() > 10 Then
+                builder.AppendLine($"  - and {summary.SharedFiles.Distinct(StringComparer.OrdinalIgnoreCase).Count() - 10:N0} more")
+            End If
+        End If
+        If summary.AuthorTodos.Count > 0 Then
+            Dim todoCount As Integer = summary.AuthorTodos.Sum(Function(entry As ConversionProblem) entry.Details.Count)
+            builder.AppendLine($"- **TODO comments from your own code:** {todoCount:N0} in {summary.AuthorTodos.Count:N0} {Plural(summary.AuthorTodos.Count, "file", "files")}, carried over as comments (listed at the end, they are not left by the conversion)")
+        End If
+        If summary.BuildOutputSkipped > 0 Then
+            builder.AppendLine($"- **Left out:** {summary.BuildOutputSkipped:N0} {Plural(summary.BuildOutputSkipped, "file", "files")} in `bin` and `obj` folders, which are build output")
+        End If
         If mainForm.SkippedCount > 0 Then
             builder.AppendLine($"- **Skipped:** {mainForm.SkippedCount:N0} {Plural(mainForm.SkippedCount, "file", "files")} (on the ignore list, empty, or generated code that is left alone)")
         End If
@@ -259,7 +312,7 @@ Friend Module ConversionReport
         builder.AppendLine()
         builder.AppendLine("## Frameworks")
         builder.AppendLine()
-        builder.AppendLine("The first framework decides which branches of the `#if` directives are converted first; the other frameworks of a project are converted in extra passes.")
+        builder.AppendLine("The framework a project is converted as decides which branches of the `#if` directives are converted first; the other frameworks of a project are converted in extra passes.")
         builder.AppendLine()
         builder.AppendLine("| Project | Converted as | Chosen because | Other frameworks | Project file target |")
         builder.AppendLine("|---|---|---|---|---|")
@@ -368,6 +421,19 @@ Friend Module ConversionReport
         builder.AppendLine($"{places:N0} {Plural(places, "place", "places")} in {mainForm.WorkList.Count:N0} {Plural(mainForm.WorkList.Count, "file", "files")} where the converter left a TODO. The line numbers are those of the Visual Basic file.")
         For Each entry As IndexClass(Of ConversionProblem) In mainForm.WorkList.WithIndex
             AppendEntry(builder, mainForm, $"W{entry.Index + 1}.", entry.Value)
+        Next
+    End Sub
+
+    Private Sub AppendAuthorTodos(builder As StringBuilder, mainForm As Form1)
+        If mainForm.Summary.AuthorTodos.Count = 0 Then
+            Return
+        End If
+        builder.AppendLine()
+        builder.AppendLine("## TODO comments from your code")
+        builder.AppendLine()
+        builder.AppendLine("These are in the C# and were carried over as comments. The line numbers are those of the Visual Basic file.")
+        For Each entry As IndexClass(Of ConversionProblem) In mainForm.Summary.AuthorTodos.WithIndex
+            AppendEntry(builder, mainForm, $"T{entry.Index + 1}.", entry.Value)
         Next
     End Sub
 
@@ -643,6 +709,18 @@ Friend NotInheritable Class ConversionSummary
     Private _clock As Stopwatch = Stopwatch.StartNew()
 
     Friend FilesConverted As Integer
+
+    ''' <summary>The C# files converted so far: a file that several projects link is converted once.</summary>
+    Friend ReadOnly ConvertedFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
+    ''' <summary>The files that were met again, for another project, after they were converted.</summary>
+    Friend ReadOnly SharedFiles As New List(Of String)
+
+    ''' <summary>Files in bin and obj folders, which are build output and are not copied.</summary>
+    Friend BuildOutputSkipped As Integer
+
+    ''' <summary>The TODO comments of the C# itself, carried over, which are not something the conversion left.</summary>
+    Friend ReadOnly AuthorTodos As New List(Of ConversionProblem)
     Friend MultiPassFiles As Integer
     Friend TargetCleared As Boolean
     Friend ReadOnly CompileErrors As New Dictionary(Of String, CompileErrorKind)(StringComparer.Ordinal)
@@ -652,6 +730,10 @@ Friend NotInheritable Class ConversionSummary
     Friend Sub Reset()
         _clock = Stopwatch.StartNew()
         Me.FilesConverted = 0
+        Me.ConvertedFiles.Clear()
+        Me.SharedFiles.Clear()
+        Me.BuildOutputSkipped = 0
+        Me.AuthorTodos.Clear()
         Me.MultiPassFiles = 0
         Me.TargetCleared = False
         Me.CompileErrors.Clear()
@@ -691,7 +773,13 @@ Friend NotInheritable Class ConversionSummary
         Dim others As List(Of String) = all.Where(Function(f As String) Not f.Equals(framework, StringComparison.OrdinalIgnoreCase)).ToList()
         Dim choice As String = "the only framework"
         If others.Count > 0 Then
-            choice = If(My.Settings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase), "chosen by you", "first listed in the project")
+            If My.Settings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
+                choice = "chosen by you"
+            ElseIf framework.Equals(PreferredFramework(all), StringComparison.OrdinalIgnoreCase) AndAlso framework.StartsWith("net", StringComparison.OrdinalIgnoreCase) AndAlso Not framework.StartsWith("netstandard", StringComparison.OrdinalIgnoreCase) AndAlso Not framework.StartsWith("netcoreapp", StringComparison.OrdinalIgnoreCase) AndAlso framework.Contains("."c) Then
+                choice = "the newest .NET it targets"
+            Else
+                choice = "first listed in the project"
+            End If
         End If
         Dim upgraded As String = Nothing
         If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then

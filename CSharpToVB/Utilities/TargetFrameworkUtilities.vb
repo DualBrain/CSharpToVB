@@ -272,4 +272,24 @@ Friend Module TargetFrameworkUtilities
         Return String.Join(";", result)
     End Function
 
+    ''' <summary>
+    ''' The framework a project is converted for when nobody is asked: the newest .NET (5 and later) it targets, which
+    ''' has the most to offer to the #if directives, otherwise the first one listed.
+    ''' </summary>
+    Friend Function PreferredFramework(frameworks As IReadOnlyList(Of String)) As String
+        Dim best As String = Nothing
+        Dim bestVersion As Version = Nothing
+        For Each framework As String In frameworks
+            Dim match As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(framework, "^net(?<major>\d+)\.(?<minor>\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            If match.Success AndAlso CInt(match.Groups("major").Value) >= 5 Then
+                Dim candidate As New Version(CInt(match.Groups("major").Value), CInt(match.Groups("minor").Value))
+                If bestVersion Is Nothing OrElse candidate > bestVersion Then
+                    best = framework
+                    bestVersion = candidate
+                End If
+            End If
+        Next
+        Return If(best, frameworks.FirstOrDefault())
+    End Function
+
 End Module

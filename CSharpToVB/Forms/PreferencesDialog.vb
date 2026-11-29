@@ -20,7 +20,7 @@ Friend NotInheritable Class PreferencesDialog
     Private ReadOnly _skipTestResource As New CheckBox With {.Text = "Skip test and resource files", .AutoSize = True}
     Private ReadOnly _indentation As New NumericUpDown With {.Minimum = 1, .Maximum = 8, .Width = 60}
     Private ReadOnly _framework As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 200}
-    Private ReadOnly _frameworkSelectionItems As String() = {"Automatic: the first one listed in the project", "Manual: ask for each project"}
+    Private ReadOnly _frameworkSelectionItems As String() = {"Automatic: the newest .NET in the project (else the first listed)", "Manual: ask for each project"}
     Private ReadOnly _frameworkSelection As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 300}
     Private ReadOnly _frameworkUpgradeItems As String() = {"Leave as they are", "Upgrade .NET 5 and later to the newest installed"}
     Private ReadOnly _frameworkUpgrade As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 300}

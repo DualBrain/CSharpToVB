@@ -68,7 +68,10 @@ Friend Module MarkdownRenderer
             Return
         End If
         Dim text As String = line
-        If line.StartsWith("- ", StringComparison.Ordinal) Then
+        If line.StartsWith("  - ", StringComparison.Ordinal) Then
+            AppendRun(box, "        " & ChrW(&H25E6) & "  ", fonts.Base(FontStyle.Regular))
+            text = line.Substring(4)
+        ElseIf line.StartsWith("- ", StringComparison.Ordinal) Then
             AppendRun(box, "   " & ChrW(&H2022) & "  ", fonts.Base(FontStyle.Regular))
             text = line.Substring(2)
         ElseIf Regex.IsMatch(line, "^\d+\. ") Then

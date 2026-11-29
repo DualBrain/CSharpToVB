@@ -41,6 +41,32 @@ Namespace Tests.CSharpToVB
             Assert.Equal("net48;netstandard2.0", TargetFrameworkUtilities.UpgradeFrameworkList("net48;netstandard2.0", "net10.0"))
         End Sub
 
+        <Fact>
+        Public Shared Sub TheNewestDotNetIsThePrimaryFrameworkOtherwiseTheFirstListed()
+            Assert.Equal("net6.0", TargetFrameworkUtilities.PreferredFramework({"net48", "net6.0"}))
+            Assert.Equal("net8.0", TargetFrameworkUtilities.PreferredFramework({"net6.0", "netstandard2.0", "net8.0"}))
+            Assert.Equal("net48", TargetFrameworkUtilities.PreferredFramework({"net48", "netstandard2.0"}))
+            Assert.Equal("netstandard2.1", TargetFrameworkUtilities.PreferredFramework({"netstandard2.1", "netstandard2.0"}))
+        End Sub
+
+        <Fact>
+        Public Shared Sub TodoCommentsOfTheCSharpAreToldFromTheOnesTheConverterLeft()
+            Dim items As New List(Of String) From {
+                "line 3: TODO: culture",
+                "line 9: TODO: Visual Basic does not support unsafe Functions.",
+                "line 12: TODO VB does not allow directives here, original statement #if X"}
+            Dim split As (Converter As List(Of String), Author As List(Of String)) = ConversionReport.SplitWorkItems(items, "class C { // TODO: culture" & vbLf & "}")
+            Assert.Equal({"line 3: TODO: culture"}, split.Author)
+            Assert.Equal(2, split.Converter.Count)
+        End Sub
+
+        <Fact>
+        Public Shared Sub VersionIsShownAsMajorMinorBuild()
+            Assert.Equal("6.0.0", VersionUtilities.DisplayVersion(New Version(6, 0, 0, 0)))
+            Assert.Equal("6.1.2", VersionUtilities.DisplayVersion(New Version(6, 1, 2, 0)))
+            Assert.Equal("6.1.0", VersionUtilities.DisplayVersion(New Version(6, 1)))
+        End Sub
+
     End Class
 
 End Namespace

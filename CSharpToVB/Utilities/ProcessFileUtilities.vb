@@ -156,6 +156,13 @@ Friend Module ProcessFileUtilities
             mainForm.SkippedCount += 1
             Return True
         End If
+        ' a file that several projects link is converted once, as the first project that has it: it is one file in the result
+        ' (a link can be written with .. in it, the same file is not always the same text)
+        Dim fullPath As String = Path.GetFullPath(sourceFileNameWithPath)
+        If Not mainForm.Summary.ConvertedFiles.Add(fullPath) Then
+            mainForm.Summary.SharedFiles.Add(fullPath)
+            Return True
+        End If
         With mainForm
             My.Settings.MRU_Data.MenuAddToMru(sourceFileNameWithPath)
             .UpdateLastFileMenu()
@@ -184,9 +191,12 @@ Friend Module ProcessFileUtilities
                 .ConversionProblems.Add(outcome.Problem)
             End If
             If outcome.ConvertedCode IsNot Nothing Then
-                Dim workItems As List(Of String) = FindWorkItems(outcome.ConvertedCode)
-                If workItems.Count > 0 Then
-                    .WorkList.Add(New ConversionProblem(sourceFileNameWithPath, DescribeWorkItems(workItems), workItems))
+                Dim workItems As (Converter As List(Of String), Author As List(Of String)) = SplitWorkItems(FindWorkItems(outcome.ConvertedCode), sourceText)
+                If workItems.Converter.Count > 0 Then
+                    .WorkList.Add(New ConversionProblem(sourceFileNameWithPath, DescribeWorkItems(workItems.Converter), workItems.Converter))
+                End If
+                If workItems.Author.Count > 0 Then
+                    .Summary.AuthorTodos.Add(New ConversionProblem(sourceFileNameWithPath, $"{workItems.Author.Count} {If(workItems.Author.Count = 1, "comment", "comments")}:", workItems.Author))
                 End If
             End If
             ' a file that was converted is written even when what it says does not compile, there is something to fix up

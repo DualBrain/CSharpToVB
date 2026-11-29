@@ -93,11 +93,19 @@ Public Module ZipConversionUtilities
     ''' Copies everything the conversion left behind (documents, images, resources, props files...) so that the result
     ''' is the whole of the zip. C# files and projects are only there when they were converted.
     ''' </summary>
-    Friend Function CopyRemainingFiles(sourceRoot As String, convertedRoot As String, problems As List(Of ConversionProblem), Optional tally As IDictionary(Of String, Integer) = Nothing) As Integer
+    Friend Function CopyRemainingFiles(sourceRoot As String, convertedRoot As String, problems As List(Of ConversionProblem), Optional summary As ConversionSummary = Nothing) As Integer
+        Dim tally As IDictionary(Of String, Integer) = summary?.CopiedAsIs
         Dim copied As Integer = 0
         For Each file As String In Directory.EnumerateFiles(sourceRoot, "*", SearchOption.AllDirectories)
             Dim extension As String = System.IO.Path.GetExtension(file)
             If extension.Equals(".cs", StringComparison.OrdinalIgnoreCase) OrElse extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase) Then
+                Continue For
+            End If
+            ' what a build leaves in bin and obj is not part of the project
+            If IsInBuildFolder(sourceRoot, file) Then
+                If summary IsNot Nothing Then
+                    summary.BuildOutputSkipped += 1
+                End If
                 Continue For
             End If
             Dim target As String = System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, file))
@@ -270,7 +278,7 @@ Public Module ZipConversionUtilities
                 End If
             End If
 
-            Dim other As Integer = CopyRemainingFiles(sourceRoot, convertedRoot, mainForm.ConversionProblems, mainForm.Summary.CopiedAsIs)
+            Dim other As Integer = CopyRemainingFiles(sourceRoot, convertedRoot, mainForm.ConversionProblems, mainForm.Summary)
             For Each notCompleted As String In failed
                 mainForm.ConversionProblems.Add(New ConversionProblem(System.IO.Path.Combine(sourceRoot, notCompleted), "This solution or project was not converted completely, see the other entries and the messages shown while it ran.", Array.Empty(Of String)))
             Next

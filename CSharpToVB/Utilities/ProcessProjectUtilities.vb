@@ -31,7 +31,7 @@ Public Module ProcessProjectUtilities
     End Function
 
     ''' <summary>
-    ''' The framework to convert a project for. A project that targets several gets the first one listed, unless the
+    ''' The framework to convert a project for. A project that targets several gets the newest .NET it targets, unless the
     ''' preferences ask for a choice: that is asked once per conversion, the answer is used for the other projects that target it too.
     ''' </summary>
     ''' <param name="projectFile">The project, so that the question says what it is about.</param>
@@ -47,20 +47,22 @@ Public Module ProcessProjectUtilities
                 Return New List(Of String)({targetFrameworks(0)})
             Case Else
                 If Not My.Settings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
-                    ' automatic: the first one listed is the primary
-                    Return New List(Of String)({targetFrameworks(0)})
+                    ' automatic: the newest .NET it targets is the primary, or the first one listed when it has none
+                    Return New List(Of String)({PreferredFramework(targetFrameworks)})
                 End If
                 Dim remembered As String = targetFrameworks.FirstOrDefault(Function(f As String) f.Equals(mainForm.FrameworkChoice, StringComparison.OrdinalIgnoreCase))
                 If remembered IsNot Nothing Then
                     Return New List(Of String)({remembered})
                 End If
                 Dim projectName As String = If(String.IsNullOrEmpty(projectFile), "This project", Path.GetFileNameWithoutExtension(projectFile))
+                Dim preferred As String = PreferredFramework(targetFrameworks)
+                Dim ordered As List(Of String) = {preferred}.Concat(targetFrameworks.Where(Function(f As String) Not f.Equals(preferred, StringComparison.OrdinalIgnoreCase))).ToList()
                 Dim chosen As String = ThemedChoice(
                     $"{projectName} targets several frameworks. The converted project keeps all of them, but its code is converted for one, the primary. " &
                     "The primary decides which branches of the #if directives (NET6_0 and so on) are converted, the others are left as comments." & vbCrLf & vbCrLf &
-                    "The first one listed in the project is selected. Your pick is used as the primary for the other projects of this conversion that target it too.",
+                    "The first one in the list is the one that Automatic would pick: the newest .NET of the project. Your pick is used as the primary for the other projects of this conversion that target it too.",
                     "Select the primary framework",
-                    targetFrameworks)
+                    ordered)
                 If chosen IsNot Nothing Then
                     mainForm.FrameworkChoice = chosen
                 End If

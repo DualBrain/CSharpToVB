@@ -18,7 +18,7 @@ Public NotInheritable Class AboutBox1
         ' Initialize all of the text displayed on the About Box.
 
         Me.LabelProductName.Text = $"{My.Application.Info.ProductName}"
-        Me.LabelVersion.Text = $"Version {My.Application.Info.Version}"
+        Me.LabelVersion.Text = $"Version {DisplayVersion(My.Application.Info.Version)}"
 
         Me.LabelCompanyName.Text = $"Initially created by {OriginalAuthor}"
         Me.LabelMaintainer.Text = $"Current maintainer: {CurrentMaintainer}"

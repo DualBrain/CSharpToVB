@@ -10,7 +10,7 @@ Public NotInheritable Class SplashScreen1
         Me.ApplicationTitle.Text = If(String.IsNullOrWhiteSpace(My.Application.Info.Title), IO.Path.GetFileNameWithoutExtension(My.Application.Info.AssemblyName), My.Application.Info.Title)
 
         ' Same format as the About box.
-        Me.Version.Text = $"Version {My.Application.Info.Version}"
+        Me.Version.Text = $"Version {DisplayVersion(My.Application.Info.Version)}"
 
         Me.LogoPictureBox.Image = My.Resources.Resources.AppIcon
         Me.ApplicationTitle.ForeColor = SystemColors.ControlText
