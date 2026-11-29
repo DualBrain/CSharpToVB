@@ -168,6 +168,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Friend _semanticModel As SemanticModel
             Friend _neededEndUsingCount As Integer
+
+            ''' <summary>The names of the backing fields of the properties being converted that use the field keyword, innermost last.</summary>
+            Private ReadOnly _fieldKeywordNames As New Stack(Of String)
             Friend _usedIdentifiers As Dictionary(Of String, SymbolTableEntry)
             Public ReadOnly _allImports As New List(Of VBS.ImportsStatementSyntax)()
             Public ReadOnly _discardHelperMarkers As New List(Of CSS.BaseTypeDeclarationSyntax)()

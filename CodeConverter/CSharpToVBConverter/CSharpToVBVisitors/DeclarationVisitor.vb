@@ -65,6 +65,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     isIterator = methodBodyVisitor.IsIterator
                 ElseIf node.ExpressionBody IsNot Nothing Then
                     statements = node.ExpressionBody.GetExpressionBodyStatements(False, Me)
+                ElseIf _fieldKeywordNames.Count > 0 Then
+                    ' get; or set; next to an accessor that uses the field keyword is the field itself
+                    Dim backingField As VBS.IdentifierNameSyntax = Factory.IdentifierName(_fieldKeywordNames.Peek)
+                    statements = Factory.SingletonList(Of VBS.StatementSyntax)(If(node.IsKind(CS.SyntaxKind.GetAccessorDeclaration),
+                                                                                  DirectCast(Factory.ReturnStatement(backingField), VBS.StatementSyntax),
+                                                                                  Factory.SimpleAssignmentStatement(backingField, Factory.IdentifierName("value"))).WithTrailingEol)
                 End If
                 Dim attributes As SyntaxList(Of VBS.AttributeListSyntax) = Factory.List(node.AttributeLists.Select(Function(a As CSS.AttributeListSyntax) DirectCast(a.Accept(Me), VBS.AttributeListSyntax)))
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, localIsModule, TokenContext.Local).ToList
@@ -87,6 +93,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Case Else
                         Throw New NotSupportedException()
                 End Select
+                If node.Body Is Nothing Then
+                    Return Factory.AccessorBlock(blockKind, stmt.WithTrailingEol, statements, endStmt.WithTrailingEol).WithConvertedTriviaFrom(node)
+                End If
                 Return Factory.AccessorBlock(blockKind,
                 stmt.WithConvertedTriviaFrom(node.Body.GetBraces.Item1).WithTrailingEol,
                 Me.AdjustUsingIfNeeded(statements),
@@ -1639,7 +1648,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitPropertyDeclaration(node As CSS.PropertyDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim convertedProperty As VB.VisualBasicSyntaxNode = Me.ConvertPropertyDeclaration(node)
-                If convertedProperty IsNot Nothing AndAlso Me.IsStructInstanceInitializer(node) Then
+                If convertedProperty IsNot Nothing AndAlso Me.IsStructInstanceInitializer(node) AndAlso Not Me.StructInitializersMoveToConstructors(TryCast(node.Parent, CSS.StructDeclarationSyntax)) Then
                     Return convertedProperty.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic does not allow initializers on structure properties, set the value in a constructor"), VbEolTrivia))
                 End If
                 Return convertedProperty
@@ -1674,7 +1683,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Not TakesStructFieldInitializers(node) OrElse Not Me.StructInitializersMoveToConstructors(parent) Then
                     Return statements
                 End If
-                For Each field As CSS.FieldDeclarationSyntax In parent.Members.OfType(Of CSS.FieldDeclarationSyntax)
+                For Each member As CSS.MemberDeclarationSyntax In parent.Members
+                    Dim propertyMember As CSS.PropertyDeclarationSyntax = TryCast(member, CSS.PropertyDeclarationSyntax)
+                    If propertyMember IsNot Nothing Then
+                        If propertyMember.Initializer Is Nothing OrElse propertyMember.Modifiers.Any(CS.SyntaxKind.StaticKeyword) Then
+                            Continue For
+                        End If
+                        Dim targetName As String = If(propertyMember.DescendantNodes().OfType(Of CSS.FieldExpressionSyntax).Any, Me.FieldKeywordBackingName(propertyMember), Me.GenerateSafeVbToken(propertyMember.Identifier, propertyMember, False, True).ValueText)
+                        statements.Add(Factory.SimpleAssignmentStatement(Factory.SimpleMemberAccessExpression(MeExpression, Factory.IdentifierName(targetName)),
+                                                                       Factory.Token(VB.SyntaxKind.EqualsToken).WithTrailingTrivia(SpaceTrivia).WithLeadingTrivia(SpaceTrivia),
+                                                                       DirectCast(propertyMember.Initializer.Value.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia).WithTrailingEol)
+                        Continue For
+                    End If
+                    Dim field As CSS.FieldDeclarationSyntax = TryCast(member, CSS.FieldDeclarationSyntax)
+                    If field Is Nothing Then
+                        Continue For
+                    End If
                     If field.Modifiers.Any(CS.SyntaxKind.StaticKeyword) OrElse field.Modifiers.Any(CS.SyntaxKind.ConstKeyword) OrElse
                        Not field.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) v.Initializer IsNot Nothing) Then
                         Continue For
@@ -1709,8 +1733,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso Not _convertingInterfaceStatics Then
                     Return FlagUnsupportedStatements(node, "static interface members", commentOutOriginalStatements:=True)
                 End If
+                Dim backingFieldName As String = Nothing
                 If node.DescendantNodes().OfType(Of CSS.FieldExpressionSyntax).Any Then
-                    Return FlagUnsupportedStatements(node, "the field keyword in a property accessor", commentOutOriginalStatements:=True)
+                    If node.ExplicitInterfaceSpecifier IsNot Nothing OrElse TypeOf node.Parent Is CSS.InterfaceDeclarationSyntax Then
+                        Return FlagUnsupportedStatements(node, "the field keyword in a property accessor", commentOutOriginalStatements:=True)
+                    End If
+                    backingFieldName = Me.FieldKeywordBackingName(node)
+                    _fieldKeywordNames.Push(backingFieldName)
                 End If
                 Dim savedNeedEndUsingCount As Integer = _neededEndUsingCount
                 Try
@@ -1973,7 +2002,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
 
                     ' An initializer that uses a primary constructor parameter is moved into the constructor
-                    Dim initializer As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing OrElse Me.PropertyInitializerUsesPrimaryConstructorParameter(node) OrElse Me.IsStructInstanceInitializer(node), Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)))
+                    Dim initializer As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing OrElse backingFieldName IsNot Nothing OrElse Me.PropertyInitializerUsesPrimaryConstructorParameter(node) OrElse Me.IsStructInstanceInitializer(node), Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)))
                     Dim keyword As SyntaxToken
 
                     If modifiers.Count = 0 Then
@@ -2015,6 +2044,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         propertyStatement = propertyStatement.WithAdditionalAnnotations(NestedTypeAccessRewriter.PrivateByDefault)
                     End If
                     Dim stmtList As SyntaxList(Of VBS.StatementSyntax) = ReplaceOneStatementWithMarkedStatements(node, propertyStatement)
+                    If backingFieldName IsNot Nothing Then
+                        ' the field keyword is a private field of the type, which has the value the property is declared with
+                        Dim backingValue As VBS.EqualsValueSyntax = If(node.Initializer Is Nothing OrElse Me.IsStructInstanceInitializer(node), Nothing, Factory.EqualsValue(DirectCast(node.Initializer.Value.Accept(Me), VBS.ExpressionSyntax)).WithLeadingTrivia(SpaceTrivia))
+                        Dim backingDeclarators As SeparatedSyntaxList(Of VBS.VariableDeclaratorSyntax) = Factory.SingletonSeparatedList(
+                            Factory.VariableDeclarator(Factory.SingletonSeparatedList(Factory.ModifiedIdentifier(backingFieldName)), asClause.WithLeadingTrivia(SpaceTrivia), backingValue))
+                        Dim backingModifiers As SyntaxTokenList = If(node.Modifiers.Contains(CS.SyntaxKind.StaticKeyword) AndAlso Not localIsModule,
+                                                                     Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia), SharedKeyword.WithTrailingTrivia(SpaceTrivia)),
+                                                                     Factory.TokenList(PrivateKeyword.WithTrailingTrivia(SpaceTrivia)))
+                        GetStatementWithIssues(node).AddMarker(Factory.LocalDeclarationStatement(backingModifiers, backingDeclarators).WithTrailingEol, StatementHandlingOption.PrependStatement, allowDuplicates:=False)
+                    End If
                     Dim addedLeadingTrivia As New SyntaxTriviaList
                     Select Case stmtList.Count
                         Case 1
@@ -2057,7 +2096,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                         RestructureAttributesAndModifiers(attributes.Any, modifiers.Any).NormalizeWhitespaceEx(useDefaultCasing:=True).WithTrailingEol.WithDirectivesOnLinesOfTheirOwn
                 Finally
                     _neededEndUsingCount = savedNeedEndUsingCount
+                    If backingFieldName IsNot Nothing Then
+                        _fieldKeywordNames.Pop()
+                    End If
                 End Try
+            End Function
+
+            ''' <summary>
+            ''' The name of the field the field keyword is: _property, numbered when the type has a member of that name.
+            ''' </summary>
+            Private Function FieldKeywordBackingName(node As CSS.PropertyDeclarationSyntax) As String
+                Dim id As String = node.Identifier.ValueText
+                Dim baseName As String = $"_{Char.ToLowerInvariant(id(0))}{id.Substring(1)}"
+                Dim members As HashSet(Of String) = If(TryCast(_semanticModel.GetDeclaredSymbol(node), IPropertySymbol)?.ContainingType?.MemberNames.ToHashSet(StringComparer.OrdinalIgnoreCase), New HashSet(Of String))
+                Dim name As String = baseName
+                Dim number As Integer = 1
+                Do While members.Contains(name)
+                    name = $"{baseName}{number}"
+                    number += 1
+                Loop
+                Return name
             End Function
 
         End Class

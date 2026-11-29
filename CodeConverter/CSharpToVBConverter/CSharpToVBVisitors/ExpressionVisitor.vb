@@ -2768,6 +2768,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitFieldExpression(node As CSS.FieldExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If _fieldKeywordNames.Count > 0 Then
+                    ' the field of the property is a field of its own in VB
+                    Return Factory.IdentifierName(_fieldKeywordNames.Peek).WithConvertedTriviaFrom(node)
+                End If
                 Dim stmtWithIssues As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 stmtWithIssues.AddMarker(FlagUnsupportedStatements(stmtWithIssues, "the field keyword in a property accessor", commentOutOriginalStatements:=True), StatementHandlingOption.ReplaceStatement, allowDuplicates:=False)
                 Return Factory.IdentifierName("field")

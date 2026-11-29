@@ -1,0 +1,150 @@
+' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports Microsoft.CodeAnalysis
+Imports Xunit
+
+Namespace Tests.CodeConverter
+
+    ''' <summary>
+    ''' What the converter is still asked to do: each of these is a C# that has a Visual Basic equivalent that works.
+    ''' </summary>
+    Public Class OpenItemTests
+
+        Private Shared Function Convert(code As String, Optional symbols As List(Of String) = Nothing, Optional alternates As List(Of List(Of String)) = Nothing, Optional wirings As DesignerWirings = Nothing) As String
+            symbols = If(symbols, New List(Of String))
+            Dim request As New ConvertRequest(True, True, Nothing, Threading.CancellationToken.None) With {.SourceCode = code, .DesignerWirings = wirings}
+            Dim references() As MetadataReference = CSharpReferences(GetType(System.Windows.Forms.Form).Assembly.Location, Nothing).ToArray
+            Dim vbSymbols As New List(Of KeyValuePair(Of String, Object))(symbols.Select(Function(s As String) KeyValuePair.Create(Of String, Object)(s, True)))
+            Dim result As ConversionResult = ConvertInputRequestWithVariants(request, New DefaultVbOptions, symbols, vbSymbols, references, Nothing, Nothing, alternates)
+            Return result.ConvertedCode.Replace(vbCrLf, vbLf)
+        End Function
+
+        Private Shared Sub AssertParses(vb As String)
+            Dim errors As String = String.Join(" | ", VisualBasic.VisualBasicSyntaxTree.ParseText(vb).GetDiagnostics().Where(Function(d As Diagnostic) d.Severity = DiagnosticSeverity.Error).Select(Function(d As Diagnostic) d.ToString()))
+            Assert.True(errors.Length = 0, errors & vbLf & vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub FieldKeywordIsABackingField()
+            Dim vb As String = Convert("class C { public int X { get => field; set => field = value; } }")
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.DoesNotContain("field", vb, StringComparison.OrdinalIgnoreCase)
+            Assert.Contains("Property X As Integer", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub FieldKeywordWithAnInitializerStartsWithIt()
+            Dim vb As String = Convert("class C { public string Name { get; set => field = value ?? """"; } = ""n""; }")
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("""n""", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact(Skip:="an #if around a class header is not converted for both branches")>
+        Public Shared Sub ClassHeaderInAnIfGivesBothHeaders()
+            Dim vb As String = Convert("#if NET6_0_OR_GREATER
+public sealed class C : IDisposable
+#else
+public class C
+#endif
+{
+    public void Dispose() { }
+}
+", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("NotInheritable Class C", vb, StringComparison.Ordinal)
+            Assert.Contains("Implements IDisposable", vb, StringComparison.Ordinal)
+            Assert.Contains("#End If", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub InterfaceHeaderInAnIfGivesBothHeaders()
+            Dim vb As String = Convert("#if NET6_0_OR_GREATER
+public interface I : IDisposable
+#else
+public interface I
+#endif
+{
+    void M();
+}
+", New List(Of String), New List(Of List(Of String)) From {New List(Of String) From {"NET6_0_OR_GREATER"}})
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("Inherits IDisposable", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub StructPropertyInitializerIsSetByTheConstructors()
+            Dim vb As String = Convert("struct S { public int P { get; set; } = 5; public S(int a) { P = a; } }")
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("Me.P = 5", vb, StringComparison.Ordinal)
+            Assert.True(vb.IndexOf("Me.P = 5", StringComparison.Ordinal) < vb.IndexOf("P = a", StringComparison.Ordinal))
+            AssertParses(vb)
+        End Sub
+
+        <Fact(Skip:="a comment between two calls of a chain is lost")>
+        Public Shared Sub CommentAfterACallBeforeTheNextOneIsKept()
+            Dim vb As String = Convert("class B { public B A() => this; public B C() => this; }
+class D { B M() { return new B() // the note
+        .A().C(); } }")
+            Assert.Contains("the note", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact(Skip:="a declarator with a value is moved ahead of one without")>
+        Public Shared Sub DeclaratorsStayInTheirOrder()
+            Dim vb As String = Convert("class C { int A = 2, B; }")
+            Assert.True(vb.IndexOf("A As", StringComparison.Ordinal) < vb.IndexOf("B As", StringComparison.Ordinal), vb)
+        End Sub
+
+        <Fact(Skip:="a constant byte table property allocates a new array on every read")>
+        Public Shared Sub ConstantByteTableIsNotAllocatedOnEveryRead()
+            Dim vb As String = Convert("using System; class C { static ReadOnlySpan<byte> Table => new byte[] { 1, 2, 3 }; }")
+            Assert.DoesNotContain("Return New Byte()", vb, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub DesignerHookupsOfAScannedFolderAreHandles()
+            Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "dsg" & Guid.NewGuid().ToString("N"))
+            IO.Directory.CreateDirectory(folder)
+            Try
+                Dim designer As String = "namespace App { partial class Form1 : System.Windows.Forms.Form {
+    private System.Windows.Forms.Button button1;
+    private void InitializeComponent() {
+        this.button1 = new System.Windows.Forms.Button();
+        this.button1.Click += new System.EventHandler(this.button1_Click);
+    }
+} }"
+                Dim handlers As String = "namespace App { partial class Form1 { private void button1_Click(object sender, System.EventArgs e) { } } }"
+                IO.File.WriteAllText(IO.Path.Combine(folder, "Form1.Designer.cs"), designer)
+                IO.File.WriteAllText(IO.Path.Combine(folder, "Form1.cs"), handlers)
+                Dim wirings As DesignerWirings = DesignerWirings.Scan(folder, False, Threading.CancellationToken.None)
+                Assert.Contains("WithEvents button1", Convert(designer, wirings:=wirings), StringComparison.Ordinal)
+                Assert.Contains("Handles button1.Click", Convert(handlers, wirings:=wirings), StringComparison.Ordinal)
+            Finally
+                IO.Directory.Delete(folder, True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Shared Sub FieldKeywordBackingFieldAvoidsTheNamesOfMembers()
+            Dim vb As String = Convert("class C { int _x; public int X { get => field; set => field = value; } public static int S { get => field; set => field = value; } }")
+            Assert.Contains("Private _x1 As Integer", vb, StringComparison.Ordinal)
+            Assert.Contains("Private Shared _s As Integer", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+        <Fact>
+        Public Shared Sub StructFieldKeywordPropertyWithAnInitializerIsSetByTheConstructors()
+            Dim vb As String = Convert("struct S { public int P { get => field; set => field = value; } = 5; public S(int a) { P = a; } }")
+            Assert.DoesNotContain("TODO", vb, StringComparison.Ordinal)
+            Assert.Contains("Me._p = 5", vb, StringComparison.Ordinal)
+            AssertParses(vb)
+        End Sub
+
+    End Class
+End Namespace
