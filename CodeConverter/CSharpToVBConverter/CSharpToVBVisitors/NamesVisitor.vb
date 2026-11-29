@@ -410,6 +410,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return False
             End Function
 
+            Private Shared Function IsNameAfterDot(name As CSS.IdentifierNameSyntax) As Boolean
+                Dim access As CSS.MemberAccessExpressionSyntax = TryCast(name.Parent, CSS.MemberAccessExpressionSyntax)
+                If access IsNot Nothing AndAlso access.Name Is name Then
+                    ' this.Value is a use of the member, as the name alone is
+                    Return Not TypeOf access.Expression Is CSS.ThisExpressionSyntax
+                End If
+                Return TypeOf name.Parent Is CSS.MemberBindingExpressionSyntax OrElse (TypeOf name.Parent Is CSS.QualifiedNameSyntax AndAlso DirectCast(name.Parent, CSS.QualifiedNameSyntax).Right Is name)
+            End Function
+
             Private Function GetNameClashingWithMember(id As SyntaxToken) As String
                 Dim idParent As SyntaxNode = id.Parent
                 If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
@@ -481,8 +490,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         ' it only matters when the member is used by its simple name next to the variable
                         Dim owner As SyntaxNode = symbol.ContainingSymbol?.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax
+                        ' the name after a dot (value.Value) is not read by its simple name, and counting it would make the name of the parameter
+                        ' depend on whether a branch of an #if that has it is the one that is active
                         Return owner IsNot Nothing AndAlso owner.SyntaxTree Is _semanticModel.SyntaxTree AndAlso owner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
                             Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText.Equals(m.Name, StringComparison.Ordinal) AndAlso
+                                                                    Not IsNameAfterDot(n) AndAlso
                                                                     SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol, m))
                     End Function)
                 If Not clashes Then

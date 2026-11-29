@@ -18,7 +18,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' VB checks for overflow, so inside unchecked() math that wraps around has to be written out.
             ''' </summary>
-            Friend Function IsInUncheckedContext(node As SyntaxNode, Optional explicitOnly As Boolean = False) As Boolean
+            ''' <param name="wrapUnsigned">
+            ''' The math is on an unsigned integer, where going below zero is a common thing (x - 'A', (uint)negative) and is an
+            ''' <see cref="OverflowException"/> in VB, so it is written out even when WrapOverflow is off.
+            ''' </param>
+            Friend Function IsInUncheckedContext(node As SyntaxNode, Optional explicitOnly As Boolean = False, Optional wrapUnsigned As Boolean = False) As Boolean
                 For Each ancestor As SyntaxNode In node.Ancestors
                     Dim checkedExpression As CSS.CheckedExpressionSyntax = TryCast(ancestor, CSS.CheckedExpressionSyntax)
                     If checkedExpression IsNot Nothing Then
@@ -33,7 +37,76 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                 Next
                 ' without checked or unchecked C# wraps around, unless the converter was asked to leave the math alone
-                Return Not explicitOnly AndAlso _defaultVbOptions IsNot Nothing AndAlso _defaultVbOptions.WrapOverflow
+                Return Not explicitOnly AndAlso (wrapUnsigned OrElse (_defaultVbOptions IsNot Nothing AndAlso _defaultVbOptions.WrapOverflow))
+            End Function
+
+            ''' <summary>
+            ''' uint, or a Nullable one: the 32 bit math that wraps below zero. The 64 bit math is written with BigInteger, which is left to WrapOverflow.
+            ''' </summary>
+            Private Shared Function IsUnsigned32(type As ITypeSymbol) As Boolean
+                Dim shape As IntegerShape
+                Dim nullable As Boolean
+                Return GetShapeAndNullability(type, shape, nullable) AndAlso Not shape.Signed AndAlso shape.Bits = 32
+            End Function
+
+            ''' <summary>
+            ''' Whether the arithmetic of an unsigned node can only wrap below zero or above the top by a lot: adding a small constant does not realistically.
+            ''' </summary>
+            Private Function IsSmallConstantAddition(kind As CS.SyntaxKind, left As CSS.ExpressionSyntax, right As CSS.ExpressionSyntax) As Boolean
+                If kind <> CS.SyntaxKind.AddExpression AndAlso kind <> CS.SyntaxKind.AddAssignmentExpression Then
+                    Return False
+                End If
+                For Each operand As CSS.ExpressionSyntax In {left, right}
+                    Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(operand)
+                    If constant.HasValue AndAlso constant.Value IsNot Nothing AndAlso Not TypeOf constant.Value Is String Then
+                        Try
+                            Dim number As BigInteger = ToBigInteger(constant.Value)
+                            If number >= 0 AndAlso number <= &HFFFF Then
+                                Return True
+                            End If
+                        Catch ex As Exception When TypeOf ex Is InvalidCastException OrElse TypeOf ex Is OverflowException
+                            ' not a number
+                        End Try
+                    End If
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' x &amp; mask and x % constant of a value that fits the type the cast goes to, which a cast does not change.
+            ''' </summary>
+            Private Function CastValueFits(node As CSS.CastExpressionSyntax, target As ITypeSymbol) As Boolean
+                Dim target1 As IntegerShape
+                If Not GetIntegerShape(target, target1) OrElse target1.Bits > 32 Then
+                    Return False
+                End If
+                Dim binary As CSS.BinaryExpressionSyntax = TryCast(StripParentheses(node.Expression), CSS.BinaryExpressionSyntax)
+                If binary Is Nothing OrElse Not binary.IsKind(CS.SyntaxKind.BitwiseAndExpression, CS.SyntaxKind.ModuloExpression) Then
+                    Return False
+                End If
+                Dim limit As BigInteger = BigInteger.Pow(2, target1.Bits) - 1
+                For Each operand As CSS.ExpressionSyntax In If(binary.IsKind(CS.SyntaxKind.BitwiseAndExpression), {binary.Left, binary.Right}, {binary.Right})
+                    Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(operand)
+                    If constant.HasValue AndAlso constant.Value IsNot Nothing AndAlso Not TypeOf constant.Value Is String Then
+                        Try
+                            Dim number As BigInteger = ToBigInteger(constant.Value)
+                            If number >= 0 AndAlso number <= limit Then
+                                Return True
+                            End If
+                        Catch ex As Exception When TypeOf ex Is InvalidCastException OrElse TypeOf ex Is OverflowException
+                            ' not a number
+                        End Try
+                    End If
+                Next
+                Return False
+            End Function
+
+            ''' <summary>
+            ''' The type of a cast that C# truncates and VB checks: any unsigned integer.
+            ''' </summary>
+            Private Shared Function IsUnsignedInteger(type As ITypeSymbol) As Boolean
+                Dim shape As IntegerShape
+                Return GetIntegerShape(type, shape) AndAlso Not shape.Signed
             End Function
 
             ''' <summary>
@@ -268,12 +341,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' a + b, a - b and a * b of 32 bit integers, computed wide and cut back to 32 bits.
             ''' </summary>
             Friend Function TryWrapUncheckedArithmetic(node As CSS.BinaryExpressionSyntax) As VBS.ExpressionSyntax
-                If Not node.IsKind(CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression) OrElse Not IsInUncheckedContext(node) Then
+                If Not node.IsKind(CS.SyntaxKind.AddExpression, CS.SyntaxKind.SubtractExpression, CS.SyntaxKind.MultiplyExpression) Then
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
                 Dim nullable As Boolean
                 Dim nodeType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                If Not IsInUncheckedContext(node, wrapUnsigned:=IsUnsigned32(nodeType) AndAlso Not Me.IsSmallConstantAddition(node.Kind, node.Left, node.Right)) Then
+                    Return Nothing
+                End If
                 If nodeType IsNot Nothing AndAlso nodeType.TypeKind = TypeKind.Enum Then
                     ' a constant of an enum that wrapped around in its underlying type
                     Dim enumConstant As [Optional](Of Object) = _semanticModel.GetConstantValue(node)
@@ -454,7 +530,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Friend Function TryWrapUncheckedCompound(node As CSS.AssignmentExpressionSyntax, left As VBS.ExpressionSyntax, right As VBS.ExpressionSyntax, Optional skipRepeatable As Boolean = False) As VBS.StatementSyntax
                 If Not node.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression, CS.SyntaxKind.MultiplyAssignmentExpression) OrElse
-                   Not IsInUncheckedContext(node) OrElse Not (skipRepeatable OrElse IsRepeatableCSharp(node.Left)) Then
+                   Not IsInUncheckedContext(node, wrapUnsigned:=IsUnsigned32(_semanticModel.GetTypeInfo(node.Left).Type) AndAlso Not Me.IsSmallConstantAddition(node.Kind, node.Left, node.Right)) OrElse Not (skipRepeatable OrElse IsRepeatableCSharp(node.Left)) Then
                     Return Nothing
                 End If
                 Dim shape As IntegerShape
@@ -599,7 +675,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' (int)x and similar where the value doesn't fit, which wraps around in C#.
             ''' </summary>
             Friend Function TryWrapUncheckedCast(node As CSS.CastExpressionSyntax) As VBS.ExpressionSyntax
-                If Not IsInUncheckedContext(node) Then
+                If Not IsInUncheckedContext(node, wrapUnsigned:=IsUnsignedInteger(_semanticModel.GetTypeInfo(node.Type).Type) AndAlso Not Me.CastValueFits(node, _semanticModel.GetTypeInfo(node.Type).Type)) Then
                     Return Nothing
                 End If
                 Dim source As IntegerShape

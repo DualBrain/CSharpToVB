@@ -40,6 +40,36 @@ Public Module DirectiveVariantSupport
                                                     Optional onPass As Action(Of Integer, Integer) = Nothing) As ConversionResult
         ' the passes that are expected: the first conversion, and one for each set of symbols that shows branches the others do not
         Dim plan As List(Of List(Of String)) = PlanPasses(requestToConvert.SourceCode, csPreprocessorSymbols, alternateSymbolSets)
+        If plan.Count = 0 Then
+            Return ConvertInputRequestWithPlan(requestToConvert, defaultVbOptions, csPreprocessorSymbols, vbPreprocessorSymbols, optionalReferences, reportException, mProgress, plan, onPass)
+        End If
+        ' Each #if of the C# gets a name for the length of the conversions, so that the groups of the conversions are matched by it:
+        ' a conversion leaves out the groups that have no branch to show, and counting the groups that are alike would be off by those.
+        Dim originalSource As String = requestToConvert.SourceCode
+        ' The #if directives inside an expression are written around whole statements once, with the symbols of the first conversion: with
+        ' other symbols the code of the branch that is not taken is only text, and the passes must have the same text to be matched.
+        requestToConvert.SourceCode = TagIfDirectives(ExpandDirectivesInExpressions(originalSource, csPreprocessorSymbols))
+        Dim result As ConversionResult
+        Try
+            result = ConvertInputRequestWithPlan(requestToConvert, defaultVbOptions, csPreprocessorSymbols, vbPreprocessorSymbols, optionalReferences, reportException, mProgress, plan, onPass)
+        Finally
+            requestToConvert.SourceCode = originalSource
+        End Try
+        If result IsNot Nothing AndAlso result.ConvertedCode IsNot Nothing Then
+            result.ConvertedCode = UntagIfDirectives(result.ConvertedCode)
+        End If
+        Return result
+    End Function
+
+    Private Function ConvertInputRequestWithPlan(requestToConvert As ConvertRequest,
+                                                 defaultVbOptions As DefaultVbOptions,
+                                                 csPreprocessorSymbols As List(Of String),
+                                                 vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)),
+                                                 optionalReferences() As MetadataReference,
+                                                 reportException As Action(Of Exception),
+                                                 mProgress As IProgress(Of ProgressReport),
+                                                 plan As List(Of List(Of String)),
+                                                 onPass As Action(Of Integer, Integer)) As ConversionResult
         If plan.Count > 0 Then
             onPass?.Invoke(1, plan.Count + 1)
         End If
@@ -197,6 +227,25 @@ Public Module DirectiveVariantSupport
         Return ConvertInputRequest(request, defaultVbOptions, csSymbols, vbSymbols, optionalReferences, Nothing, Nothing)
     End Function
 
+    Private ReadOnly s_tagPattern As New System.Text.RegularExpressions.Regex("@dvg\d+@", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+    Private ReadOnly s_ifLinePattern As New System.Text.RegularExpressions.Regex("^([ \t]*#[ \t]*if\b[^\r\n]*?)([ \t]*)(\r?)$", System.Text.RegularExpressions.RegexOptions.Multiline Or System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+    Private ReadOnly s_untagPattern As New System.Text.RegularExpressions.Regex("(?:[ \t]*(?:'|//)[ \t]*)?@dvg\d+@", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+
+    ''' <summary>
+    ''' The source with a comment at the end of each #if line that names it, @dvg1@, @dvg2@...
+    ''' </summary>
+    Private Function TagIfDirectives(source As String) As String
+        Dim count As Integer = 0
+        Return s_ifLinePattern.Replace(source, Function(m As System.Text.RegularExpressions.Match)
+                                                   count += 1
+                                                   Return $"{m.Groups(1).Value} // @dvg{count}@{m.Groups(3).Value}"
+                                               End Function)
+    End Function
+
+    Private Function UntagIfDirectives(code As String) As String
+        Return s_untagPattern.Replace(code, "")
+    End Function
+
     Private Function SplitLines(code As String) As List(Of String)
         Return code.Replace(vbCrLf, vbLf, StringComparison.Ordinal).Split(vbLf(0)).ToList()
     End Function
@@ -235,6 +284,11 @@ Public Module DirectiveVariantSupport
         Dim keys As New List(Of String)
         For Each group As DirectiveGroup In groups
             Dim text As String = lines(group.Directives(0)).Trim()
+            Dim tag As System.Text.RegularExpressions.Match = s_tagPattern.Match(text)
+            If tag.Success Then
+                ' the #If of the same #if of the C#, whatever else the conversions have left out
+                text = tag.Value
+            End If
             Dim count As Integer = 0
             seen.TryGetValue(text, count)
             seen(text) = count + 1

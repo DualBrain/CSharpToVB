@@ -2942,8 +2942,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If info.Type Is Nothing OrElse info.ConvertedType Is Nothing OrElse info.Type.SpecialType <> SpecialType.System_Char Then
                     Return Nothing
                 End If
-                If info.ConvertedType.SpecialType < SpecialType.System_SByte OrElse info.ConvertedType.SpecialType > SpecialType.System_Double OrElse
-                   info.ConvertedType.SpecialType = SpecialType.System_Char Then
+                Dim fromProject As SpecialType = SpecialType.None
+                If info.ConvertedType.SpecialType = SpecialType.System_Char Then
+                    ' the callee is in another file of the project, which the compilation of this file does not have
+                    fromProject = Me.NumberTypeOfUnresolvedParameter(csNode)
+                    If fromProject = SpecialType.None Then
+                        Return Nothing
+                    End If
+                ElseIf info.ConvertedType.SpecialType < SpecialType.System_SByte OrElse info.ConvertedType.SpecialType > SpecialType.System_Double Then
                     Return Nothing
                 End If
                 Dim binary As CSS.BinaryExpressionSyntax = TryCast(csNode.Parent, CSS.BinaryExpressionSyntax)
@@ -2954,7 +2960,59 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Nothing
                     End If
                 End If
-                Return FactoryAscW(vbExpression.WithoutTrivia).WithTriviaFrom(vbExpression)
+                Dim number As ExpressionSyntax = FactoryAscW(vbExpression.WithoutTrivia)
+                If fromProject <> SpecialType.None AndAlso Not _semanticModel.GetConstantValue(csNode).HasValue Then
+                    Dim conversion As String = Nothing
+                    Select Case fromProject
+                        Case SpecialType.System_SByte : conversion = "CSByte"
+                        Case SpecialType.System_Byte : conversion = "CByte"
+                        Case SpecialType.System_Int16 : conversion = "CShort"
+                        Case SpecialType.System_UInt16 : conversion = "CUShort"
+                        Case SpecialType.System_UInt32 : conversion = "CUInt"
+                        Case SpecialType.System_UInt64 : conversion = "CULng"
+                    End Select
+                    If conversion IsNot Nothing Then
+                        number = Factory.ParseExpression($"{conversion}({number})")
+                    End If
+                End If
+                Return number.WithTriviaFrom(vbExpression)
+            End Function
+
+            ''' <summary>
+            ''' The number type a method of another file of the project takes where this Char is passed, found by the name and the number of arguments.
+            ''' </summary>
+            Private Function NumberTypeOfUnresolvedParameter(csNode As CSS.ExpressionSyntax) As SpecialType
+                Dim argument As CSS.ArgumentSyntax = TryCast(csNode.Parent, CSS.ArgumentSyntax)
+                Dim list As CSS.ArgumentListSyntax = TryCast(argument?.Parent, CSS.ArgumentListSyntax)
+                If _originalRequest.DesignerWirings Is Nothing OrElse argument Is Nothing OrElse list Is Nothing OrElse argument.NameColon IsNot Nothing OrElse argument.RefKindKeyword.RawKind <> 0 Then
+                    Return SpecialType.None
+                End If
+                Dim name As String = Nothing
+                Dim symbol As SymbolInfo
+                Dim invocation As CSS.InvocationExpressionSyntax = TryCast(list.Parent, CSS.InvocationExpressionSyntax)
+                If invocation IsNot Nothing Then
+                    symbol = _semanticModel.GetSymbolInfo(invocation)
+                    Dim callee As CSS.ExpressionSyntax = invocation.Expression
+                    If TypeOf callee Is CSS.MemberAccessExpressionSyntax Then
+                        callee = DirectCast(callee, CSS.MemberAccessExpressionSyntax).Name
+                    End If
+                    name = TryCast(callee, CSS.SimpleNameSyntax)?.Identifier.ValueText
+                Else
+                    Dim creation As CSS.ObjectCreationExpressionSyntax = TryCast(list.Parent, CSS.ObjectCreationExpressionSyntax)
+                    If creation Is Nothing Then
+                        Return SpecialType.None
+                    End If
+                    symbol = _semanticModel.GetSymbolInfo(creation)
+                    Dim typeName As CSS.TypeSyntax = creation.Type
+                    If TypeOf typeName Is CSS.QualifiedNameSyntax Then
+                        typeName = DirectCast(typeName, CSS.QualifiedNameSyntax).Right
+                    End If
+                    name = TryCast(typeName, CSS.SimpleNameSyntax)?.Identifier.ValueText
+                End If
+                If name Is Nothing OrElse symbol.Symbol IsNot Nothing OrElse Not symbol.CandidateSymbols.IsEmpty Then
+                    Return SpecialType.None
+                End If
+                Return _originalRequest.DesignerWirings.ParameterNumberType(name, list.Arguments.Count, list.Arguments.IndexOf(argument))
             End Function
 
             Private Shared Function IsAscWCall(expression As ExpressionSyntax) As Boolean

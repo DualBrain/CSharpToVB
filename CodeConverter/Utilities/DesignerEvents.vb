@@ -20,15 +20,77 @@ Public NotInheritable Class DesignerWirings
     Private ReadOnly _handlers As New Dictionary(Of String, List(Of (Field As String, [Event] As String)))(StringComparer.Ordinal)
     Private ReadOnly _wirings As New HashSet(Of String)(StringComparer.Ordinal)
 
+    ''' <summary>The numbers a method or constructor of the project takes, by name: one list of parameter types for each declaration.</summary>
+    Private ReadOnly _signatures As New Dictionary(Of String, List(Of SpecialType()))(StringComparer.Ordinal)
+
     ''' <summary>The folders whose files are left out, as when converting.</summary>
     Private Shared ReadOnly s_leftOut As String() = {"bin", "obj", "node_modules"}
 
-    ''' <summary>Whether there is no hookup that is written as Handles.</summary>
+    ''' <summary>Whether there is nothing found in the project that the conversion of a file needs.</summary>
     Public ReadOnly Property IsEmpty As Boolean
         Get
-            Return _wirings.Count = 0
+            Return _wirings.Count = 0 AndAlso _signatures.Count = 0
         End Get
     End Property
+
+    ''' <summary>
+    ''' The number type that every method or constructor of the project with this name and this many parameters takes at the position,
+    ''' for a call the file's own compilation can't resolve because the method is in another file. None when the declarations
+    ''' disagree, the parameter is not a number, or there is no such method.
+    ''' </summary>
+    Public Function ParameterNumberType(name As String, parameterCount As Integer, index As Integer) As SpecialType
+        Dim declarations As List(Of SpecialType()) = Nothing
+        If Not _signatures.TryGetValue(name, declarations) Then
+            Return SpecialType.None
+        End If
+        Dim found As SpecialType = SpecialType.None
+        Dim any As Boolean = False
+        For Each parameters As SpecialType() In declarations
+            If parameters.Length <> parameterCount Then
+                Continue For
+            End If
+            If any AndAlso parameters(index) <> found Then
+                Return SpecialType.None
+            End If
+            found = parameters(index)
+            any = True
+        Next
+        Return found
+    End Function
+
+    Private Shared Function NumberType(type As CSS.TypeSyntax) As SpecialType
+        Dim predefined As CSS.PredefinedTypeSyntax = TryCast(type, CSS.PredefinedTypeSyntax)
+        If predefined Is Nothing Then
+            Return SpecialType.None
+        End If
+        Select Case CS.CSharpExtensions.Kind(predefined.Keyword)
+            Case CS.SyntaxKind.SByteKeyword : Return SpecialType.System_SByte
+            Case CS.SyntaxKind.ByteKeyword : Return SpecialType.System_Byte
+            Case CS.SyntaxKind.ShortKeyword : Return SpecialType.System_Int16
+            Case CS.SyntaxKind.UShortKeyword : Return SpecialType.System_UInt16
+            Case CS.SyntaxKind.IntKeyword : Return SpecialType.System_Int32
+            Case CS.SyntaxKind.UIntKeyword : Return SpecialType.System_UInt32
+            Case CS.SyntaxKind.LongKeyword : Return SpecialType.System_Int64
+            Case CS.SyntaxKind.ULongKeyword : Return SpecialType.System_UInt64
+            Case CS.SyntaxKind.FloatKeyword : Return SpecialType.System_Single
+            Case CS.SyntaxKind.DoubleKeyword : Return SpecialType.System_Double
+            Case CS.SyntaxKind.DecimalKeyword : Return SpecialType.System_Decimal
+            Case Else : Return SpecialType.None
+        End Select
+    End Function
+
+    Private Sub AddSignature(name As String, parameters As CSS.ParameterListSyntax)
+        If parameters Is Nothing Then
+            Return
+        End If
+        Dim types As SpecialType() = parameters.Parameters.Select(Function(p As CSS.ParameterSyntax) If(p.Modifiers.Count = 0, NumberType(p.Type), SpecialType.None)).ToArray
+        Dim list As List(Of SpecialType()) = Nothing
+        If Not _signatures.TryGetValue(name, list) Then
+            list = New List(Of SpecialType())
+            _signatures.Add(name, list)
+        End If
+        list.Add(types)
+    End Sub
 
     ''' <summary>Whether the field of the type is declared WithEvents.</summary>
     Public Function IsWithEventsField(typeKey As String, fieldName As String) As Boolean
@@ -181,8 +243,14 @@ Public NotInheritable Class DesignerWirings
                     Next
                     Continue For
                 End If
+                Dim constructorDeclaration As CSS.ConstructorDeclarationSyntax = TryCast(member, CSS.ConstructorDeclarationSyntax)
+                If constructorDeclaration IsNot Nothing Then
+                    result.AddSignature(constructorDeclaration.Identifier.ValueText, constructorDeclaration.ParameterList)
+                    Continue For
+                End If
                 Dim methodDeclaration As CSS.MethodDeclarationSyntax = TryCast(member, CSS.MethodDeclarationSyntax)
                 If methodDeclaration IsNot Nothing Then
+                    result.AddSignature(methodDeclaration.Identifier.ValueText, methodDeclaration.ParameterList)
                     Dim name As String = $"{TypeKey(methodDeclaration)}|{methodDeclaration.Identifier.ValueText}"
                     methodCounts(name) = methodCounts.GetValueOrDefault(name) + 1
                     If CanHandle(methodDeclaration) Then

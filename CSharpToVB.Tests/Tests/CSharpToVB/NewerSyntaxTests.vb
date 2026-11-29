@@ -7157,7 +7157,7 @@ End Class")
 "Class A
 
     Private Sub M(ba As Byte(), s As Short)
-        Dim u = CUInt((CInt(ba(0)) << 24 Or CInt(ba(1)) << 16))
+        Dim u = CUInt((CLng((CInt(ba(0)) << 24 Or CInt(ba(1)) << 16)) And &HFFFFFFFFL))
         Dim v As Integer = CInt(s) >> 2
         Dim w = 1 << 3
         ba(0) <<= 1
@@ -12742,7 +12742,7 @@ public class Program
         us = CUShort(us - (CUShort(7)))
         us = CUShort(us \ (4))
         Dim n = 3
-        b = CByte(b + (CByte(n)))
+        b = CByte(b + (CByte((CLng(n) And &HFFL))))
         s = CShort(s - (CShort(Fix(n))))
         Console.WriteLine(b & "" "" & sb & "" "" & s & "" "" & us)
         Dim p As New Program
@@ -20375,10 +20375,10 @@ Public Class T1
     End Function
 
     Public Function D(u As UInteger) As UInteger
-        u -= 1UI
+        u = CUInt((CLng(u) - 1UI) And &HFFFFFFFFL)
         Dim s As UShort = 3
         s = CUShort(s + (1))
-        Return u + s
+        Return CUInt((CLng(u) + s) And &HFFFFFFFFL)
     End Function
 
     Public Function E(n As Long) As Integer
@@ -20391,7 +20391,7 @@ Public Class T1
     End Sub
 
     Public Function H(a1 As UShort, b1 As UShort) As UShort
-        Return CUShort((a1 + b1))
+        Return CUShort((CLng((a1 + b1)) And &HFFFFL))
     End Function
 
     Public Sub I(l As Collections.Generic.IList(Of Integer), arr As Integer())
