@@ -7057,7 +7057,6 @@ Class A
     End Function
 
     Private Async Function M() As Task
-        ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression
         Dim tempVar = Await [Get](""x"")
         Dim tempVar1 = Await [Get](""y"")
         Dim len = tempVar.Length + tempVar1.Length
@@ -19494,7 +19493,6 @@ Public Class Program
         m1(0, 0) = 2
         m1(1, 1) = 5
         Dim m2 As Matrix = m1 + m1
-        ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression
         Dim tempVar = -m2
         Console.WriteLine(m2(1, 1) & "" "" & m2(""abc"") & "" "" & (m1 = m2) & "" "" & (m1 <> m2) & "" "" & CInt(m2) & "" "" & tempVar(0, 0))
         m2 = Matrix.op_Increment(m2)
@@ -20920,7 +20918,6 @@ Public Class Gaps
 
     Public Function Text(_value As Integer?, other As Integer) As String
         Dim tempVar = _value
-        ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression
         If tempVar Is Nothing Then
             tempVar = other
         End If

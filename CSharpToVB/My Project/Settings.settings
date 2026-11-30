@@ -8,6 +8,9 @@
     <Setting Name="DefaultProjectDirectory" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="LastTargetFolder" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="EditorFont" Type="System.Drawing.Font" Scope="User">
       <Value Profile="(Default)">Consolas, 11.25pt</Value>
     </Setting>

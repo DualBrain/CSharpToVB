@@ -339,7 +339,7 @@ Public Module ZipConversionUtilities
             If notInResult.Count > 0 Then
                 mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{notInResult.Count} converted {If(notInResult.Count = 1, "file is", "files are")} not in the result where expected:", notInResult))
             End If
-            Dim outsideTree As List(Of String) = mainForm.Summary.ConvertedFiles.Where(Function(source As String) Not source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase)).OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
+            Dim outsideTree As List(Of String) = mainForm.Summary.ConvertedFiles.Where(Function(source As String) Not source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) AndAlso Not IsGeneratedPath(source)).OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
             If outsideTree.Count > 0 Then
                 mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{outsideTree.Count} converted {If(outsideTree.Count = 1, "file is", "files are")} outside the source folder:", outsideTree))
             End If

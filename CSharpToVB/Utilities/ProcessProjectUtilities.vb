@@ -158,7 +158,8 @@ Public Module ProcessProjectUtilities
                                                 framework.Value,
                                                 csReferences,
                                                 statusPrefix,
-                                                results.TargetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f) AndAlso Not f.Equals(framework.Value, StringComparison.OrdinalIgnoreCase)).ToList()
+                                                results.TargetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f) AndAlso Not f.Equals(framework.Value, StringComparison.OrdinalIgnoreCase)).ToList(),
+                                                results(framework.Value).AnalyzerReferences
                                                )
                 Dim projectToBeAdd As String = ConvertProjectFile(currentProject.FilePath, solutionRoot, isProjectConversion:=True)
                 If projectToBeAdd.Length > 0 AndAlso Not projectsToBeAdd.Contains(projectToBeAdd) Then
@@ -187,7 +188,7 @@ Public Module ProcessProjectUtilities
     ''' <param name="framework"></param>
     ''' <returns>False if failed</returns>
     ''' <param name="references"></param>
-    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String, Optional otherFrameworks As List(Of String) = Nothing) As Task(Of Boolean)
+    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String, Optional otherFrameworks As List(Of String) = Nothing, Optional analyzerPaths As IEnumerable(Of String) = Nothing) As Task(Of Boolean)
         If mainForm._cancellationTokenSource.IsCancellationRequested Then
             Return False
         End If
@@ -223,6 +224,26 @@ Public Module ProcessProjectUtilities
             End Try
         Next
 
+        ' what the source generators write for the C# (the context of System.Text.Json, for example) is converted as files of the project
+        Dim generatedFiles As New List(Of (File As SourceGeneratorUtilities.GeneratedFile, Path As String))
+        If projectDirectory IsNot Nothing AndAlso peerTrees.Count > 0 AndAlso analyzerPaths IsNot Nothing Then
+            Dim parseOptions As New Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Regular, csPreprocessorSymbols)
+            Dim generated As List(Of SourceGeneratorUtilities.GeneratedFile) = RunSourceGenerators(analyzerPaths, peerTrees, references, parseOptions, sourceRoot, mainForm._cancellationTokenSource.Token)
+            If generated.Count > 0 Then
+                Dim generatedFolder As String = Path.Combine(GeneratedRoot, Guid.NewGuid().ToString("N"), Path.GetFileNameWithoutExtension(currentProject.FilePath))
+                Directory.CreateDirectory(generatedFolder)
+                For Each generatedFile As SourceGeneratorUtilities.GeneratedFile In generated
+                    Dim generatedPath As String = Path.Combine(generatedFolder, GeneratedFileName(generatedFile.HintName))
+                    File.WriteAllText(generatedPath, generatedFile.Source)
+                    peerTrees.Add(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(generatedFile.Source, parseOptions, generatedPath))
+                    generatedFiles.Add((generatedFile, generatedPath))
+                    Dim already As Integer = 0
+                    mainForm.Summary.GeneratedByGenerator.TryGetValue(generatedFile.Generator, already)
+                    mainForm.Summary.GeneratedByGenerator(generatedFile.Generator) = already + 1
+                Next
+            End If
+        End If
+
         For Each currentDocument As Document In currentProject.Documents
             If mainForm._cancellationTokenSource.IsCancellationRequested Then
                 Return False
@@ -257,8 +278,47 @@ Public Module ProcessProjectUtilities
                 Return False
             End If
         Next
+        For Each generatedFile As (File As SourceGeneratorUtilities.GeneratedFile, Path As String) In generatedFiles
+            If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                Return False
+            End If
+            Dim generatedTarget As String = DestinationFilePath(Path.Combine(projectDirectory, "Generated", Path.GetFileName(generatedFile.Path)), solutionRoot)
+            If Not Await ProcessFileAsync(mainForm,
+                                          generatedFile.Path,
+                                          generatedTarget,
+                                          "cs",
+                                          csPreprocessorSymbols,
+                                          vbPreprocessorSymbols,
+                                          references,
+                                          skipAutoGenerated:=False,
+                                          isProjectConversion:=True,
+                                          cancelToken:=mainForm._cancellationTokenSource.Token,
+                                          alternateSymbolSets:=alternateSymbolSets,
+                                          peerTrees:=peerTrees).ConfigureAwait(True) _
+                                                    OrElse mainForm._requestToConvert.CancelToken.IsCancellationRequested Then
+                Return False
+            End If
+            ' what was generated for this framework is only for it: the other frameworks of the project do not have the types it uses
+            If otherFrameworks IsNot Nothing AndAlso otherFrameworks.Count > 0 Then
+                WrapInFrameworkCondition(Path.Combine(generatedTarget, Path.ChangeExtension(Path.GetFileName(generatedFile.Path), ".vb")), symbolsOfFramework)
+            End If
+        Next
         Return True
     End Function
+
+    ''' <summary>The code of a file written for one framework of a project is inside an #If of that framework.</summary>
+    Private Sub WrapInFrameworkCondition(vbFile As String, symbolsOfFramework As List(Of String))
+        If Not File.Exists(vbFile) Then
+            Return
+        End If
+        Dim identity As String = symbolsOfFramework.FirstOrDefault(Function(symbol As String) Regex.IsMatch(symbol, "^(NET\d+(_\d+)?|NETSTANDARD\d_\d|NETCOREAPP\d_\d)$"))
+        If identity Is Nothing Then
+            Return
+        End If
+        Dim condition As String = If(symbolsOfFramework.Contains(identity & "_OR_GREATER"), identity & "_OR_GREATER", identity)
+        Dim text As String = File.ReadAllText(vbFile)
+        File.WriteAllText(vbFile, $"#If {condition} Then{vbCrLf}{text}{vbCrLf}#End If{vbCrLf}", New System.Text.UTF8Encoding(True))
+    End Sub
 
     Friend Async Sub ProcessProjectOrSolutionAsync(mainForm As Form1, fileName As String)
         mainForm._cancellationTokenSource = New CancellationTokenSource

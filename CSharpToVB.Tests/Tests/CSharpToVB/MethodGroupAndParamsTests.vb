@@ -11,6 +11,125 @@ Namespace Tests.CSharpToVB
         Inherits ConverterTestBase
 
         <Fact>
+        Public Shared Sub CSharpToVbConversionToBooleanInLogicalOperators()
+            TestConversionCSharpToVisualBasic("class Setting { public static implicit operator bool(Setting s) => true; }
+class C {
+    Setting a; Setting b;
+    bool F(bool x) {
+        if (a || x) return !b;
+        return a && b;
+    }
+}",
+"Class Setting
+
+    Public Shared Widening Operator CType(s As Setting) As Boolean
+        Return True
+    End Operator
+End Class
+
+Class C
+
+    Private a As Setting
+
+    Private b As Setting
+
+    Private Function F(x As Boolean) As Boolean
+        If CBool(a) OrElse x Then
+            Return Not CBool(b)
+        End If
+
+        Return CBool(a) AndAlso CBool(b)
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbOutVarOfAnIntPtr()
+            TestConversionCSharpToVisualBasic("using System;
+class C {
+    static bool F(out IntPtr h) { h = IntPtr.Zero; return true; }
+    void M() {
+        F(out var h);
+    }
+}",
+"Imports System.Runtime.InteropServices
+
+Class C
+
+    Private Shared Function F(<Out> ByRef h As IntPtr) As Boolean
+        h = IntPtr.Zero
+        Return True
+    End Function
+
+    Private Sub M()
+        Dim h As IntPtr = Nothing
+        F(h)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbAwaitInFinallyWithAReturnInANestedTry()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Threading.Tasks;
+class C {
+    static async Task<int> Run() {
+        try {
+            try {
+                return await Task.FromResult(1);
+            }
+            finally {
+                Console.WriteLine(""inner"");
+            }
+        }
+        catch (Exception) {
+            return 2;
+        }
+        finally {
+            await Task.Delay(1);
+        }
+    }
+}",
+"Imports System.Threading.Tasks
+
+Class C
+
+    Private Shared Async Function Run() As Task(Of Integer)
+        Dim returned As Boolean = False
+        Dim result As Integer = Nothing
+        Dim pending As Exception = Nothing
+        Try
+            Try
+                Try
+                    result = Await Task.FromResult(1)
+                    returned = True
+                    GoTo leaveTry
+                Finally
+                    Console.WriteLine(""inner"")
+                End Try
+            Catch __unusedException1__ As Exception
+                result = 2
+                returned = True
+                Exit Try
+            End Try
+        Catch failure As Exception
+            pending = failure
+        End Try
+
+leaveTry:
+        Await Task.Delay(1)
+        If pending IsNot Nothing Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(pending).Throw()
+        End If
+
+        If returned Then
+            Return result
+        End If
+    End Function
+End Class")
+        End Sub
+
+        <Fact>
         Public Shared Sub CSharpToVbMethodGroupOfAnObjectAsArgument()
             TestConversionCSharpToVisualBasic("using System;
 class Worker { public void Run(int x) { } }

@@ -2630,9 +2630,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Not Me.TryGetReturnValueType(node, hasValueUnused, typeUnused) Then
                     Return False
                 End If
-                ' Exit Try has to leave the Try that was converted, and a one line If can't take the extra statements
-                Return Not returns.Any(Function(r As ReturnStatementSyntax) TypeOf r.Parent Is SingleLineIfStatementSyntax OrElse TypeOf r.Parent Is SingleLineElseClauseSyntax OrElse
-                                           r.Ancestors().OfType(Of TryBlockSyntax).Any(Function(t As TryBlockSyntax) Not t.Equals(withoutFinally) AndAlso withoutFinally.Contains(t)))
+                ' a one line If can't take the extra statements (a Return in a Try inside of the Try leaves with a GoTo, see MoveAwaitOutOfFinally)
+                Return Not returns.Any(Function(r As ReturnStatementSyntax) TypeOf r.Parent Is SingleLineIfStatementSyntax OrElse TypeOf r.Parent Is SingleLineElseClauseSyntax)
             End Function
 
             Private Shared Function ContainsAwait(catchBlock As CatchBlockSyntax) As Boolean
@@ -2654,6 +2653,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim resultName As String = Nothing
                 Dim returnedName As String = Nothing
                 Dim returns As List(Of ReturnStatementSyntax) = withoutFinally.DescendantNodes(Function(n As SyntaxNode) Not TypeOf n Is LambdaExpressionSyntax).OfType(Of ReturnStatementSyntax).ToList
+                Dim leaveLabel As String = Nothing
                 If returns.Any Then
                     Me.TryGetReturnValueType(node, hasValue, valueType)
                     resultName = If(hasValue, _nodesVisitor.GetUniqueVariableNameInScope(node, "result", _nodesVisitor._usedIdentifiers), Nothing)
@@ -2670,7 +2670,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             replacement.Add(Factory.SimpleAssignmentStatement(Factory.IdentifierName(resultName), target.Expression.WithoutTrivia).WithLeadingTrivia(target.GetLeadingTrivia).WithTrailingEol)
                         End If
                         replacement.Add(Factory.SimpleAssignmentStatement(Factory.IdentifierName(returnedName), Factory.TrueLiteralExpression(TrueKeyword)).WithTrailingEol)
-                        replacement.Add(Factory.ParseExecutableStatement("Exit Try").WithTrailingEol)
+                        ' Exit Try only leaves the innermost Try, a Return inside of a Try that is inside of this one jumps to after it
+                        Dim innerTry As TryBlockSyntax = target.Ancestors().OfType(Of TryBlockSyntax).FirstOrDefault
+                        If innerTry IsNot Nothing AndAlso innerTry.Parent IsNot Nothing Then
+                            If leaveLabel Is Nothing Then
+                                leaveLabel = _nodesVisitor.GetUniqueVariableNameInScope(node, "leaveTry", _nodesVisitor._usedIdentifiers)
+                            End If
+                            replacement.Add(Factory.ParseExecutableStatement($"GoTo {leaveLabel}").WithTrailingEol)
+                        Else
+                            replacement.Add(Factory.ParseExecutableStatement("Exit Try").WithTrailingEol)
+                        End If
                         withoutFinally = withoutFinally.ReplaceNode(target, replacement)
                     Loop
                 End If
@@ -2698,6 +2707,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 statements.Add(FactoryDimStatement(pendingName, Factory.SimpleAsClause(Factory.ParseTypeName("Exception")), Factory.EqualsValue(NothingExpression)).WithTrailingEol)
                 statements.Add(outerTry)
+                If leaveLabel IsNot Nothing Then
+                    statements.Add(Factory.ParseExecutableStatement($"{leaveLabel}:").WithTrailingEol)
+                End If
                 statements.AddRange(block.FinallyBlock.Statements)
                 statements.Add(Factory.MultiLineIfBlock(
                     Factory.IfStatement(IfKeyword.WithTrailingTrivia(SpaceTrivia), Factory.IsNotExpression(pending, NothingExpression), ThenKeyword).WithTrailingEol,
@@ -3014,6 +3026,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         usingStmt = Factory.UsingStatement(DirectCast(node.Expression?.Accept(_nodesVisitor), ExpressionSyntax), Factory.SeparatedList(Of VariableDeclaratorSyntax)())
                     End If
                 Else
+                    ' an #if before the using belongs in front of the whole block
+                    leadingTrivia = leadingTrivia.AddRange(node.GetLeadingTrivia.ConvertTriviaList())
                     usingStmt = Factory.UsingStatement(expression:=Nothing, node.Declaration.RemodelVariableDeclaration(_nodesVisitor, _semanticModel, isFieldDeclaration:=False, leadingTrivia))
                 End If
 

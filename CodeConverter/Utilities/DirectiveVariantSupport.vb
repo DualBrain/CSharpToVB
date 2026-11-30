@@ -42,7 +42,7 @@ Public Module DirectiveVariantSupport
         ' The #if directives inside an expression or around the attributes of a member are written around whole statements or members once, with the
         ' symbols of the first conversion: with other symbols the code of the branch that is not taken is only text, and the passes must have the same text to be matched.
         Dim originalSource As String = requestToConvert.SourceCode
-        Dim expandedSource As String = ExpandDirectivesInExpressions(originalSource, csPreprocessorSymbols)
+        Dim expandedSource As String = ExpandDirectivesInExpressions(originalSource, csPreprocessorSymbols, alternateSymbolSets)
         Dim plan As List(Of List(Of String)) = PlanPasses(expandedSource, csPreprocessorSymbols, alternateSymbolSets)
         If plan.Count = 0 Then
             Return ConvertInputRequestWithPlan(requestToConvert, defaultVbOptions, csPreprocessorSymbols, vbPreprocessorSymbols, optionalReferences, reportException, mProgress, plan, onPass)

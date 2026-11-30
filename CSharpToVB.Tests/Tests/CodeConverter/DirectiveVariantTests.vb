@@ -86,6 +86,39 @@ class C
         End Sub
 
         <Fact>
+        Public Shared Sub NestedUsingsWithADirectiveInEachHeaderKeepBothDirectives()
+            Dim converted As String = Convert("using System;
+class C
+{
+    void M()
+    {
+#if NETFRAMEWORK
+        using (var a = new Uri(
+#else
+        using (var a = new UriBuilder(
+#endif
+            ""http://a""))
+        {
+#if NETFRAMEWORK
+            using (var b = new Uri(
+#else
+            using (var b = new UriBuilder(
+#endif
+                ""http://b""))
+            {
+            }
+        }
+    }
+}
+", New List(Of String) From {"NET9_0"}, New List(Of List(Of String)) From {New List(Of String) From {"NETFRAMEWORK"}})
+            Assert.Contains("#If NETFRAMEWORK", converted, StringComparison.Ordinal)
+            Assert.Contains("Using a As New Uri(", converted, StringComparison.Ordinal)
+            Assert.Contains("Using a As New UriBuilder(", converted, StringComparison.Ordinal)
+            Assert.Equal(converted.Split({"#If "}, StringSplitOptions.None).Length, converted.Split({"#End If"}, StringSplitOptions.None).Length)
+            Assert.DoesNotContain("inactive branch not converted", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub InterfacesOfABaseListInADirectiveAreImplementsLines()
             Dim converted As String = Convert("class C : IDisposable
 #if ASYNC_DISPOSE

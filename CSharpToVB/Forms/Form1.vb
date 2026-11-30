@@ -887,12 +887,16 @@ Partial Public Class Form1
         Using browseFolderDialog As New FolderBrowserDialog
             With browseFolderDialog
                 .Description = $"Select the folder for the converted files of {sourceName}..."
-                .SelectedPath = My.Settings.DefaultProjectDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
+                ' the dialog starts where the converted files were put the last time
+                Dim startFolder As String = If(Not String.IsNullOrWhiteSpace(My.Settings.LastTargetFolder) AndAlso Directory.Exists(My.Settings.LastTargetFolder), My.Settings.LastTargetFolder, My.Settings.DefaultProjectDirectory)
+                .SelectedPath = startFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
                 .ShowNewFolderButton = True
                 If .ShowDialog(Me) <> DialogResult.OK Then
                     Return Nothing
                 End If
                 targetFolder = .SelectedPath
+                My.Settings.LastTargetFolder = targetFolder
+                My.Settings.Save()
             End With
         End Using
         Dim clearTarget As Boolean = False
@@ -968,7 +972,7 @@ Partial Public Class Form1
     End Function
 
     ''' <summary>The most that is downloaded of a link to a zip file.</summary>
-    Private Const RemoteZipMaxBytes As Long = 200L * 1024 * 1024
+    Private Const RemoteZipMaxBytes As Long = 1024L * 1024 * 1024
 
     ''' <summary>A link to a zip file is downloaded and converted as the zip file is when it is opened.</summary>
     Private Async Function DownloadAndConvertZipAsync(location As RemoteLocation) As Task

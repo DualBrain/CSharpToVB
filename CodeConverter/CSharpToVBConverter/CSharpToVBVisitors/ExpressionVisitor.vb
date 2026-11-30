@@ -1512,6 +1512,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return TypeOf parent Is CSS.IfStatementSyntax OrElse TypeOf parent Is CSS.WhileStatementSyntax OrElse TypeOf parent Is CSS.DoStatementSyntax
             End Function
 
+            ''' <summary>
+            ''' The operand of ||, &amp;&amp; and ! that is a Boolean through a user-defined conversion (implicit operator bool): Visual Basic
+            ''' does not use the conversion for OrElse, AndAlso and Not, so it is written out.
+            ''' </summary>
+            Private Function AsBooleanOperand(csOperand As CSS.ExpressionSyntax, vbOperand As VB.VisualBasicSyntaxNode) As VB.VisualBasicSyntaxNode
+                Dim typeInfo As TypeInfo = _semanticModel.GetTypeInfo(csOperand)
+                If typeInfo.Type Is Nothing OrElse typeInfo.Type.SpecialType = SpecialType.System_Boolean OrElse typeInfo.ConvertedType?.SpecialType <> SpecialType.System_Boolean Then
+                    Return vbOperand
+                End If
+                Dim conversion As CS.Conversion = CS.CSharpExtensions.GetConversion(_semanticModel, csOperand)
+                If Not conversion.IsUserDefined Then
+                    Return vbOperand
+                End If
+                Return Factory.ParseExpression($"CBool({vbOperand.WithoutTrivia})").WithTriviaFrom(vbOperand)
+            End Function
+
             Private Function ConvertBinaryExpression(node As CSS.BinaryExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim operatorToken As SyntaxToken
                 Try
@@ -1583,6 +1599,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim kind As VB.SyntaxKind = CS.CSharpExtensions.Kind(node).GetExpressionKind()
                     leftNode = node.Left.Accept(Me)
                     rightNode = node.Right.Accept(Me)
+                    If node.IsKind(CS.SyntaxKind.LogicalAndExpression, CS.SyntaxKind.LogicalOrExpression) Then
+                        leftNode = Me.AsBooleanOperand(node.Left, leftNode)
+                        rightNode = Me.AsBooleanOperand(node.Right, rightNode)
+                    End If
                     If node.IsKind(CS.SyntaxKind.LeftShiftExpression, CS.SyntaxKind.RightShiftExpression) Then
                         Select Case _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType
                             Case SpecialType.System_Byte, SpecialType.System_SByte, SpecialType.System_Int16, SpecialType.System_UInt16
@@ -3656,7 +3676,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                                                     WithConvertedTrailingTriviaFrom(node).
                                                                                                     WithTrailingEol)
 
-                                declarationToBeAdded = FactoryDimStatement(uniqueName, asClause:=Nothing, initializer:=Nothing).WithPrependedLeadingTrivia(Factory.CommentTrivia($" ' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression")).WithTrailingEol
+                                declarationToBeAdded = FactoryDimStatement(uniqueName, asClause:=Nothing, initializer:=Nothing).WithTrailingEol
 
                                 statementWithIssue.AddMarker(declarationToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                                 statementWithIssue.AddMarker(ifBlockToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
@@ -3679,7 +3699,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                     elseIfBlocks:=Nothing,
                                                                     elseBlock:=Nothing,
                                                                     Factory.EndIfStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), IfKeyword).WithConvertedTrailingTriviaFrom(node).WithTrailingEol).
-                                 WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO: Check, VB does not directly support MemberAccess off a Conditional If Expression")).WithTrailingEol
+                                 WithTrailingEol
                                 statementWithIssue.AddMarker(ifBlockToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                                 Return uniqueIdentifier
                             End If
@@ -3689,7 +3709,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             initializer = Factory.EqualsValue(CType(initializer.Value, AwaitExpressionSyntax).Expression)
                             awaitNotSupported = " Await removed, in non Async Function,"
                         End If
-                        declarationToBeAdded = FactoryDimStatement(uniqueName, asClause:=Nothing, initializer).WithPrependedLeadingTrivia(Factory.CommentTrivia($" ' TODO: Check,{awaitNotSupported} VB does not directly support MemberAccess off a Conditional If Expression")).WithTrailingEol
+                        declarationToBeAdded = FactoryDimStatement(uniqueName, asClause:=Nothing, initializer).WithTrailingEol
+                        If awaitNotSupported.Length > 0 Then
+                            declarationToBeAdded = declarationToBeAdded.WithPrependedLeadingTrivia(Factory.CommentTrivia($" ' TODO: Check,{awaitNotSupported} VB does not directly support MemberAccess off a Conditional If Expression"))
+                        End If
                         statementWithIssue.AddMarker(declarationToBeAdded, StatementHandlingOption.PrependStatement, allowDuplicates:=True)
                         Return uniqueIdentifier
                     ElseIf TypeOf node.Parent Is CSS.ConditionalAccessExpressionSyntax Then
@@ -4116,6 +4139,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return negated.WithConvertedTriviaFrom(node)
                 End If
                 Dim vbOperandExpression As ExpressionSyntax = DirectCast(node.Operand.Accept(Me), ExpressionSyntax)
+                If node.IsKind(CS.SyntaxKind.LogicalNotExpression) Then
+                    vbOperandExpression = DirectCast(Me.AsBooleanOperand(node.Operand, vbOperandExpression), ExpressionSyntax)
+                End If
                 Dim prefixOperator As IMethodSymbol = Me.GetUserDefinedIncrement(node)
                 If prefixOperator IsNot Nothing Then
                     Return Me.ConvertUserDefinedIncrement(node, node.Operand, vbOperandExpression, False, prefixOperator)

@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -301,6 +301,9 @@ Friend Module ConversionReport
         End If
         If summary.MultiPassFiles > 0 Then
             builder.AppendLine($"- **Converted more than once:** {summary.MultiPassFiles:N0} {Plural(summary.MultiPassFiles, "file", "files")}, to cover every `#if` branch of the frameworks of the project")
+        End If
+        If summary.GeneratedByGenerator.Count > 0 Then
+            builder.AppendLine($"- **Written by source generators:** {summary.GeneratedByGenerator.Values.Sum():N0} {Plural(summary.GeneratedByGenerator.Values.Sum(), "file", "files")} ({String.Join(", ", summary.GeneratedByGenerator.Select(Function(p As KeyValuePair(Of String, Integer)) $"{p.Key}: {p.Value:N0}"))}), run on the C# and converted to Visual Basic in `Generated` folders, because Visual Basic cannot run them")
         End If
         builder.AppendLine($"- **Time:** {summary.Elapsed:hh\:mm\:ss}")
         If actions IsNot Nothing AndAlso Not String.IsNullOrEmpty(actions.TargetFolder) Then
@@ -904,6 +907,9 @@ Friend NotInheritable Class ConversionSummary
     ''' <summary>The TODO comments of the C# itself, carried over, which are not something the conversion left.</summary>
     Friend ReadOnly AuthorTodos As New List(Of ConversionProblem)
     Friend MultiPassFiles As Integer
+
+    ''' <summary>The files that source generators wrote for the C#, by the name of the generator, which are converted too.</summary>
+    Friend ReadOnly GeneratedByGenerator As New SortedDictionary(Of String, Integer)(StringComparer.Ordinal)
     Friend TargetCleared As Boolean
     Friend ReadOnly CompileErrors As New Dictionary(Of String, CompileErrorKind)(StringComparer.Ordinal)
     Friend ReadOnly Projects As New List(Of ProjectNote)
@@ -925,6 +931,7 @@ Friend NotInheritable Class ConversionSummary
         Me.OutsideSkipped = 0
         Me.AuthorTodos.Clear()
         Me.MultiPassFiles = 0
+        Me.GeneratedByGenerator.Clear()
         Me.TargetCleared = False
         Me.CompileErrors.Clear()
         Me.Projects.Clear()

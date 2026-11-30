@@ -34,12 +34,28 @@ Friend Module DirectiveExpansion
         End Property
     End Class
 
-    Friend Function ExpandDirectivesInExpressions(source As String, symbols As IEnumerable(Of String)) As String
+    Friend Function ExpandDirectivesInExpressions(source As String, symbols As IEnumerable(Of String), Optional alternateSymbolSets As IEnumerable(Of List(Of String)) = Nothing) As String
         If source Is Nothing OrElse source.IndexOf("#if", StringComparison.OrdinalIgnoreCase) < 0 Then
             Return source
         End If
         Try
-            Return Expand(source, symbols)
+            ' an #if inside of a statement that has another one inside of it (the header of a nested using) is expanded in the next round
+            ' (the text of a branch the symbols leave inactive is only text for them, so the other sets of symbols expand what is in it)
+            Dim symbolSets As New List(Of IEnumerable(Of String)) From {symbols}
+            If alternateSymbolSets IsNot Nothing Then
+                symbolSets.AddRange(alternateSymbolSets)
+            End If
+            Dim current As String = source
+            For round As Integer = 1 To 4
+                Dim before As String = current
+                For Each symbolSet As IEnumerable(Of String) In symbolSets
+                    current = Expand(current, symbolSet)
+                Next
+                If String.Equals(before, current, StringComparison.Ordinal) Then
+                    Exit For
+                End If
+            Next
+            Return current
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
             Return source
         End Try
@@ -49,13 +65,17 @@ Friend Module DirectiveExpansion
         Dim tree As SyntaxTree = CS.CSharpSyntaxTree.ParseText(source, CS.CSharpParseOptions.Default.WithPreprocessorSymbols(symbols))
         Dim owners As New Dictionary(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax))
         Dim headerSpans As New Dictionary(Of SyntaxNode, Text.TextSpan)
+        Dim statementOwners As New HashSet(Of SyntaxNode)
         For Each trivia As SyntaxTrivia In tree.GetRoot().DescendantTrivia()
             If Not trivia.IsKind(CS.SyntaxKind.IfDirectiveTrivia) Then
                 Continue For
             End If
             Dim owner As SyntaxNode = Nothing
             Dim headerSpan As Text.TextSpan
-            If TryFindHeader(source, trivia, owner, headerSpan) OrElse TryFindAttributeGroup(trivia, owner, headerSpan) Then
+            If TryFindStatementGroup(trivia, owner, headerSpan) Then
+                statementOwners.Add(owner)
+            End If
+            If owner IsNot Nothing OrElse TryFindHeader(source, trivia, owner, headerSpan) OrElse TryFindAttributeGroup(trivia, owner, headerSpan) Then
                 Dim known As Text.TextSpan
                 If headerSpans.TryGetValue(owner, known) Then
                     headerSpan = Text.TextSpan.FromBounds(Math.Min(known.Start, headerSpan.Start), Math.Max(known.End, headerSpan.End))
@@ -77,6 +97,16 @@ Friend Module DirectiveExpansion
         If owners.Count = 0 Then
             Return source
         End If
+        ' a statement with an #if in its header that has another such statement inside of it: both are written in one set of copies, flat
+        Dim outerOwner As SyntaxNode = Nothing
+        For Each inner As SyntaxNode In statementOwners.OrderBy(Function(n As SyntaxNode) n.SpanStart).ToList()
+            If outerOwner IsNot Nothing AndAlso inner.SpanStart >= outerOwner.SpanStart AndAlso inner.Span.End <= outerOwner.Span.End AndAlso Not inner.Equals(outerOwner) Then
+                owners(outerOwner).AddRange(owners(inner))
+                owners.Remove(inner)
+            Else
+                outerOwner = inner
+            End If
+        Next
         Dim newLine As String = If(source.Contains(vbCrLf, StringComparison.Ordinal), vbCrLf, vbLf)
         Dim edits As New List(Of (Start As Integer, [End] As Integer, Text As String))
         For Each pair As KeyValuePair(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax)) In owners.OrderBy(Function(p As KeyValuePair(Of SyntaxNode, List(Of CSS.IfDirectiveTriviaSyntax))) p.Key.SpanStart)
@@ -157,6 +187,34 @@ Friend Module DirectiveExpansion
         span = Text.TextSpan.FromBounds(LineStart(trivia.SyntaxTree.GetText().ToString(), trivia.SpanStart), member.Span.End)
         owner = member
         Return True
+    End Function
+
+    ''' <summary>
+    ''' An #if before a statement whose #endif is inside the statement (the header of a using that is made two ways, with the
+    ''' arguments in common): the statement is written once for each branch, with the #if around it.
+    ''' </summary>
+    Private Function TryFindStatementGroup(trivia As SyntaxTrivia, ByRef owner As SyntaxNode, ByRef span As Text.TextSpan) As Boolean
+        Dim related As List(Of CSS.DirectiveTriviaSyntax) = DirectCast(trivia.GetStructure(), CSS.IfDirectiveTriviaSyntax).GetRelatedDirectives().ToList()
+        If related.Count < 2 OrElse Not related(related.Count - 1).IsKind(CS.SyntaxKind.EndIfDirectiveTrivia) Then
+            Return False
+        End If
+        Dim endPosition As Integer = related(related.Count - 1).SpanStart
+        Dim node As SyntaxNode = trivia.Token.Parent
+        While node IsNot Nothing
+            If TypeOf node Is CSS.MemberDeclarationSyntax OrElse TypeOf node Is CSS.BlockSyntax Then
+                Return False
+            End If
+            If TypeOf node Is CSS.StatementSyntax AndAlso node.GetFirstToken() = trivia.Token AndAlso trivia.SpanStart < node.SpanStart Then
+                If endPosition > node.SpanStart AndAlso endPosition < node.Span.End Then
+                    span = Text.TextSpan.FromBounds(LineStart(trivia.SyntaxTree.GetText().ToString(), trivia.SpanStart), node.Span.End)
+                    owner = node
+                    Return True
+                End If
+                Return False
+            End If
+            node = node.Parent
+        End While
+        Return False
     End Function
 
     Private ReadOnly s_typeKeyword As New System.Text.RegularExpressions.Regex("\b(class|struct|interface|enum|record|delegate)\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
@@ -243,6 +301,18 @@ Friend Module DirectiveExpansion
             Return CopyWithBranches(source, span, chains, chosen)
         End If
         Dim chain As DirectiveChain = chains(level)
+        ' the same condition as an #if before it: it is true there where that one is, so only the branch that goes with it is written
+        Dim sameAs As Integer = -1
+        Dim conditionText As String = ConditionOf(chain)
+        For earlier As Integer = 0 To level - 1
+            If conditionText IsNot Nothing AndAlso conditionText = ConditionOf(chains(earlier)) AndAlso chains(earlier).BranchCount = chain.BranchCount Then
+                sameAs = earlier
+            End If
+        Next
+        If sameAs >= 0 Then
+            chosen(level) = chosen(sameAs)
+            Return Emit(source, span, chains, level + 1, chosen, newLine)
+        End If
         Dim pieces As New List(Of String)
         For branch As Integer = 0 To chain.BranchCount - 1
             chosen(level) = branch
@@ -260,6 +330,15 @@ Friend Module DirectiveExpansion
         Next
         pieces.Add("#endif")
         Return String.Join(newLine, pieces)
+    End Function
+
+    ''' <summary>The condition of an #if that has no #elif, Nothing for any other.</summary>
+    Private Function ConditionOf(chain As DirectiveChain) As String
+        If chain.Directives.Any(Function(d As CSS.DirectiveTriviaSyntax) d.IsKind(CS.SyntaxKind.ElifDirectiveTrivia)) Then
+            Return Nothing
+        End If
+        Dim ifDirective As CSS.IfDirectiveTriviaSyntax = TryCast(chain.Directives(0), CSS.IfDirectiveTriviaSyntax)
+        Return ifDirective?.Condition.ToString().Trim()
     End Function
 
     ''' <summary>

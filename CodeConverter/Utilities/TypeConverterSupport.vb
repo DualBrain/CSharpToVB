@@ -342,6 +342,11 @@ Public Module TypeConverterSupport
 
     Friend Function ConvertToType(typeAsCsString As String, Optional allowArray As Boolean = True) As VBS.TypeSyntax
         Dim typeString As String = typeAsCsString.Trim
+        ' the native integers nint and nuint are IntPtr and UIntPtr to VB
+        If typeString.Contains("nint", StringComparison.Ordinal) OrElse typeString.Contains("nuint", StringComparison.Ordinal) Then
+            typeString = System.Text.RegularExpressions.Regex.Replace(typeString, "\bnuint\b", "UIntPtr")
+            typeString = System.Text.RegularExpressions.Regex.Replace(typeString, "\bnint\b", "IntPtr")
+        End If
         Dim isNullable As Boolean = typeString.Last = "?"c AndAlso Not s_referenceTypes.Contains(typeString.RemoveBrackets.TrimEnd("?"c), StringComparer.OrdinalIgnoreCase)
         If Not isNullable Then
             typeString = typeString.TrimEnd("?"c)

@@ -104,6 +104,18 @@ Namespace My
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("")>  _
+        Public Property LastTargetFolder() As String
+            Get
+                Return CType(Me("LastTargetFolder"),String)
+            End Get
+            Set
+                Me("LastTargetFolder") = value
+            End Set
+        End Property
+        
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("Consolas, 11.25pt")>  _
         Public Property EditorFont() As Global.System.Drawing.Font
             Get
