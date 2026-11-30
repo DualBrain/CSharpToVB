@@ -382,7 +382,30 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                            Factory.ForStepClause(Factory.LiteralExpression(VB.SyntaxKind.NumericLiteralExpression,
                                                                                                            Factory.Literal([step]))
                                                           ))
-                Dim forStmt As ForStatementSyntax = Factory.ForStatement(ForKeyword.WithConvertedLeadingTriviaFrom(node.ForKeyword),
+                ' a comment inside the bounds (i < input.Length /* more */) would end the line in the middle of the statement, it goes above the loop
+                Dim movedComments As New List(Of SyntaxTrivia)
+                Dim withoutComments As Func(Of ExpressionSyntax, ExpressionSyntax) =
+                    Function(bound As ExpressionSyntax) As ExpressionSyntax
+                        Dim comments As List(Of SyntaxTrivia) = bound.DescendantTrivia().Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia)).ToList()
+                        If comments.Count = 0 Then
+                            Return bound
+                        End If
+                        movedComments.AddRange(comments)
+                        ' the end of the line that the comment was on goes with it
+                        Dim toRemove As List(Of SyntaxTrivia) = bound.DescendantTrivia().Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia, VB.SyntaxKind.EndOfLineTrivia)).ToList()
+                        Return bound.ReplaceTrivia(toRemove, Function(original As SyntaxTrivia, rewritten As SyntaxTrivia) Nothing)
+                    End Function
+                fromValue = withoutComments(fromValue)
+                toValue = withoutComments(toValue)
+                Dim forKeywordWithTrivia As SyntaxToken = ForKeyword.WithConvertedLeadingTriviaFrom(node.ForKeyword)
+                If movedComments.Count > 0 Then
+                    Dim leading As SyntaxTriviaList = forKeywordWithTrivia.LeadingTrivia
+                    For Each comment As SyntaxTrivia In movedComments
+                        leading = leading.Add(comment).Add(VbEolTrivia)
+                    Next
+                    forKeywordWithTrivia = forKeywordWithTrivia.WithLeadingTrivia(leading)
+                End If
+                Dim forStmt As ForStatementSyntax = Factory.ForStatement(forKeywordWithTrivia,
                                                                           controlVariable,
                                                                           EqualsToken,
                                                                           fromValue,

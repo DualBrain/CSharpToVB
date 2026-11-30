@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -36,6 +36,22 @@ Namespace Tests.CodeConverter
             Assert.Contains("#If NET6_0_OR_GREATER", converted, StringComparison.Ordinal)
             Assert.Contains("#End If", converted, StringComparison.Ordinal)
             Assert.Contains("Return 2", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ImportOfAnInactiveBranchCameInWithTheBranch()
+            Dim converted As String = Convert("using System;
+class C
+{
+#if NETFRAMEWORK
+    public void M(out string name) { name = null; }
+#else
+    public void M() { }
+#endif
+}
+", New List(Of String) From {"NET9_0"}, New List(Of List(Of String)) From {New List(Of String) From {"NETFRAMEWORK"}})
+            Assert.Contains("<Out> ByRef name", converted, StringComparison.Ordinal)
+            Assert.Contains("Imports System.Runtime.InteropServices", converted, StringComparison.Ordinal)
         End Sub
 
         <Fact>

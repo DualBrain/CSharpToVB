@@ -89,6 +89,8 @@ Public Module ProcessProjectUtilities
                                   ' the design-time build of a WPF project finds its generated .g.cs files twice (NETSDK1022) and then gives no references at all, the
                                   ' types of the packages would not be known. The references are what is needed from the build, so it goes on past errors.
                                   analyzer.SetGlobalProperty("ContinueOnError", "WarnAndContinue")
+                                  ' the version task of GitVersion.MsBuild fails in a folder that is not a git repository (a download of a zip), and a failed build gives no references
+                                  analyzer.SetGlobalProperty("DisableGitVersionTask", "true")
                                   Return analyzer.Build()
                               End Function).ConfigureAwait(True)
     End Function

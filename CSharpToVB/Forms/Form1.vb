@@ -942,11 +942,19 @@ Partial Public Class Form1
             Return False
         End If
         Dim limits As New RemoteLimits
-        Dim answer As MsgBoxResult = ThemedMsgBox($"The text is a link to {location.DisplayName} on {New Uri(location.Link).Host}.{vbCrLf}{vbCrLf}" &
+        Dim answer As MsgBoxResult
+        If location.Host = RemoteHost.Zip Then
+            answer = ThemedMsgBox($"The text is a link to the zip file {location.DisplayName} on {New Uri(location.Link).Host}.{vbCrLf}{vbCrLf}" &
+                                  $"Download it and convert the C# code in it? The file is at most {RemoteZipMaxBytes \ (1024 * 1024)} MB, nothing is run, and the files are removed once they are converted.{vbCrLf}{vbCrLf}Choose No to paste the link as text.",
+                                  MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
+                                  Title:="Convert C# to Visual Basic")
+        Else
+            answer = ThemedMsgBox($"The text is a link to {location.DisplayName} on {New Uri(location.Link).Host}.{vbCrLf}{vbCrLf}" &
                                                   $"Download the C# code there and convert it? Only the files of a C# project are downloaded, at most {limits.MaxFiles:N0} files and {limits.MaxTotalBytes \ (1024 * 1024)} MB, " &
                                                   $"nothing is run, and the files are removed once they are converted.{vbCrLf}{vbCrLf}Choose No to paste the link as text.",
                                                   MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
                                                   Title:="Convert C# to Visual Basic")
+        End If
         If answer <> MsgBoxResult.Yes Then
             Return False
         End If
@@ -959,7 +967,48 @@ Partial Public Class Form1
         Return True
     End Function
 
+    ''' <summary>The most that is downloaded of a link to a zip file.</summary>
+    Private Const RemoteZipMaxBytes As Long = 200L * 1024 * 1024
+
+    ''' <summary>A link to a zip file is downloaded and converted as the zip file is when it is opened.</summary>
+    Private Async Function DownloadAndConvertZipAsync(location As RemoteLocation) As Task
+        Dim stage As String = Path.Combine(Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N"))
+        Dim zipName As String = RemoteFolderName(location)
+        Dim zipPath As String = Path.Combine(stage, "download", If(zipName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase), zipName, zipName & ".zip"))
+        SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
+        Try
+            Me.ProgressPanel1.Title = $"Downloading {location.DisplayName}"
+            Dim progress As New Progress(Of String)(Sub(message As String) Me.ProgressPanel1.SetStatus(message))
+            Await New RemoteSources(s_remoteClient).DownloadZipAsync(location, zipPath, RemoteZipMaxBytes, _cancellationTokenSource.Token, progress).ConfigureAwait(True)
+        Catch ex As RemoteSourceException
+            DeleteStage(stage)
+            SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            ThemedMsgBox(ex.Message, MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground, Title:="Convert C# to Visual Basic")
+            Exit Function
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is Net.Http.HttpRequestException
+            DeleteStage(stage)
+            SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+            If TypeOf ex Is Net.Http.HttpRequestException Then
+                ThemedMsgBox($"The zip file could not be downloaded: {ex.Message}", MsgBoxStyle.OkOnly Or MsgBoxStyle.Exclamation Or MsgBoxStyle.MsgBoxSetForeground, Title:="Convert C# to Visual Basic")
+            End If
+            Exit Function
+        End Try
+        SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
+        Dim target As (TargetFolder As String, ClearTarget As Boolean)? = Me.AskForConvertedFilesFolder(Path.GetFileNameWithoutExtension(zipPath))
+        If target Is Nothing Then
+            DeleteStage(stage)
+            Exit Function
+        End If
+        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, zipPath, target.Value.TargetFolder, target.Value.ClearTarget, downloadedFrom:=location.Link).ConfigureAwait(True)
+        DeleteStage(stage)
+        Await Me.ShowZipOutcomeAsync(outcome, target.Value.TargetFolder).ConfigureAwait(True)
+    End Function
+
     Private Async Function DownloadAndConvertAsync(location As RemoteLocation) As Task
+        If location.Host = RemoteHost.Zip Then
+            Await Me.DownloadAndConvertZipAsync(location).ConfigureAwait(True)
+            Exit Function
+        End If
         Dim stage As String = Path.Combine(Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N"))
         Dim name As String = RemoteFolderName(location)
         ' a folder of GitHub is put where it is in the repository (below a folder of the stage), so that the Directory.Packages.props of the

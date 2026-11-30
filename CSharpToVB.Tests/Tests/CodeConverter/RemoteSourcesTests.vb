@@ -84,7 +84,6 @@ Namespace Tests.CodeConverter
         <InlineData("")>
         <InlineData("class C { }")>
         <InlineData("http://github.com/owner/repo/blob/main/File.cs")>
-        <InlineData("https://github.com/owner/repo")>
         <InlineData("https://github.com/owner")>
         <InlineData("https://example.com/owner/repo/blob/main/File.cs")>
         <InlineData("https://github.com.evil.example/owner/repo/blob/main/File.cs")>
@@ -100,6 +99,80 @@ Namespace Tests.CodeConverter
             Dim location As RemoteLocation = Nothing
             Assert.False(RemoteSources.TryParse(text, location), text)
             Assert.Null(location)
+        End Sub
+
+        <Theory>
+        <InlineData("https://sourceforge.net/projects/famistudio.mirror/files/4.5.4/FamiStudio454-WinPortableExe.zip/download", "FamiStudio454-WinPortableExe.zip")>
+        <InlineData("https://github.com/owner/repo/archive/refs/heads/main.zip", "main.zip")>
+        <InlineData("https://github.com/owner/repo/releases/download/v1/Source.zip", "Source.zip")>
+        <InlineData("https://example.com/files/Code.zip", "Code.zip")>
+        Public Shared Sub ALinkToAZipFileIsRecognized(link As String, name As String)
+            Dim location As RemoteLocation = Nothing
+            Assert.True(RemoteSources.TryParse(link, location), link)
+            Assert.Equal(RemoteHost.Zip, location.Host)
+            Assert.Equal(name, location.DisplayName)
+        End Sub
+
+        <Theory>
+        <InlineData("https://github.com/gerardog/gsudo")>
+        <InlineData("https://github.com/gerardog/gsudo/")>
+        <InlineData("https://github.com/gerardog/gsudo.git")>
+        Public Shared Sub ALinkToAWholeGitHubRepositoryIsItsDefaultBranchAsAZip(link As String)
+            Dim location As RemoteLocation = Nothing
+            Assert.True(RemoteSources.TryParse(link, location), link)
+            Assert.Equal(RemoteHost.Zip, location.Host)
+            Assert.Equal("gerardog/gsudo", location.DisplayName)
+            Assert.Equal("https://github.com/gerardog/gsudo/archive/HEAD.zip", location.Link)
+        End Sub
+
+        <Theory>
+        <InlineData("https://github.com/features")>
+        <InlineData("https://github.com/gerardog")>
+        <InlineData("https://github.com/gerardog/gsudo?tab=readme")>
+        Public Shared Sub OtherAddressesOfGitHubAreNotARepository(link As String)
+            Dim location As RemoteLocation = Nothing
+            Assert.False(RemoteSources.TryParse(link, location), link)
+        End Sub
+
+        <Theory>
+        <InlineData("https://sourceforge.net/projects/famistudio.mirror/files/4.5.4/FamiStudio454.exe/download")>
+        <InlineData("http://sourceforge.net/projects/x/files/a.zip/download")>
+        Public Shared Sub ALinkToSomethingElseIsNotAZipLink(link As String)
+            Dim location As RemoteLocation = Nothing
+            Assert.False(RemoteSources.TryParse(link, location), link)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ThePageThatSaysTheDownloadStartsInAMomentIsFollowedToTheFile()
+            Dim page As New Uri("https://sourceforge.net/projects/p/files/a.zip/download")
+            Assert.Equal("https://downloads.example.org/p/a.zip?x=1&y=2",
+                         RemoteSources.LinkToZipInPage("<html><head><meta http-equiv=""refresh"" content=""5; url=https://downloads.example.org/p/a.zip?x=1&amp;y=2""></head></html>", page))
+            Assert.Equal("https://downloads.example.org/p/a.zip?use_mirror=m",
+                         RemoteSources.LinkToZipInPage("<a class=""direct"" href=""/other"">x</a><a href='https://downloads.example.org/p/a.zip?use_mirror=m'>direct link</a>", page))
+            Assert.Null(RemoteSources.LinkToZipInPage("<a href=""http://downloads.example.org/a.zip"">insecure</a>", page))
+            Assert.Null(RemoteSources.LinkToZipInPage("<html>nothing</html>", page))
+        End Sub
+
+        <Fact>
+        Public Shared Sub AZipFileIsDownloadedAndTooBigOneIsNot()
+            Dim folder As String = NewFolder()
+            Try
+                Dim service As New FakeService
+                service.Add("https://sourceforge.net/projects/p/files/a.zip/download", "PKzipbytes")
+                Dim location As RemoteLocation = Nothing
+                Assert.True(RemoteSources.TryParse("https://sourceforge.net/projects/p/files/a.zip/download", location))
+                Dim zipPath As String = IO.Path.Combine(folder, "a.zip")
+                Dim sources As New RemoteSources(New HttpClient(service))
+                sources.DownloadZipAsync(location, zipPath, 1024, CancellationToken.None).GetAwaiter().GetResult()
+                Assert.Equal("PKzipbytes", IO.File.ReadAllText(zipPath))
+                Assert.Throws(Of RemoteSourceException)(Sub() sources.DownloadZipAsync(location, zipPath, 4, CancellationToken.None).GetAwaiter().GetResult())
+                service.Add("https://sourceforge.net/projects/p/files/b.zip/download", "<html>not a zip</html>")
+                Dim other As RemoteLocation = Nothing
+                Assert.True(RemoteSources.TryParse("https://sourceforge.net/projects/p/files/b.zip/download", other))
+                Assert.Throws(Of RemoteSourceException)(Sub() sources.DownloadZipAsync(other, IO.Path.Combine(folder, "b.zip"), 1024, CancellationToken.None).GetAwaiter().GetResult())
+            Finally
+                Cleanup(folder)
+            End Try
         End Sub
 
         <Fact>

@@ -16,6 +16,8 @@ Public Enum RemoteHost
     GitHubRaw
     Gist
     GitLab
+    ''' <summary>A link to a zip file, of SourceForge or a release or archive of GitHub.</summary>
+    Zip
 End Enum
 
 ''' <summary>
@@ -110,9 +112,13 @@ End Class
 ''' </summary>
 Public NotInheritable Class RemoteSources
 
-    Private Shared ReadOnly s_allowedHosts As String() = {"github.com", "raw.githubusercontent.com", "gist.github.com", "gist.githubusercontent.com", "api.github.com", "gitlab.com", "api.nuget.org"}
+    Private Shared ReadOnly s_allowedHosts As String() = {"github.com", "raw.githubusercontent.com", "gist.github.com", "gist.githubusercontent.com", "api.github.com", "gitlab.com", "api.nuget.org", "sourceforge.net", "downloads.sourceforge.net", "codeload.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
     Private Const s_maxRefSplits As Integer = 8
+
+    ''' <summary>The first parts of the addresses of GitHub that are not the name of an owner.</summary>
+    Private Shared ReadOnly s_notOwners As String() = {"features", "about", "pricing", "settings", "marketplace", "sponsors", "orgs", "topics", "collections", "trending", "explore",
+                                                       "login", "join", "notifications", "issues", "pulls", "codespaces", "search", "apps", "enterprise", "security", "customer-stories", "readme", "new"}
 
     Private ReadOnly _client As HttpClient
 
@@ -156,8 +162,23 @@ Public NotInheritable Class RemoteSources
         If segments.Any(Function(s As String) s = ".." OrElse s = "." OrElse s.Contains("\"c)) Then
             Return False
         End If
+        ' a zip file: the link of SourceForge ends with /download, the ones of GitHub are an archive of a branch or a file of a release
+        Dim zipName As String = ZipNameOfLink(uri.Host.ToLowerInvariant(), segments)
+        If zipName IsNot Nothing Then
+            location = New RemoteLocation(RemoteHost.Zip, zipName, New List(Of String) From {zipName}, True, Nothing, trimmed)
+            Return True
+        End If
         Select Case uri.Host.ToLowerInvariant()
             Case "github.com", "www.github.com"
+                ' owner/repo, a whole repository: its default branch as a zip file
+                If segments.Count = 2 AndAlso Not s_notOwners.Contains(segments(0), StringComparer.OrdinalIgnoreCase) AndAlso uri.Query.Length = 0 Then
+                    Dim repository As String = If(segments(1).EndsWith(".git", StringComparison.OrdinalIgnoreCase), segments(1).Substring(0, segments(1).Length - 4), segments(1))
+                    If repository.Length > 0 AndAlso Regex.IsMatch(segments(0) & repository, "^[A-Za-z0-9_.\-]+$", RegexOptions.CultureInvariant) Then
+                        Dim project As String = $"{segments(0)}/{repository}"
+                        location = New RemoteLocation(RemoteHost.Zip, project, New List(Of String) From {project}, True, Nothing, $"https://github.com/{project}/archive/HEAD.zip")
+                        Return True
+                    End If
+                End If
                 ' owner/repo/blob|tree/ref/path
                 If segments.Count >= 5 AndAlso (segments(2) = "blob" OrElse segments(2) = "tree") Then
                     location = New RemoteLocation(RemoteHost.GitHub, $"{segments(0)}/{segments(1)}", segments.Skip(3).ToList(), segments(2) = "blob", Nothing, trimmed)
@@ -189,6 +210,22 @@ Public NotInheritable Class RemoteSources
                 End If
         End Select
         Return False
+    End Function
+
+    ''' <summary>
+    ''' The name of the zip file a link is to, Nothing when it is not a link to one: the path ends with .zip, or with .zip/download as the links
+    ''' of SourceForge do. Whether it is a zip is checked again when it is downloaded.
+    ''' </summary>
+    Private Shared Function ZipNameOfLink(host As String, segments As List(Of String)) As String
+        Dim last As String = segments.LastOrDefault()
+        If last Is Nothing Then
+            Return Nothing
+        End If
+        Dim file As String = If(String.Equals(last, "download", StringComparison.OrdinalIgnoreCase) AndAlso segments.Count >= 2, segments(segments.Count - 2), last)
+        If file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
+            Return file
+        End If
+        Return Nothing
     End Function
 
 #End Region
@@ -667,15 +704,23 @@ Public NotInheritable Class RemoteSources
 
     Private Shared Sub CheckAllowed(url As String)
         Dim uri As Uri = Nothing
-        If Not Uri.TryCreate(url, UriKind.Absolute, uri) OrElse uri.Scheme <> Uri.UriSchemeHttps OrElse Not s_allowedHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) Then
+        ' SourceForge sends the file from the mirror it chooses, master.dl.sourceforge.net for example
+        If Not Uri.TryCreate(url, UriKind.Absolute, uri) OrElse uri.Scheme <> Uri.UriSchemeHttps OrElse
+           Not (s_allowedHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) OrElse uri.Host.EndsWith(".dl.sourceforge.net", StringComparison.OrdinalIgnoreCase)) Then
             Throw New RemoteSourceException($"A download from {If(uri Is Nothing, "that address", uri.Host)} is not allowed.")
         End If
     End Sub
 
-    Private Shared Sub CheckAnswer(response As HttpResponseMessage)
-        ' a redirect must not have led somewhere else
+    Private Shared Sub CheckAnswer(response As HttpResponseMessage, Optional anyHost As Boolean = False)
+        ' a redirect must not have led somewhere else, for a zip file it only must not have led away from https
         If response.RequestMessage?.RequestUri IsNot Nothing Then
-            CheckAllowed(response.RequestMessage.RequestUri.ToString())
+            If anyHost Then
+                If response.RequestMessage.RequestUri.Scheme <> Uri.UriSchemeHttps Then
+                    Throw New RemoteSourceException("The download was sent to an address that does not start with https.")
+                End If
+            Else
+                CheckAllowed(response.RequestMessage.RequestUri.ToString())
+            End If
         End If
         If response.StatusCode = HttpStatusCode.Forbidden OrElse response.StatusCode = HttpStatusCode.TooManyRequests Then
             Throw New RemoteSourceException("The service refused the request, which is usually the limit of requests without signing in. Try again later.")
@@ -728,6 +773,93 @@ Public NotInheritable Class RemoteSources
             End If
             Return Await ReadLimitedAsync(response, maxBytes, cancelToken).ConfigureAwait(False)
         End Using
+    End Function
+
+    ''' <summary>
+    ''' Downloads the zip file of a link to a file, which is converted as a zip file that is opened is. Nothing is run, and the size is limited.
+    ''' </summary>
+    ''' <exception cref="RemoteSourceException">Something is wrong with the link, the service or the size.</exception>
+    Public Async Function DownloadZipAsync(location As RemoteLocation, zipPath As String, maxBytes As Long, cancelToken As CancellationToken, Optional progress As IProgress(Of String) = Nothing) As Task
+        ' any host, a link to a zip file is the user's own choice, but only https
+        Dim linkUri As Uri = Nothing
+        If Not Uri.TryCreate(location.Link, UriKind.Absolute, linkUri) OrElse linkUri.Scheme <> Uri.UriSchemeHttps Then
+            Throw New RemoteSourceException("Only links that start with https are downloaded.")
+        End If
+        progress?.Report($"Downloading {location.DisplayName}")
+        Dim url As String = location.Link
+        ' a page that says the download starts in a moment (SourceForge has one) is followed to the link of the file, a few times at most
+        For hop As Integer = 0 To 3
+            Dim request As New HttpRequestMessage(HttpMethod.Get, url)
+            request.Headers.Accept.Clear()
+            request.Headers.Accept.ParseAdd("application/zip, application/octet-stream, */*")
+            Using response As HttpResponseMessage = Await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancelToken).ConfigureAwait(False)
+                CheckAnswer(response, anyHost:=True)
+                If Not response.IsSuccessStatusCode Then
+                    Throw New RemoteSourceException("The zip file was not found, check that the link is right.")
+                End If
+                If String.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase) Then
+                    Dim page As Byte() = Await ReadLimitedAsync(response, 512 * 1024, cancelToken).ConfigureAwait(False)
+                    Dim nextUrl As String = If(page Is Nothing, Nothing, LinkToZipInPage(Encoding.UTF8.GetString(page), response.RequestMessage.RequestUri))
+                    If nextUrl Is Nothing OrElse hop = 3 Then
+                        Throw New RemoteSourceException("What the link leads to is a web page, not a zip file.")
+                    End If
+                    progress?.Report($"Following the link of the page to {location.DisplayName}")
+                    url = nextUrl
+                    Continue For
+                End If
+                Dim declared As Long? = response.Content.Headers.ContentLength
+                If declared.HasValue AndAlso declared.Value > maxBytes Then
+                    Throw New RemoteSourceException($"The zip file is {declared.Value \ (1024 * 1024):N0} MB, more than the {maxBytes \ (1024 * 1024):N0} MB that are downloaded.")
+                End If
+                Directory.CreateDirectory(Path.GetDirectoryName(zipPath))
+                Using stream As Stream = Await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(False)
+                    Using output As New FileStream(zipPath, FileMode.Create, FileAccess.Write)
+                        Dim buffer(81919) As Byte
+                        Dim total As Long = 0
+                        Do
+                            Dim read As Integer = Await stream.ReadAsync(buffer, 0, buffer.Length, cancelToken).ConfigureAwait(False)
+                            If read = 0 Then
+                                Exit Do
+                            End If
+                            total += read
+                            If total > maxBytes Then
+                                Throw New RemoteSourceException($"The zip file is more than the {maxBytes \ (1024 * 1024):N0} MB that are downloaded.")
+                            End If
+                            If total = read AndAlso Not (read >= 2 AndAlso buffer(0) = &H50 AndAlso buffer(1) = &H4B) Then
+                                Throw New RemoteSourceException("What the link leads to is not a zip file.")
+                            End If
+                            output.Write(buffer, 0, read)
+                            progress?.Report($"Downloading {location.DisplayName}: {total \ (1024 * 1024):N0} MB")
+                        Loop
+                    End Using
+                End Using
+                Return
+            End Using
+        Next
+    End Function
+
+    ''' <summary>
+    ''' The link to the file in a page that says the download starts in a moment: the address of a meta refresh, or else the first link to a zip file.
+    ''' Only an address that starts with https is taken.
+    ''' </summary>
+    Public Shared Function LinkToZipInPage(html As String, pageUri As Uri) As String
+        Dim candidates As New List(Of String)
+        For Each m As Match In Regex.Matches(html, "<meta[^>]+http-equiv\s*=\s*[""']?refresh[""']?[^>]*content\s*=\s*[""'][^""']*url\s*=\s*(?<u>[^""']+)[""']", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+            candidates.Add(m.Groups("u").Value)
+        Next
+        For Each m As Match In Regex.Matches(html, "href\s*=\s*[""'](?<u>[^""']+)[""']", RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
+            Dim text As String = m.Groups("u").Value
+            If text.Contains(".zip", StringComparison.OrdinalIgnoreCase) Then
+                candidates.Add(text)
+            End If
+        Next
+        For Each candidate As String In candidates
+            Dim resolved As Uri = Nothing
+            If Uri.TryCreate(pageUri, System.Net.WebUtility.HtmlDecode(candidate.Trim()), resolved) AndAlso resolved.Scheme = Uri.UriSchemeHttps AndAlso Not resolved.Equals(pageUri) Then
+                Return resolved.AbsoluteUri
+            End If
+        Next
+        Return Nothing
     End Function
 
     Private Shared Async Function ReadLimitedAsync(response As HttpResponseMessage, maxBytes As Long, cancelToken As CancellationToken) As Task(Of Byte())

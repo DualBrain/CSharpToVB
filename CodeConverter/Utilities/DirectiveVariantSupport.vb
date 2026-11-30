@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -88,6 +88,8 @@ Public Module DirectiveVariantSupport
             Dim primaryKeys As List(Of String) = GroupKeys(primaryLines, primaryGroups)
 
             Dim replacements As New List(Of (Start As Integer, [End] As Integer, Lines As List(Of String)))
+            ' the Imports of the pass that a branch comes from, the branch can use a type that only that pass imported
+            Dim importsOfBranch As New Dictionary(Of List(Of String), List(Of String))
             For passIndex As Integer = 0 To plan.Count - 1
                 If requestToConvert.CancelToken.IsCancellationRequested Then
                     Exit For
@@ -102,6 +104,7 @@ Public Module DirectiveVariantSupport
                     Continue For
                 End If
                 Dim otherLines As List(Of String) = SplitLines(other.ConvertedCode)
+                Dim otherImports As List(Of String) = otherLines.Where(Function(l As String) l.StartsWith("Imports ", StringComparison.Ordinal)).ToList()
                 Dim otherGroups As List(Of DirectiveGroup) = FindGroups(otherLines)
                 Dim otherKeys As List(Of String) = GroupKeys(otherLines, otherGroups)
                 ' groups are matched by their #If line (and which time it is met): a group that is inactive as a whole may not be there
@@ -126,7 +129,9 @@ Public Module DirectiveVariantSupport
                         If IsUnconverted(otherLines, otherStart, otherEnd) Then
                             Continue For
                         End If
-                        replacements.Add((start, [end], otherLines.GetRange(otherStart, otherEnd - otherStart)))
+                        Dim branchLines As List(Of String) = otherLines.GetRange(otherStart, otherEnd - otherStart)
+                        importsOfBranch(branchLines) = otherImports
+                        replacements.Add((start, [end], branchLines))
                     Next
                 Next
             Next
@@ -142,10 +147,29 @@ Public Module DirectiveVariantSupport
                 End If
             Next
             Dim merged As New List(Of String)(primaryLines)
+            Dim missingImports As New List(Of String)
+            For Each replacement As (Start As Integer, [End] As Integer, Lines As List(Of String)) In accepted
+                Dim branchImports As List(Of String) = Nothing
+                If importsOfBranch.TryGetValue(replacement.Lines, branchImports) Then
+                    missingImports.AddRange(branchImports.Where(Function(l As String) Not primaryLines.Contains(l) AndAlso Not missingImports.Contains(l)))
+                End If
+            Next
             For Each replacement As (Start As Integer, [End] As Integer, Lines As List(Of String)) In accepted.OrderByDescending(Function(r As (Start As Integer, [End] As Integer, Lines As List(Of String))) r.Start)
                 merged.RemoveRange(replacement.Start, replacement.End - replacement.Start)
                 merged.InsertRange(replacement.Start, replacement.Lines)
             Next
+            If missingImports.Count > 0 Then
+                ' after the last Option or Imports line at the top
+                Dim insertAt As Integer = 0
+                For index As Integer = 0 To merged.Count - 1
+                    If merged(index).StartsWith("Imports ", StringComparison.Ordinal) OrElse merged(index).StartsWith("Option ", StringComparison.Ordinal) Then
+                        insertAt = index + 1
+                    ElseIf merged(index).Trim().Length > 0 AndAlso Not merged(index).TrimStart().StartsWith("'", StringComparison.Ordinal) Then
+                        Exit For
+                    End If
+                Next
+                merged.InsertRange(insertAt, missingImports)
+            End If
             result.ConvertedCode = String.Join(vbCrLf, merged)
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
             ' the first conversion stands as it is

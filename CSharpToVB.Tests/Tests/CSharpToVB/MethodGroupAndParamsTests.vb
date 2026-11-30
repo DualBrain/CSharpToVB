@@ -406,6 +406,24 @@ End Class")
         End Sub
 
         <Fact>
+        Public Shared Sub CSharpToVbCommentInTheBoundOfAForLoopGoesAboveIt()
+            TestConversionCSharpToVisualBasic("class C {
+    void F(string input) {
+        for (int i = 0; i < input.Length /*&& more*/; i++) { System.Console.Write(i); }
+    }
+}",
+"Class C
+
+    Private Sub F(input As String)
+        ' && more
+        For i As Integer = 0 To input.Length - 1
+            Console.Write(i)
+        Next
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
         Public Shared Sub CSharpToVbUnresolvedBaseTypeNamedLikeAnInterfaceIsImplemented()
             TestConversionCSharpToVisualBasic("class OutputLogger : ILogger { }",
 "Class OutputLogger
