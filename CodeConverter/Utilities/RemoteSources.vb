@@ -5,6 +5,8 @@
 Imports System.IO
 Imports System.Net
 Imports System.Net.Http
+Imports System.Text
+Imports System.Text.RegularExpressions
 Imports System.Text.Json
 Imports System.Threading
 
@@ -108,7 +110,7 @@ End Class
 ''' </summary>
 Public NotInheritable Class RemoteSources
 
-    Private Shared ReadOnly s_allowedHosts As String() = {"github.com", "raw.githubusercontent.com", "gist.github.com", "gist.githubusercontent.com", "api.github.com", "gitlab.com"}
+    Private Shared ReadOnly s_allowedHosts As String() = {"github.com", "raw.githubusercontent.com", "gist.github.com", "gist.githubusercontent.com", "api.github.com", "gitlab.com", "api.nuget.org"}
 
     Private Const s_maxRefSplits As Integer = 8
 
@@ -322,6 +324,8 @@ Public NotInheritable Class RemoteSources
     ''' </summary>
     Private Async Function DownloadAncestorsAsync(ancestors As List(Of RemoteFile), root As String, limit As String, cancelToken As CancellationToken) As Task
         Dim limitPrefix As String = limit.TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar
+        Dim topmostFile As String = Nothing
+        Dim topmostLevels As Integer = 0
         For Each ancestor As RemoteFile In ancestors
             Dim folder As String = root.TrimEnd(Path.DirectorySeparatorChar)
             For level As Integer = 1 To ancestor.AncestorLevels
@@ -336,14 +340,138 @@ Public NotInheritable Class RemoteSources
             Try
                 Dim content As Byte() = Await Me.GetBytesAsync(ancestor.Url, _limits.MaxFileBytes, cancelToken).ConfigureAwait(False)
                 If content IsNot Nothing Then
+                    If ancestor.RelativePath = "Directory.Packages.props" Then
+                        content = Await Me.WithVersionPropertiesResolvedAsync(content, ancestor.Url, cancelToken).ConfigureAwait(False)
+                    End If
                     Directory.CreateDirectory(folder)
                     Await File.WriteAllBytesAsync(Path.Combine(folder, ancestor.RelativePath), content, cancelToken).ConfigureAwait(False)
+                    If ancestor.RelativePath = "Directory.Packages.props" AndAlso ancestor.AncestorLevels > topmostLevels Then
+                        topmostFile = Path.Combine(folder, ancestor.RelativePath)
+                        topmostLevels = ancestor.AncestorLevels
+                    End If
                 End If
             Catch ex As RemoteSourceException
                 ' the versions are a help, not what the link is for
             Catch ex As HttpRequestException
             End Try
         Next
+        If topmostFile IsNot Nothing Then
+            Await Me.AddMissingPackageVersionsAsync(topmostFile, root, cancelToken).ConfigureAwait(False)
+        End If
+    End Function
+
+    ''' <summary>
+    ''' A package that a project has by name only (the version is one of the repository's build system, that is not downloaded) can not be restored under central package
+    ''' management, which takes the project's packages away, and the types of all the others with them. The newest version of the package is the one that is used.
+    ''' </summary>
+    Private Async Function AddMissingPackageVersionsAsync(packagesFile As String, root As String, cancelToken As CancellationToken) As Task
+        Try
+            Dim declared As String = File.ReadAllText(packagesFile)
+            Dim ownFile As String = Path.Combine(root, "Directory.Packages.props")
+            If File.Exists(ownFile) Then
+                declared &= File.ReadAllText(ownFile)
+            End If
+            Dim missing As New SortedSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            For Each projectFile As String In Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories).Where(Function(f As String) f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) OrElse f.EndsWith(".props", StringComparison.OrdinalIgnoreCase) OrElse f.EndsWith(".targets", StringComparison.OrdinalIgnoreCase))
+                For Each found As Match In Regex.Matches(File.ReadAllText(projectFile), "<PackageReference\s+Include=""(?<name>[^""$]+)""(?<rest>[^>]*)>")
+                    If Not Regex.IsMatch(found.Groups("rest").Value, "\bVersion(Override)?\s*=") AndAlso Not Regex.IsMatch(declared, "<PackageVersion\s+Include=""" & Regex.Escape(found.Groups("name").Value) & """", RegexOptions.IgnoreCase) Then
+                        missing.Add(found.Groups("name").Value)
+                    End If
+                Next
+            Next
+            If missing.Count = 0 OrElse missing.Count > 20 Then
+                Exit Function
+            End If
+            Dim lines As New StringBuilder
+            For Each name As String In missing
+                Dim version As String = Await Me.NewestVersionOfPackageAsync(name, cancelToken).ConfigureAwait(False)
+                If version IsNot Nothing Then
+                    lines.AppendLine($"    <PackageVersion Include=""{name}"" Version=""{version}"" />")
+                End If
+            Next
+            If lines.Length > 0 Then
+                Dim text As String = File.ReadAllText(packagesFile)
+                Dim closing As Integer = text.LastIndexOf("</Project>", StringComparison.Ordinal)
+                If closing >= 0 Then
+                    File.WriteAllText(packagesFile, text.Substring(0, closing) & "  <ItemGroup>" & Environment.NewLine & lines.ToString() & "  </ItemGroup>" & Environment.NewLine & text.Substring(closing))
+                End If
+            End If
+        Catch ex As IOException
+        Catch ex As UnauthorizedAccessException
+        End Try
+    End Function
+
+    Private Async Function NewestVersionOfPackageAsync(name As String, cancelToken As CancellationToken) As Task(Of String)
+        Try
+            Dim bytes As Byte() = Await Me.GetBytesAsync($"https://api.nuget.org/v3-flatcontainer/{name.ToLowerInvariant()}/index.json", _limits.MaxFileBytes, cancelToken).ConfigureAwait(False)
+            If bytes Is Nothing Then
+                Return Nothing
+            End If
+            Using json As JsonDocument = JsonDocument.Parse(bytes)
+                Dim versions As List(Of String) = json.RootElement.GetProperty("versions").EnumerateArray().Select(Function(v As JsonElement) v.GetString()).ToList()
+                Return versions.LastOrDefault(Function(v As String) Not v.Contains("-"c, StringComparison.Ordinal))
+            End Using
+        Catch ex As RemoteSourceException
+            Return Nothing
+        Catch ex As HttpRequestException
+            Return Nothing
+        Catch ex As JsonException
+            Return Nothing
+        Catch ex As KeyNotFoundException
+            Return Nothing
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' The versions of a Directory.Packages.props can be properties, Version="$(MicrosoftExtensionsLoggingVersion)", that the build system of the repository
+    ''' defines (in eng\Versions.props and eng\Version.Details.props) and that the folder of the link does not have. Without them the packages can not be restored and
+    ''' the types of the packages are not known, so the versions are written in place of the properties.
+    ''' </summary>
+    Private Async Function WithVersionPropertiesResolvedAsync(content As Byte(), url As String, cancelToken As CancellationToken) As Task(Of Byte())
+        Dim text As String = Encoding.UTF8.GetString(content)
+        If Not text.Contains("$(", StringComparison.Ordinal) Then
+            Return content
+        End If
+        Dim baseUrl As String = url.Substring(0, url.Length - "Directory.Packages.props".Length)
+        Dim sources As New List(Of String)
+        For Each name As String In {"eng/Version.Details.props", "eng/Versions.props"}
+            Try
+                Dim bytes As Byte() = Await Me.GetBytesAsync(baseUrl & name, _limits.MaxFileBytes, cancelToken).ConfigureAwait(False)
+                If bytes IsNot Nothing Then
+                    sources.Add(Encoding.UTF8.GetString(bytes))
+                End If
+            Catch ex As RemoteSourceException
+                ' the properties are a help
+            Catch ex As HttpRequestException
+            End Try
+        Next
+        Return Encoding.UTF8.GetBytes(ResolveVersionProperties(text, sources))
+    End Function
+
+    ''' <summary>Replaces $(Name) in the text by the value of the element Name of the property files, as long as the property files have it.</summary>
+    Public Shared Function ResolveVersionProperties(text As String, propertyFiles As IEnumerable(Of String)) As String
+        Dim values As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        For Each propertyFile As String In propertyFiles
+            For Each found As Match In Regex.Matches(propertyFile, "<(?<name>[A-Za-z_][A-Za-z0-9_.]*)(?:\s[^>]*)?>(?<value>[^<]*)</\k<name>>")
+                values(found.Groups("name").Value) = found.Groups("value").Value.Trim()
+            Next
+        Next
+        For pass As Integer = 1 To 5
+            Dim changed As Boolean = False
+            text = Regex.Replace(text, "\$\((?<name>[A-Za-z_][A-Za-z0-9_.]*)\)",
+                                 Function(m As Match) As String
+                                     Dim value As String = Nothing
+                                     If values.TryGetValue(m.Groups("name").Value, value) AndAlso Not value.Contains("$(" & m.Groups("name").Value & ")", StringComparison.Ordinal) Then
+                                         changed = True
+                                         Return value
+                                     End If
+                                     Return m.Value
+                                 End Function)
+            If Not changed Then
+                Exit For
+            End If
+        Next
+        Return text
     End Function
 
     ''' <summary>

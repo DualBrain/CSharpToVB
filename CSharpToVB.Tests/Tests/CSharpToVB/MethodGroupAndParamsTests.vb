@@ -332,6 +332,63 @@ End Class")
         End Sub
 
         <Fact>
+        Public Shared Sub CSharpToVbLocalFunctionUsedAboveItsDeclarationIsMovedUp()
+            TestConversionCSharpToVisualBasic("using System;
+class C {
+    event EventHandler Done;
+    void F(object o, bool add) {
+        var c = o as C;
+        if (c != null) {
+            if (add) c.Done += OnDone;
+            else c.Done -= OnDone;
+            void OnDone(object sender, EventArgs e) { Console.WriteLine(c); }
+        }
+    }
+}",
+"Class C
+
+    Private Event Done As EventHandler
+
+    Private Sub F(o As Object, add As Boolean)
+        Dim c1 = TryCast(o, C)
+        If c1 IsNot Nothing Then
+            Dim OnDone As Action(Of Object, EventArgs) = Sub(sender As Object, e As EventArgs)
+                                                             Console.WriteLine(c1)
+                                                         End Sub
+            If add Then
+                AddHandler c1.Done, AddressOf OnDone.Invoke
+            Else
+                RemoveHandler c1.Done, AddressOf OnDone.Invoke
+            End If
+        End If
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbLocalFunctionPassedAsAnotherDelegateTypeIsAnAddressOfInvoke()
+            TestConversionCSharpToVisualBasic("using System;
+class C {
+    static void Take(EventHandler h) { }
+    void F() {
+        void OnX(object sender, EventArgs e) { }
+        Take(OnX);
+    }
+}",
+"Class C
+
+    Private Shared Sub Take(h As EventHandler)
+    End Sub
+
+    Private Sub F()
+        Dim OnX As Action(Of Object, EventArgs) = Sub(sender As Object, e As EventArgs)
+                                                  End Sub
+        Take(AddressOf OnX.Invoke)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
         Public Shared Sub CSharpToVbUnresolvedBaseTypeNamedLikeAnInterfaceIsImplemented()
             TestConversionCSharpToVisualBasic("class OutputLogger : ILogger { }",
 "Class OutputLogger

@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -73,6 +73,24 @@ Namespace Tests.ProjectFile
                 ' the reference to System is not needed, the one to the package comes with it
                 Assert.DoesNotContain("<Reference ", text, StringComparison.Ordinal)
                 Assert.DoesNotContain("packages.config", text, StringComparison.Ordinal)
+            Finally
+                Directory.Delete(tempDirectory, recursive:=True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Shared Sub WpfProjectWithAppXamlGetsItAsApplicationDefinition()
+            Dim tempDirectory As String = Path.Combine(Path.GetTempPath(), "WpfApp" & Guid.NewGuid().ToString("N"))
+            Dim sourceDirectory As String = Path.Combine(tempDirectory, "Source")
+            Dim destinationDirectory As String = Path.Combine(tempDirectory, "Source_vb")
+            Try
+                Directory.CreateDirectory(sourceDirectory)
+                Directory.CreateDirectory(destinationDirectory)
+                File.WriteAllText(Path.Combine(sourceDirectory, "Wpf.csproj"), "<Project Sdk=""Microsoft.NET.Sdk.WindowsDesktop""><PropertyGroup><TargetFramework>net472</TargetFramework><UseWPF>true</UseWPF><OutputType>WinExe</OutputType><AssemblyName>Wpf</AssemblyName></PropertyGroup></Project>")
+                File.WriteAllText(Path.Combine(sourceDirectory, "App.xaml"), "<Application />")
+                ConvertProjectFile(Path.Combine(sourceDirectory, "Wpf.csproj"), destinationDirectory, isProjectConversion:=True)
+                Dim text As String = File.ReadAllText(Path.Combine(destinationDirectory, "Wpf.vbproj"))
+                Assert.Contains("<ApplicationDefinition Include=""App.xaml"" />", text, StringComparison.Ordinal)
             Finally
                 Directory.Delete(tempDirectory, recursive:=True)
             End Try

@@ -232,6 +232,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     Return [addressOf]
                 End If
+                ' a local function is a lambda variable of the type Action or Func, where a delegate of another type is wanted (an event, a parameter) it is passed as the address of its Invoke
+                If symbol IsNot Nothing AndAlso symbol.IsKind(SymbolKind.Method) Then
+                    Dim converted As ITypeSymbol = _semanticModel.GetTypeInfo(originalName).ConvertedType
+                    If converted IsNot Nothing AndAlso converted.TypeKind = TypeKind.Delegate AndAlso Not (converted.ContainingNamespace?.ToDisplayString() = "System" AndAlso (converted.Name = "Action" OrElse converted.Name = "Func")) Then
+                        Return Factory.AddressOfExpression(AddressOfKeyword.WithTrailingTrivia(SpaceTrivia), Factory.SimpleMemberAccessExpression(name, DotToken, Factory.IdentifierName("Invoke")))
+                    End If
+                End If
                 Return name
             End Function
 

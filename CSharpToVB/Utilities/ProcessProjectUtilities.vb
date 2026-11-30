@@ -78,11 +78,19 @@ Public Module ProcessProjectUtilities
     End Function
 
     Friend Async Function GetProjectAnalyzerAsync(sourceProjectNameWithPath As String, manager As IAnalyzerManager) As Task(Of IProjectAnalyzer)
-        Return Await Task.Run(Function() manager.GetProject(sourceProjectNameWithPath)).ConfigureAwait(True)
+        Return Await Task.Run(Function()
+                                  Dim analyzer As IProjectAnalyzer = manager.GetProject(sourceProjectNameWithPath)
+                                  Return analyzer
+                              End Function).ConfigureAwait(True)
     End Function
 
     Friend Async Function GetResultsAsync(analyzer As ProjectAnalyzer) As Task(Of IAnalyzerResults)
-        Return Await Task.Run(Function() analyzer.Build()).ConfigureAwait(True)
+        Return Await Task.Run(Function()
+                                  ' the design-time build of a WPF project finds its generated .g.cs files twice (NETSDK1022) and then gives no references at all, the
+                                  ' types of the packages would not be known. The references are what is needed from the build, so it goes on past errors.
+                                  analyzer.SetGlobalProperty("ContinueOnError", "WarnAndContinue")
+                                  Return analyzer.Build()
+                              End Function).ConfigureAwait(True)
     End Function
 
     Friend Async Function GetWorkspaceAsync(taskProjectAnalyzer As IProjectAnalyzer) As Task(Of AdhocWorkspace)

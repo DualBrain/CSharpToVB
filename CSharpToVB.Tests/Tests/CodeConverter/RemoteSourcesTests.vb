@@ -345,6 +345,15 @@ Namespace Tests.CodeConverter
         End Sub
 
         <Fact>
+        Public Shared Sub VersionPropertiesOfThePackageVersionsAreWrittenInPlace()
+            Dim resolved As String = RemoteSources.ResolveVersionProperties(
+                "<PackageVersion Include=""A"" Version=""$(AVersion)"" /><PackageVersion Include=""B"" Version=""$(BVersion)"" />",
+                {"<Project><PropertyGroup><APackageVersion>1.2.3</APackageVersion></PropertyGroup></Project>",
+                 "<Project><PropertyGroup><AVersion>$(APackageVersion)</AVersion></PropertyGroup></Project>"})
+            Assert.Equal("<PackageVersion Include=""A"" Version=""1.2.3"" /><PackageVersion Include=""B"" Version=""$(BVersion)"" />", resolved)
+        End Sub
+
+        <Fact>
         Public Shared Sub ThePackageVersionsAboveAFolderAreDownloadedAboveIt()
             Dim stage As String = NewFolder()
             Try

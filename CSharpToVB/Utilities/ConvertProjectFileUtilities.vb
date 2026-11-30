@@ -556,6 +556,17 @@ Public Module ConvertProjectFileUtilities
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(noWarn)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If
+        If isProjectConversion AndAlso isDocument AndAlso xmlDoc.DocumentElement.ChildNodes.Cast(Of XmlNode).Any(Function(g As XmlNode) g.Name = "PropertyGroup" AndAlso g.ChildNodes.Cast(Of XmlNode).Any(Function(p As XmlNode) p.Name.Equals("UseWPF", StringComparison.OrdinalIgnoreCase) AndAlso p.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))) Then
+            ' the SDK makes App.xaml the application definition of a C# project, of a Visual Basic project it is Application.xaml, without it no Main is generated
+            Dim sourceFolder As String = Path.GetDirectoryName(sourceFilePath)
+            If File.Exists(Path.Combine(sourceFolder, "App.xaml")) AndAlso Not File.Exists(Path.Combine(sourceFolder, "Application.xaml")) Then
+                Dim definitionGroup As XmlElement = xmlDoc.CreateElement("ItemGroup")
+                Dim definition As XmlElement = xmlDoc.CreateElement("ApplicationDefinition")
+                definition.SetAttribute("Include", "App.xaml")
+                definitionGroup.AppendChild(definition)
+                xmlDoc.DocumentElement.AppendChild(definitionGroup)
+            End If
+        End If
         If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
             Dim newest As String = NewestInstalledFramework()
             For Each frameworkNode As XmlNode In xmlDoc.SelectNodes("//TargetFramework | //TargetFrameworks")

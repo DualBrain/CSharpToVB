@@ -149,7 +149,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Case TypeOf node Is CSS.BlockSyntax
                             Dim nodeBlock As CSS.BlockSyntax = DirectCast(node, CSS.BlockSyntax)
                             Dim vbBlock As New List(Of StatementSyntax)
-                            For Each e As IndexClass(Of CSS.StatementSyntax) In nodeBlock.Statements.WithIndex
+                            For Each e As IndexClass(Of CSS.StatementSyntax) In Me.LocalFunctionsBeforeTheirFirstUse(nodeBlock).WithIndex
                                 Dim statements As List(Of StatementSyntax) = e.Value.Accept(Me).ToList
                                 If e.IsFirst AndAlso statements.Any Then
                                     statements(0) = statements(0).WithPrependedLeadingTrivia(openBraceTrailingTrivia)
@@ -1035,11 +1035,43 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Throw New NotImplementedException(node.GetType().ToString & " not implemented!")
             End Function
 
+            ''' <summary>
+            ''' The statements of a block, with a local function that is written after its first use moved up to just before it: a lambda can't be
+            ''' used before its declaration. It stays where it is when it uses a local that is declared in between.
+            ''' </summary>
+            Private Function LocalFunctionsBeforeTheirFirstUse(block As CSS.BlockSyntax) As List(Of CSS.StatementSyntax)
+                Dim statements As List(Of CSS.StatementSyntax) = block.Statements.ToList()
+                For Each localFunction As CSS.LocalFunctionStatementSyntax In block.Statements.OfType(Of CSS.LocalFunctionStatementSyntax)().ToList()
+                    If localFunction.TypeParameterList IsNot Nothing Then
+                        Continue For
+                    End If
+                    Dim symbol As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(localFunction), IMethodSymbol)
+                    If symbol Is Nothing Then
+                        Continue For
+                    End If
+                    Dim functionIndex As Integer = statements.IndexOf(localFunction)
+                    Dim firstUse As Integer = statements.TakeWhile(Function(st As CSS.StatementSyntax) Not ContainsLocalFunctionReference(st, symbol, _semanticModel)).Count()
+                    If firstUse >= functionIndex Then
+                        Continue For
+                    End If
+                    Dim names As New HashSet(Of String)(localFunction.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Select(Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText))
+                    Dim declaredInBetween As Boolean = statements.Skip(firstUse).Take(functionIndex - firstUse).
+                        OfType(Of CSS.LocalDeclarationStatementSyntax)().
+                        Any(Function(d As CSS.LocalDeclarationStatementSyntax) d.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) names.Contains(v.Identifier.ValueText)))
+                    If declaredInBetween Then
+                        Continue For
+                    End If
+                    statements.RemoveAt(functionIndex)
+                    statements.Insert(firstUse, localFunction)
+                Next
+                Return statements
+            End Function
+
             Public Overrides Function VisitBlock(node As CSS.BlockSyntax) As SyntaxList(Of StatementSyntax)
                 Dim savedNeedEndUsingCount As Integer = _nodesVisitor._neededEndUsingCount
                 Try
                     _nodesVisitor._neededEndUsingCount = 0
-                    Dim stmtList As SyntaxList(Of StatementSyntax) = Factory.List(node.Statements.Where(Function(s As CSS.StatementSyntax) Not (TypeOf s Is CSS.EmptyStatementSyntax)).SelectMany(Function(s As CSS.StatementSyntax) s.Accept(Me)))
+                    Dim stmtList As SyntaxList(Of StatementSyntax) = Factory.List(Me.LocalFunctionsBeforeTheirFirstUse(node).Where(Function(s As CSS.StatementSyntax) Not (TypeOf s Is CSS.EmptyStatementSyntax)).SelectMany(Function(s As CSS.StatementSyntax) s.Accept(Me)))
                     Dim ifStatement As IfStatementSyntax = Nothing
                     Dim isSubBlock As Boolean = node.Parent.IsKind(CS.SyntaxKind.Block)
                     If isSubBlock AndAlso stmtList.Any Then
