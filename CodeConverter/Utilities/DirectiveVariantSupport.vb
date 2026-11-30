@@ -39,16 +39,17 @@ Public Module DirectiveVariantSupport
                                                     alternateSymbolSets As IReadOnlyList(Of List(Of String)),
                                                     Optional onPass As Action(Of Integer, Integer) = Nothing) As ConversionResult
         ' the passes that are expected: the first conversion, and one for each set of symbols that shows branches the others do not
-        Dim plan As List(Of List(Of String)) = PlanPasses(requestToConvert.SourceCode, csPreprocessorSymbols, alternateSymbolSets)
+        ' The #if directives inside an expression or around the attributes of a member are written around whole statements or members once, with the
+        ' symbols of the first conversion: with other symbols the code of the branch that is not taken is only text, and the passes must have the same text to be matched.
+        Dim originalSource As String = requestToConvert.SourceCode
+        Dim expandedSource As String = ExpandDirectivesInExpressions(originalSource, csPreprocessorSymbols)
+        Dim plan As List(Of List(Of String)) = PlanPasses(expandedSource, csPreprocessorSymbols, alternateSymbolSets)
         If plan.Count = 0 Then
             Return ConvertInputRequestWithPlan(requestToConvert, defaultVbOptions, csPreprocessorSymbols, vbPreprocessorSymbols, optionalReferences, reportException, mProgress, plan, onPass)
         End If
         ' Each #if of the C# gets a name for the length of the conversions, so that the groups of the conversions are matched by it:
         ' a conversion leaves out the groups that have no branch to show, and counting the groups that are alike would be off by those.
-        Dim originalSource As String = requestToConvert.SourceCode
-        ' The #if directives inside an expression are written around whole statements once, with the symbols of the first conversion: with
-        ' other symbols the code of the branch that is not taken is only text, and the passes must have the same text to be matched.
-        requestToConvert.SourceCode = TagIfDirectives(ExpandDirectivesInExpressions(originalSource, csPreprocessorSymbols))
+        requestToConvert.SourceCode = TagIfDirectives(expandedSource)
         Dim result As ConversionResult
         Try
             result = ConvertInputRequestWithPlan(requestToConvert, defaultVbOptions, csPreprocessorSymbols, vbPreprocessorSymbols, optionalReferences, reportException, mProgress, plan, onPass)
@@ -158,6 +159,8 @@ Public Module DirectiveVariantSupport
                 merged.RemoveRange(replacement.Start, replacement.End - replacement.Start)
                 merged.InsertRange(replacement.Start, replacement.Lines)
             Next
+            ' an Import that the branch has itself (inside its #If) is not added again
+            missingImports.RemoveAll(Function(l As String) merged.Contains(l))
             If missingImports.Count > 0 Then
                 ' after the last Option or Imports line at the top
                 Dim insertAt As Integer = 0

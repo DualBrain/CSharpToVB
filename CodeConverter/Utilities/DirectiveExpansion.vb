@@ -55,7 +55,7 @@ Friend Module DirectiveExpansion
             End If
             Dim owner As SyntaxNode = Nothing
             Dim headerSpan As Text.TextSpan
-            If TryFindHeader(source, trivia, owner, headerSpan) Then
+            If TryFindHeader(source, trivia, owner, headerSpan) OrElse TryFindAttributeGroup(trivia, owner, headerSpan) Then
                 Dim known As Text.TextSpan
                 If headerSpans.TryGetValue(owner, known) Then
                     headerSpan = Text.TextSpan.FromBounds(Math.Min(known.Start, headerSpan.Start), Math.Max(known.End, headerSpan.End))
@@ -135,6 +135,27 @@ Friend Module DirectiveExpansion
             Return False
         End If
         owner = declaration
+        Return True
+    End Function
+
+    ''' <summary>
+    ''' An #if around some of the attribute lists of a member: Visual Basic has no directive between the attributes and the
+    ''' declaration, so the member is written once for each branch, with the #if around the member.
+    ''' </summary>
+    Private Function TryFindAttributeGroup(trivia As SyntaxTrivia, ByRef owner As SyntaxNode, ByRef span As Text.TextSpan) As Boolean
+        Dim member As CSS.MemberDeclarationSyntax = trivia.Token.Parent?.AncestorsAndSelf().OfType(Of CSS.MemberDeclarationSyntax).FirstOrDefault
+        If member Is Nothing OrElse TypeOf member Is CSS.BaseTypeDeclarationSyntax OrElse TypeOf member Is CSS.BaseNamespaceDeclarationSyntax OrElse Not member.AttributeLists.Any Then
+            Return False
+        End If
+        Dim lastAttributeToken As SyntaxToken = member.AttributeLists.Last().GetLastToken()
+        Dim afterAttributes As SyntaxToken = lastAttributeToken.GetNextToken()
+        Dim related As List(Of CSS.DirectiveTriviaSyntax) = DirectCast(trivia.GetStructure(), CSS.IfDirectiveTriviaSyntax).GetRelatedDirectives().ToList()
+        If related.Count < 2 OrElse Not related(related.Count - 1).IsKind(CS.SyntaxKind.EndIfDirectiveTrivia) OrElse
+           trivia.SpanStart < member.FullSpan.Start OrElse related(related.Count - 1).SpanStart >= afterAttributes.SpanStart Then
+            Return False
+        End If
+        span = Text.TextSpan.FromBounds(LineStart(trivia.SyntaxTree.GetText().ToString(), trivia.SpanStart), member.Span.End)
+        owner = member
         Return True
     End Function
 

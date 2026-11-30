@@ -55,6 +55,37 @@ class C
         End Sub
 
         <Fact>
+        Public Shared Sub AnAliasInsideADirectiveIsDeclaredOnce()
+            Dim converted As String = Convert("using System;
+#if NETFRAMEWORK
+using Handle = System.Threading.EventWaitHandle;
+#endif
+class C
+{
+}
+", New List(Of String) From {"NET9_0"}, New List(Of List(Of String)) From {New List(Of String) From {"NETFRAMEWORK"}})
+            Assert.Equal(1, converted.Split({"Imports Handle"}, StringSplitOptions.None).Length - 1)
+        End Sub
+
+        <Fact>
+        Public Shared Sub AnAttributeInADirectiveKeepsTheDirective()
+            Dim converted As String = Convert("using System;
+class C
+{
+#if NET5_0_OR_GREATER
+    [Obsolete(""x"")]
+#endif
+    public static void M() { }
+}
+", New List(Of String) From {"NET5_0_OR_GREATER"}, New List(Of List(Of String)) From {New List(Of String) From {"NET46"}})
+            Assert.Contains("#If NET5_0_OR_GREATER", converted, StringComparison.Ordinal)
+            Assert.Contains("<Obsolete(""x"")>", converted, StringComparison.Ordinal)
+            Assert.Contains("#Else", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("inactive branch not converted", converted, StringComparison.Ordinal)
+            Assert.Equal(2, converted.Split({"Public Shared Sub M()"}, StringSplitOptions.None).Length - 1)
+        End Sub
+
+        <Fact>
         Public Shared Sub InterfacesOfABaseListInADirectiveAreImplementsLines()
             Dim converted As String = Convert("class C : IDisposable
 #if ASYNC_DISPOSE
