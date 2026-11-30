@@ -389,6 +389,23 @@ End Class")
         End Sub
 
         <Fact>
+        Public Shared Sub CSharpToVbAwaitedSystemThreadingKeepsSystemWhenSystemWindowsIsImported()
+            TestConversionCSharpToVisualBasic("using System;
+using System.Windows;
+class P {
+    async void F() { await System.Threading.Tasks.Task.Delay(1); }
+}",
+"Imports System.Windows
+
+Class P
+
+    Private Async Sub F()
+        Await System.Threading.Tasks.Task.Delay(1)
+    End Sub
+End Class")
+        End Sub
+
+        <Fact>
         Public Shared Sub CSharpToVbUnresolvedBaseTypeNamedLikeAnInterfaceIsImplemented()
             TestConversionCSharpToVisualBasic("class OutputLogger : ILogger { }",
 "Class OutputLogger

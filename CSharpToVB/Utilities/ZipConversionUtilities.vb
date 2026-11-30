@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -329,7 +329,8 @@ Public Module ZipConversionUtilities
             End If
             Dim total As Integer = Await CopyToTargetAsync(mainForm, convertedRoot, targetFolder, clearTarget).ConfigureAwait(True)
             Dim resultFiles As String() = Directory.GetFiles(convertedRoot, "*", SearchOption.AllDirectories)
-            Dim vbFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vb", StringComparison.OrdinalIgnoreCase))
+            ' a .vb file that was in the source already is copied, it is not a converted C# file, the same goes for a .vbproj
+            Dim vbFiles As Integer = mainForm.Summary.FilesConverted
             ' a file the conversion says it wrote that is not in the result is told, not left as a count that does not add up
             Dim notInResult As List(Of String) = mainForm.Summary.ConvertedFiles.
                 Where(Function(source As String) source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) AndAlso
@@ -342,7 +343,7 @@ Public Module ZipConversionUtilities
             If outsideTree.Count > 0 Then
                 mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{outsideTree.Count} converted {If(outsideTree.Count = 1, "file is", "files are")} outside the source folder:", outsideTree))
             End If
-            Dim vbProjects As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".vbproj", StringComparison.OrdinalIgnoreCase))
+            Dim vbProjects As Integer = mainForm.Summary.Projects.Count
             Dim solutionFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".sln", StringComparison.OrdinalIgnoreCase) OrElse System.IO.Path.GetExtension(f).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
             Dim message As String = $"{total:N0} files are in {targetFolder}: {vbFiles:N0} C# files were converted to Visual Basic, in {vbProjects:N0} {If(vbProjects = 1, "project", "projects")} ({solutionFiles:N0} {If(solutionFiles = 1, "solution", "solutions")}), and {total - vbFiles - vbProjects - solutionFiles:N0} other files were copied as they are."
             Return New ZipConversionOutcome(mainForm.ConversionProblems.Count = 0, message, serious:=False, targetFolder:=targetFolder)

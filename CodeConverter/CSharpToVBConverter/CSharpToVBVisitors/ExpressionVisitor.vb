@@ -2816,7 +2816,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return vbInvocationExpression
                 End If
 
-                Dim vbEventExpression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax).WithoutLeadingSystemDot(_originalRequest.IsProjectConversion)
+                Dim vbEventExpression As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax)
+                ' with System.Windows imported, Threading.Tasks.Task is read as System.Windows.Threading.Tasks.Task, so System.Threading keeps its System
+                Dim keepsSystem As Boolean = node.Expression.ToString().StartsWith("System.Threading.", StringComparison.Ordinal) AndAlso
+                    node.SyntaxTree.GetRoot().DescendantNodes().OfType(Of CSS.UsingDirectiveSyntax)().Any(Function(u As CSS.UsingDirectiveSyntax) u.Name IsNot Nothing AndAlso u.Name.ToString().StartsWith("System.Windows", StringComparison.Ordinal))
+                If Not keepsSystem Then
+                    vbEventExpression = vbEventExpression.WithoutLeadingSystemDot(_originalRequest.IsProjectConversion)
+                End If
                 If TypeOf node.Expression Is CSS.ObjectCreationExpressionSyntax Then
                     ' New T(a)(b) would read (b) as array bounds
                     vbEventExpression = Factory.ParenthesizedExpression(vbEventExpression.WithoutTrivia)
