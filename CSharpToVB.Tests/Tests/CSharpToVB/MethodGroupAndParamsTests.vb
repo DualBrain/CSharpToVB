@@ -271,7 +271,7 @@ End Class")
         Public Shared Sub CSharpToVbParameterNamedLikeAMethodOfAnOuterTypeIsRenamed()
             TestConversionCSharpToVisualBasic("using System.Collections.Generic;
 static class Outer {
-    static int List(IEnumerable<int> x) { return 0; }
+    static int List<T>(IEnumerable<T> x) { return 0; }
     class Inner {
         int F(IEnumerable<int> list) { return List(list); }
     }
@@ -280,7 +280,7 @@ static class Outer {
 
 Module Outer
 
-    Private Function List(x As IEnumerable(Of Integer)) As Integer
+    Private Function List(Of T)(x As IEnumerable(Of T)) As Integer
         Return 0
     End Function
     Private Class Inner
@@ -328,6 +328,15 @@ Class P
     Private Function Other() As System.Threading.Tasks.Task
         Return Nothing
     End Function
+End Class")
+        End Sub
+
+        <Fact>
+        Public Shared Sub CSharpToVbUnresolvedBaseTypeNamedLikeAnInterfaceIsImplemented()
+            TestConversionCSharpToVisualBasic("class OutputLogger : ILogger { }",
+"Class OutputLogger
+    Implements ILogger
+
 End Class")
         End Sub
 

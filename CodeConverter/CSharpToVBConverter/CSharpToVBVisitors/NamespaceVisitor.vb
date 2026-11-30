@@ -470,7 +470,10 @@ End Function
                         End If
                         Dim classOrInterfaceSymbol As ISymbol = _semanticModel.GetSymbolInfo(classOrInterface).Symbol
                         Dim typesHaveComments As Boolean = False
-                        If classOrInterfaceSymbol?.IsInterfaceType() Then
+                        ' a first base type that can not be resolved (its package is not referenced) and is named like an interface, IName, is one
+                        Dim unresolvedName As String = If(TypeOf classOrInterface Is CSS.GenericNameSyntax OrElse TypeOf classOrInterface Is CSS.IdentifierNameSyntax, DirectCast(classOrInterface, CSS.SimpleNameSyntax).Identifier.ValueText, Nothing)
+                        Dim isUnresolvedInterface As Boolean = (classOrInterfaceSymbol Is Nothing OrElse TypeOf classOrInterfaceSymbol Is IErrorTypeSymbol) AndAlso Not baseType.BaseList.ContainsDirectives AndAlso Not baseType.OpenBraceToken.LeadingTrivia.Any(Function(t As SyntaxTrivia) t.IsDirective) AndAlso unresolvedName IsNot Nothing AndAlso unresolvedName.Length > 1 AndAlso unresolvedName(0) = "I"c AndAlso Char.IsUpper(unresolvedName(1))
+                        If classOrInterfaceSymbol?.IsInterfaceType() OrElse isUnresolvedInterface Then
                             Dim typeSyntaxList As New List(Of VBS.TypeSyntax)
 
                             FilterLeadingTrivia(baseType.BaseList.ColonToken.LeadingTrivia.ConvertTriviaList(), movedFinalTrivia)

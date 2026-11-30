@@ -538,7 +538,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return owner IsNot Nothing AndAlso owner.SyntaxTree Is _semanticModel.SyntaxTree AndAlso owner.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Any(
                             Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText.Equals(m.Name, StringComparison.Ordinal) AndAlso
                                                                     Not IsNameAfterDot(n) AndAlso
-                                                                    SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol, m))
+                                                                    SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol?.OriginalDefinition, m.OriginalDefinition))
                     End Function)
                 If Not clashes Then
                     ' a type used by its simple name next to the variable is hidden by it, Color.Red is read as a member of the parameter color
