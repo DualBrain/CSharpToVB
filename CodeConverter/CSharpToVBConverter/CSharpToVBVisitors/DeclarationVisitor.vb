@@ -1093,6 +1093,34 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return wrapper
             End Function
 
+            ''' <summary>
+            ''' An Async Main becomes MainAsync, and a Main that waits for it is the entry point.
+            ''' </summary>
+            Private Function WrapAsyncMain(node As CSS.MethodDeclarationSyntax, methodBlock As VBS.MethodBlockSyntax) As VBS.MethodBlockSyntax
+                Dim header As VBS.MethodStatementSyntax = DirectCast(methodBlock.SubOrFunctionStatement, VBS.MethodStatementSyntax)
+                Dim asClause As VBS.SimpleAsClauseSyntax = TryCast(header.AsClause, VBS.SimpleAsClauseSyntax)
+                Dim returnTypeText As String = asClause?.Type.WithoutTrivia.ToString
+                If returnTypeText Is Nothing OrElse header.ParameterList.Parameters.Count > 1 Then
+                    Return methodBlock
+                End If
+                Dim coreName As String = Me.GetUniqueVariableNameInScope(node, "MainAsync", _usedIdentifiers)
+                Dim arguments As String = String.Join(", ", header.ParameterList.Parameters.Select(Function(pr As VBS.ParameterSyntax) pr.Identifier.Identifier.ValueText))
+                Dim parameters As String = String.Join(", ", header.ParameterList.Parameters.Select(Function(pr As VBS.ParameterSyntax) pr.WithoutTrivia.ToString))
+                Dim returnsExitCode As Boolean = returnTypeText.Contains("(Of ")
+                Dim kept As SyntaxTokenList = Factory.TokenList(header.Modifiers.Where(Function(m As SyntaxToken) m.IsKind(VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.AsyncKeyword)))
+                kept = kept.Insert(0, Factory.Token(VB.SyntaxKind.PrivateKeyword).WithTrailingTrivia(SpaceTrivia))
+                Dim coreHeader As VBS.MethodStatementSyntax = header.WithModifiers(kept).WithIdentifier(Factory.Identifier(coreName)).WithAttributeLists(Nothing).WithoutLeadingTrivia
+                Dim coreBlock As VBS.MethodBlockSyntax = methodBlock.WithSubOrFunctionStatement(coreHeader)
+                Dim sharedText As String = If(Me.IsModule, "", "Shared ")
+                Dim wrapperText As String = If(returnsExitCode,
+                    $"Class X{vbCrLf}Public {sharedText}Function Main({parameters}) As Integer{vbCrLf}Return {coreName}({arguments}).GetAwaiter().GetResult(){vbCrLf}End Function{vbCrLf}End Class{vbCrLf}",
+                    $"Class X{vbCrLf}Public {sharedText}Sub Main({parameters}){vbCrLf}{coreName}({arguments}).GetAwaiter().GetResult(){vbCrLf}End Sub{vbCrLf}End Class{vbCrLf}")
+                Dim wrapper As VBS.MethodBlockSyntax = DirectCast(DirectCast(Factory.ParseCompilationUnit(wrapperText).Members(0), VBS.ClassBlockSyntax).Members(0), VBS.MethodBlockSyntax)
+                wrapper = wrapper.WithLeadingTrivia(methodBlock.GetLeadingTrivia).WithTrailingTrivia(methodBlock.GetTrailingTrivia)
+                node.GetAncestor(Of CSS.TypeDeclarationSyntax)().AddMarker(coreBlock.WithLeadingTrivia(Factory.TriviaList(VbEolTrivia)), StatementHandlingOption.AddMethod, True)
+                Return wrapper
+            End Function
+
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim savedChannel As String = _asyncIteratorChannel
                 Dim channelName As String = If(Me.IsAsyncStreamIterator(node), Me.GetUniqueVariableNameInScope(node, "channel", _usedIdentifiers), Nothing)
@@ -1123,6 +1151,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         methodBlock = methodBlock.ReplaceNode(asClause, asClause.WithType(newType))
                         convertedMethod = methodBlock.WithPrependedLeadingTrivia(Factory.TriviaList(Factory.CommentTrivia("' TODO: Visual Basic can't make a ValueTask method Async, the return type was changed to Task."), VbEolTrivia))
                     End If
+                End If
+                ' VB does not accept an Async Main as the entry point, so Main waits for the Async method that holds the statements
+                If methodBlock IsNot Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso node.Modifiers.Any(CS.SyntaxKind.StaticKeyword) AndAlso node.Identifier.ValueText = "Main" AndAlso node.TypeParameterList Is Nothing Then
+                    convertedMethod = Me.WrapAsyncMain(node, methodBlock)
+                    methodBlock = DirectCast(convertedMethod, VBS.MethodBlockSyntax)
                 End If
                 ' params List(Of T) can't be a ParamArray, so the method takes an array and builds the collection first
                 If methodBlock IsNot Nothing Then

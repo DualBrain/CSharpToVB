@@ -231,7 +231,7 @@ Class ThisUri
 
     Private s As MyAlias.SqlCommand
 
-    Private so1 As SO
+    Private so As SO
 End Class")
         End Sub
 
@@ -453,13 +453,13 @@ End Class
 
 Public NotInheritable Class TestClass(Of T As {Class1, New})
 
-    Shared task1 As Task
+    Shared task As Task
 
     Shared Sub New()
     End Sub
 
     Public Shared Function Method() As Task
-        Return task1
+        Return task
     End Function
 End Class")
         End Sub

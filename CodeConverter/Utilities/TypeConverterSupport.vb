@@ -326,6 +326,17 @@ Public Module TypeConverterSupport
         If possibleTupleType.IsReferenceType AndAlso possibleTupleType.NullableAnnotation = NullableAnnotation.Annotated Then
             possibleTupleType = possibleTupleType.WithNullableAnnotation(NullableAnnotation.None)
         End If
+        ' a namespace that holds a type of its own name (namespace Gen, class Gen) is hidden by that type where the type is used, Gen.Type would be a member of the class
+        Dim containingNamespace As INamespaceSymbol = possibleTupleType.ContainingNamespace
+        If containingNamespace IsNot Nothing AndAlso Not containingNamespace.IsGlobalNamespace AndAlso possibleTupleType.TypeKind <> TypeKind.TypeParameter AndAlso possibleTupleType.ContainingType Is Nothing Then
+            Dim topNamespace As INamespaceSymbol = containingNamespace
+            Do While topNamespace.ContainingNamespace IsNot Nothing AndAlso Not topNamespace.ContainingNamespace.IsGlobalNamespace
+                topNamespace = topNamespace.ContainingNamespace
+            Loop
+            If topNamespace.GetTypeMembers(topNamespace.Name).Any Then
+                Return ConvertToType("Global." & possibleTupleType.ToString)
+            End If
+        End If
         Return ConvertToType(possibleTupleType.ToString)
     End Function
 

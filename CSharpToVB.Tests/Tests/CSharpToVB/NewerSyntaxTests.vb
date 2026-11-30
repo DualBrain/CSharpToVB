@@ -12916,7 +12916,7 @@ public class Program
         Dim i = Integer.MaxValue, j = 3
         Dim c = ""a""c
         Dim p As New Program With
-            {.prop = Integer.MaxValue}
+            {._prop = Integer.MaxValue}
         __InlineCompoundHelper(data(Idx()), 5, Function(__current, __operand)
                                                    __current = CInt((((CLng(__current) + __operand) And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
                                                    Return __current

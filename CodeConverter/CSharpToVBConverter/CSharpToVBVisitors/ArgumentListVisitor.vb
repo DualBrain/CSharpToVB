@@ -118,6 +118,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
 
+                    If node.NameColon IsNot Nothing AndAlso TypeOf node.Parent Is CSS.ArgumentListSyntax Then
+                        ' VB takes the array itself for a ParamArray that is named: tags: x is tags:={x} when x is one element
+                        ' another argument that cannot be resolved leaves the candidates, one of which has the params parameter of that name
+                        Dim calledInfo As SymbolInfo = _semanticModel.GetSymbolInfo(node.Parent.Parent)
+                        Dim namedParameter As IParameterSymbol = Nothing
+                        For Each candidate As ISymbol In If(calledInfo.Symbol IsNot Nothing, {calledInfo.Symbol}, calledInfo.CandidateSymbols.ToArray())
+                            Dim candidateMethod As IMethodSymbol = TryCast(candidate, IMethodSymbol)
+                            namedParameter = candidateMethod?.Parameters.FirstOrDefault(Function(p As IParameterSymbol) p.Name = node.NameColon.Name.Identifier.ValueText AndAlso p.IsParams)
+                            If namedParameter IsNot Nothing Then
+                                Exit For
+                            End If
+                        Next
+                        If namedParameter IsNot Nothing AndAlso namedParameter.IsParams AndAlso TypeOf namedParameter.Type Is IArrayTypeSymbol Then
+                            Dim argumentType As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).ConvertedType
+                            If argumentType IsNot Nothing AndAlso Not SymbolEqualityComparer.Default.Equals(argumentType, namedParameter.Type) AndAlso Not argumentType.IsKind(SymbolKind.ErrorType) Then
+                                argumentWithTrivia = Factory.ParseExpression($"{{{argumentWithTrivia.WithoutTrivia}}}").WithTriviaFrom(argumentWithTrivia)
+                            End If
+                        End If
+                    End If
+
                     If node.NameColon IsNot Nothing Then
                         name = Factory.NameColonEquals(Me.ConvertParameterNameOfArgument(node.NameColon))
                     End If
@@ -162,7 +182,63 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitArgumentList(node As CSS.ArgumentListSyntax) As VB.VisualBasicSyntaxNode
-                Return Me.VisitCsArguments(node.OpenParenToken, node.Arguments, node.CloseParenToken)
+                Dim converted As VB.VisualBasicSyntaxNode = Me.VisitCsArguments(node.OpenParenToken, node.Arguments, node.CloseParenToken)
+                Return Me.MakeNamedParamsArgumentPositional(node, TryCast(converted, VBS.ArgumentListSyntax))
+            End Function
+
+            ''' <summary>
+            ''' VB does not take a ParamArray by name (BC30588), so the arguments of a call that names one are written by position:
+            ''' the parameters that were left out get their default value.
+            ''' </summary>
+            Private Function MakeNamedParamsArgumentPositional(node As CSS.ArgumentListSyntax, converted As VBS.ArgumentListSyntax) As VB.VisualBasicSyntaxNode
+                If converted Is Nothing OrElse node.Parent Is Nothing OrElse converted.Arguments.Count <> node.Arguments.Count OrElse Not node.Arguments.Any(Function(a As CSS.ArgumentSyntax) a.NameColon IsNot Nothing) Then
+                    Return converted
+                End If
+                Dim called As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node.Parent).Symbol, IMethodSymbol)
+                If called Is Nothing OrElse called.Parameters.Length = 0 OrElse Not called.Parameters.Last.IsParams Then
+                    Return converted
+                End If
+                Dim paramsName As String = called.Parameters.Last.Name
+                If Not node.Arguments.Any(Function(a As CSS.ArgumentSyntax) a.NameColon IsNot Nothing AndAlso a.NameColon.Name.Identifier.ValueText = paramsName) Then
+                    Return converted
+                End If
+                Dim positional As New List(Of VBS.ArgumentSyntax)
+                Dim unnamedCount As Integer = node.Arguments.Where(Function(a As CSS.ArgumentSyntax) a.NameColon Is Nothing).Count()
+                Dim csArguments As List(Of CSS.ArgumentSyntax) = node.Arguments.ToList()
+                For parameterIndex As Integer = 0 To called.Parameters.Length - 1
+                    Dim parameter As IParameterSymbol = called.Parameters(parameterIndex)
+                    Dim csIndex As Integer
+                    If parameterIndex < unnamedCount Then
+                        csIndex = parameterIndex
+                    Else
+                        csIndex = csArguments.FindIndex(Function(a As CSS.ArgumentSyntax) a.NameColon IsNot Nothing AndAlso a.NameColon.Name.Identifier.ValueText = parameter.Name)
+                    End If
+                    If csIndex >= 0 Then
+                        Dim simple As VBS.SimpleArgumentSyntax = TryCast(converted.Arguments(csIndex), VBS.SimpleArgumentSyntax)
+                        If simple Is Nothing Then
+                            Return converted
+                        End If
+                        positional.Add(Factory.SimpleArgument(simple.Expression.WithoutLeadingTrivia.WithoutTrailingTrivia))
+                        Continue For
+                    End If
+                    Dim defaultValue As Object = If(parameter.HasExplicitDefaultValue, parameter.ExplicitDefaultValue, Nothing)
+                    Dim defaultText As String
+                    If TypeOf defaultValue Is Boolean Then
+                        defaultText = If(CBool(defaultValue), "True", "False")
+                    ElseIf TypeOf defaultValue Is String Then
+                        defaultText = ControlChars.Quote & CStr(defaultValue).Replace(ControlChars.Quote, ControlChars.Quote & ControlChars.Quote) & ControlChars.Quote
+                    ElseIf defaultValue IsNot Nothing AndAlso TypeOf defaultValue Is IConvertible AndAlso Not parameter.Type.TypeKind = TypeKind.Enum Then
+                        defaultText = DirectCast(defaultValue, IConvertible).ToString(Globalization.CultureInfo.InvariantCulture)
+                    Else
+                        defaultText = "Nothing"
+                    End If
+                    positional.Add(Factory.SimpleArgument(Factory.ParseExpression(defaultText)))
+                Next
+                Dim separators As New List(Of SyntaxToken)
+                For i As Integer = 1 To positional.Count - 1
+                    separators.Add(CommaToken.WithTrailingTrivia(SpaceTrivia))
+                Next
+                Return converted.WithArguments(Factory.SeparatedList(positional, separators))
             End Function
 
             Public Overrides Function VisitBracketedArgumentList(node As CSS.BracketedArgumentListSyntax) As VB.VisualBasicSyntaxNode

@@ -34,7 +34,9 @@ Public Module DoConversion
         If optionalReferences Is Nothing Then
             Throw New ArgumentNullException(NameOf(optionalReferences))
         End If
-        Dim tree As SyntaxTree = ParseCSharpSource(ExpandDirectivesInExpressions(requestToConvert.SourceCode, csPreprocessorSymbols), csPreprocessorSymbols, requestToConvert.WrapTopLevelStatements)
+        Dim tree As SyntaxTree = If(requestToConvert.PeerTrees Is Nothing,
+                                    ParseCSharpSource(ExpandDirectivesInExpressions(requestToConvert.SourceCode, csPreprocessorSymbols), csPreprocessorSymbols, requestToConvert.WrapTopLevelStatements),
+                                    ParseCSharpFileOfProject(ExpandDirectivesInExpressions(requestToConvert.SourceCode, csPreprocessorSymbols), csPreprocessorSymbols))
         Dim csOptions As New CS.CSharpCompilationOptions(
                             outputKind:=Nothing,
                             reportSuppressedDiagnostics:=False,
@@ -64,7 +66,7 @@ Public Module DoConversion
                             )
         Dim compilation As Compilation =
             CS.CSharpCompilation.Create(assemblyName:=NameOf(Conversion),
-                                        {tree},
+                                        If(requestToConvert.PeerTrees Is Nothing, {tree}, requestToConvert.PeerTrees.Prepend(tree)),
                                         optionalReferences,
                                         csOptions
                                        )

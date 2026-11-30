@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -339,6 +339,55 @@ Namespace Tests.CodeConverter
                 Assert.True(IO.File.Exists(IO.Path.Combine(folder, "VisualBasic", "App.vbproj")))
                 Assert.True(IO.File.Exists(IO.Path.Combine(folder, "VisualBasic", "M.vb")))
                 Assert.True(IO.File.Exists(IO.Path.Combine(folder, "build.ps1")))
+            Finally
+                Cleanup(folder)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Shared Sub ThePackageVersionsAboveAFolderAreDownloadedAboveIt()
+            Dim stage As String = NewFolder()
+            Try
+                Dim folder As String = IO.Path.Combine(stage, "repo", "src", "Samples")
+                Dim service As New FakeService
+                service.Add("https://api.github.com/repos/owner/repo/git/trees/main?recursive=1",
+                            "{""truncated"":false,""tree"":[" &
+                            "{""path"":""Directory.Packages.props"",""type"":""blob"",""size"":10}," &
+                            "{""path"":""src/Directory.Packages.props"",""type"":""blob"",""size"":10}," &
+                            "{""path"":""other/Directory.Packages.props"",""type"":""blob"",""size"":10}," &
+                            "{""path"":""src/Samples/Directory.Packages.props"",""type"":""blob"",""size"":10}," &
+                            "{""path"":""src/Samples/Directory.Build.props"",""type"":""blob"",""size"":10}," &
+                            "{""path"":""src/Samples/A.cs"",""type"":""blob"",""size"":10}]}")
+                service.Add("https://raw.githubusercontent.com/owner/repo/main/Directory.Packages.props", "root")
+                service.Add("https://raw.githubusercontent.com/owner/repo/main/src/Directory.Packages.props", "src")
+                service.Add("https://raw.githubusercontent.com/owner/repo/main/src/Samples/Directory.Packages.props", "own")
+                service.Add("https://raw.githubusercontent.com/owner/repo/main/src/Samples/A.cs", "class A { }")
+                service.Add("https://raw.githubusercontent.com/owner/repo/main/src/Samples/Directory.Build.props", "<Project><Import Project=""$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))"" /></Project>")
+                Dim location As RemoteLocation = Nothing
+                Assert.True(RemoteSources.TryParse("https://github.com/owner/repo/tree/main/src/Samples", location))
+                Dim result As RemoteDownloadResult = New RemoteSources(New HttpClient(service)).DownloadAsync(location, folder, CancellationToken.None, Nothing, stage).GetAwaiter().GetResult()
+                Assert.Equal(3, result.FileCount)
+                Assert.Equal("own", IO.File.ReadAllText(IO.Path.Combine(folder, "Directory.Packages.props")))
+                Assert.Equal("src", IO.File.ReadAllText(IO.Path.Combine(stage, "repo", "src", "Directory.Packages.props")))
+                Assert.Equal("root", IO.File.ReadAllText(IO.Path.Combine(stage, "repo", "Directory.Packages.props")))
+                Assert.True(IO.File.Exists(IO.Path.Combine(stage, "repo", "src", "Directory.Build.props")))
+                Assert.DoesNotContain(service.Requests, Function(r As String) r.Contains("other/", StringComparison.Ordinal))
+            Finally
+                Cleanup(stage)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Shared Sub PackageVersionsAboveAreNotDownloadedWithoutALimit()
+            Dim folder As String = NewFolder()
+            Try
+                Dim service As New FakeService
+                service.Add("https://api.github.com/repos/owner/repo/git/trees/main?recursive=1",
+                            "{""truncated"":false,""tree"":[{""path"":""Directory.Packages.props"",""type"":""blob"",""size"":10},{""path"":""s/A.cs"",""type"":""blob"",""size"":10}]}")
+                service.Add("https://raw.githubusercontent.com/owner/repo/main/s/A.cs", "class A { }")
+                Dim result As RemoteDownloadResult = Download(service, "https://github.com/owner/repo/tree/main/s", folder)
+                Assert.Equal(1, result.FileCount)
+                Assert.DoesNotContain(service.Requests, Function(r As String) r.EndsWith("Directory.Packages.props", StringComparison.Ordinal))
             Finally
                 Cleanup(folder)
             End Try

@@ -1674,7 +1674,7 @@ EndGlobal
         <Project Sdk="Microsoft.NET.Sdk.Web">
             <PropertyGroup>
                 <TargetFramework>netcoreapp3.1</TargetFramework>
-                <RootNamespace>Microsoft.eShopWeb.Web</RootNamespace>
+                <RootNamespace></RootNamespace>
                 <UserSecretsId>aspnet-Web2-12345678-1234-5678-9E49-1CCCD7FE85F7</UserSecretsId>
                 <LangVersion>latest</LangVersion>
             </PropertyGroup>
@@ -1760,7 +1760,7 @@ EndGlobal
         <OutputType>WinExe</OutputType>
         <TargetFramework condition="'$(TargetFrameworkOverride)' == ''">netcoreapp5.0</TargetFramework>
         <TargetFramework condition="'$(TargetFrameworkOverride)' != ''">TargetFrameworkOverride</TargetFramework>
-        <RootNamespace>Company.WinFormsApplication1</RootNamespace>
+        <RootNamespace></RootNamespace>
         <StartupObject>Company.WinFormsApplication1.Form1</StartupObject>
         <LangVersion condition="'$(langVersion)' != ''">$(ProjectLanguageVersion)</LangVersion>
         <UseWindowsForms>true</UseWindowsForms>

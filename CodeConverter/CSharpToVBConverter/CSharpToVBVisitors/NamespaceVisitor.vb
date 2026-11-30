@@ -704,7 +704,13 @@ End Function
                         _usedIdentifiers.Clear()
                     End If
                     ' a static class inside of another type can't be a Module, its members stay Shared
-                    _isModuleStack.Push(node.Modifiers.Contains(CS.SyntaxKind.StaticKeyword) And node.TypeParameterList Is Nothing And Not TypeOf node.Parent Is CSS.TypeDeclarationSyntax)
+                    ' static on one part of a partial class makes every part static, the parts that do not say it are the Module too
+                    Dim isStaticClass As Boolean = node.Modifiers.Contains(CS.SyntaxKind.StaticKeyword)
+                    If Not isStaticClass AndAlso node.Modifiers.Contains(CS.SyntaxKind.PartialKeyword) AndAlso _semanticModel.SyntaxTree Is node.SyntaxTree Then
+                        Dim declared As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol)
+                        isStaticClass = declared IsNot Nothing AndAlso declared.IsStatic
+                    End If
+                    _isModuleStack.Push(isStaticClass And node.TypeParameterList Is Nothing And Not TypeOf node.Parent Is CSS.TypeDeclarationSyntax)
                     If _originalRequest.ImplementedMembers.Any Then
                         _originalRequest.ImplementedMembersStack.Push(_originalRequest.ImplementedMembers)
                         _originalRequest.ImplementedMembers = (New List(Of (type As INamedTypeSymbol, members As ImmutableArray(Of ISymbol)))).ToImmutableArray
@@ -1439,6 +1445,9 @@ End Function
                         If importsClause.Alias IsNot Nothing AndAlso importsClause.Alias.ToString = [alias]?.ToString Then
                             matchNotFound = False
                             Exit For
+                        ElseIf (importsClause.Alias Is Nothing) <> ([alias] Is Nothing) Then
+                            ' an import with an alias and one without it are two imports, even for the same name
+                            Continue For
                         Else
                             If importsClause.Name.ToString.RemoveBrackets = importsNameString.RemoveBrackets Then
                                 matchNotFound = False

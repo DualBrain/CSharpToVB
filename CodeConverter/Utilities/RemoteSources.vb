@@ -202,13 +202,24 @@ Public NotInheritable Class RemoteSources
 
         Public Property Url As String
 
+        ''' <summary>
+        ''' Above 0 for a file of a folder above the one of the link (its Directory.Packages.props, which holds the versions of the packages
+        ''' the projects use): the number of folders it is above, and it is not counted with the files of the link.
+        ''' </summary>
+        Public Property AncestorLevels As Integer
+
     End Class
 
     ''' <summary>
     ''' Downloads the C# files of the link into a folder, the folder of a link to a folder is what the files are relative to.
     ''' </summary>
     ''' <exception cref="RemoteSourceException">Something is wrong with the link, the service or the limits.</exception>
-    Public Async Function DownloadAsync(location As RemoteLocation, targetFolder As String, cancelToken As CancellationToken, Optional progress As IProgress(Of String) = Nothing) As Task(Of RemoteDownloadResult)
+    ''' <param name="ancestorLimit">
+    ''' When given, the Directory.Packages.props of the folders above the one of a link to a folder of GitHub are put in the folders above
+    ''' <paramref name="targetFolder"/>, as far up as this folder, so that the projects find the versions of their packages as they do in the repository.
+    ''' </param>
+    Public Async Function DownloadAsync(location As RemoteLocation, targetFolder As String, cancelToken As CancellationToken, Optional progress As IProgress(Of String) = Nothing,
+                                        Optional ancestorLimit As String = Nothing) As Task(Of RemoteDownloadResult)
         Dim files As List(Of RemoteFile)
         Try
             progress?.Report($"Listing {location.DisplayName}")
@@ -230,6 +241,8 @@ Public NotInheritable Class RemoteSources
             Throw New RemoteSourceException("The service did not answer in time.")
         End Try
 
+        Dim ancestors As List(Of RemoteFile) = files.Where(Function(f As RemoteFile) f.AncestorLevels > 0).ToList()
+        files = files.Where(Function(f As RemoteFile) f.AncestorLevels <= 0).ToList()
         Dim skipped As New List(Of String)
         Dim wanted As New List(Of RemoteFile)
         For Each listed As RemoteFile In files
@@ -287,6 +300,10 @@ Public NotInheritable Class RemoteSources
         If count = 0 Then
             Throw New RemoteSourceException("None of the C# files could be downloaded.")
         End If
+        If ancestorLimit IsNot Nothing Then
+            Await Me.DownloadAncestorsAsync(ancestors, root, Path.GetFullPath(ancestorLimit), cancelToken).ConfigureAwait(False)
+            Me.AddEmptyBuildFilesAbove(root, Path.GetFullPath(ancestorLimit))
+        End If
         Return New RemoteDownloadResult(root, count, totalBytes, skipped)
     End Function
 
@@ -298,6 +315,59 @@ Public NotInheritable Class RemoteSources
         Dim segments As String() = relativePath.Split("/"c)
         Return Not segments.Take(segments.Length - 1).Any(Function(s As String) s.StartsWith("."c) OrElse s.Equals("bin", StringComparison.OrdinalIgnoreCase) OrElse s.Equals("obj", StringComparison.OrdinalIgnoreCase))
     End Function
+
+    ''' <summary>
+    ''' Puts the files of the folders above the folder of the link where they are in the repository, relative to it, so long as that is inside the limit.
+    ''' A file that cannot be had is left out: the conversion goes on without it.
+    ''' </summary>
+    Private Async Function DownloadAncestorsAsync(ancestors As List(Of RemoteFile), root As String, limit As String, cancelToken As CancellationToken) As Task
+        Dim limitPrefix As String = limit.TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar
+        For Each ancestor As RemoteFile In ancestors
+            Dim folder As String = root.TrimEnd(Path.DirectorySeparatorChar)
+            For level As Integer = 1 To ancestor.AncestorLevels
+                folder = Path.GetDirectoryName(folder)
+                If folder Is Nothing Then
+                    Exit For
+                End If
+            Next
+            If folder Is Nothing OrElse Not (folder & Path.DirectorySeparatorChar).StartsWith(limitPrefix, StringComparison.OrdinalIgnoreCase) Then
+                Continue For
+            End If
+            Try
+                Dim content As Byte() = Await Me.GetBytesAsync(ancestor.Url, _limits.MaxFileBytes, cancelToken).ConfigureAwait(False)
+                If content IsNot Nothing Then
+                    Directory.CreateDirectory(folder)
+                    Await File.WriteAllBytesAsync(Path.Combine(folder, ancestor.RelativePath), content, cancelToken).ConfigureAwait(False)
+                End If
+            Catch ex As RemoteSourceException
+                ' the versions are a help, not what the link is for
+            Catch ex As HttpRequestException
+            End Try
+        Next
+    End Function
+
+    ''' <summary>
+    ''' A Directory.Build.props or Directory.Build.targets of the folder that imports the one above it (GetPathOfFileAbove) cannot be evaluated when there is none,
+    ''' and the project cannot be loaded. The ones above the folder of the link belong to the repository and are not downloaded (they can bring a whole build system),
+    ''' an empty one in the folder above it lets the project load.
+    ''' </summary>
+    Private Sub AddEmptyBuildFilesAbove(root As String, limit As String)
+        Dim parent As String = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar))
+        If parent Is Nothing OrElse Not (parent & Path.DirectorySeparatorChar).StartsWith(limit.TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then
+            Exit Sub
+        End If
+        For Each name As String In {"Directory.Build.props", "Directory.Build.targets"}
+            Dim own As String = Path.Combine(root, name)
+            Dim above As String = Path.Combine(parent, name)
+            Try
+                If File.Exists(own) AndAlso Not File.Exists(above) AndAlso File.ReadAllText(own).Contains("GetPathOfFileAbove", StringComparison.Ordinal) Then
+                    File.WriteAllText(above, "<Project />" & Environment.NewLine)
+                End If
+            Catch ex As IOException
+            Catch ex As UnauthorizedAccessException
+            End Try
+        Next
+    End Sub
 
     ''' <summary>The path in the folder for a path of the service, Nothing when it would be outside of the folder or is not a name of a file.</summary>
     Friend Shared Function SafeDestination(root As String, relativePath As String) As String
@@ -355,6 +425,17 @@ Public NotInheritable Class RemoteSources
                     End If
                     Dim path As String = entry.GetProperty("path").GetString()
                     If Not path.StartsWith(prefix, StringComparison.Ordinal) Then
+                        ' the versions of packages are in a Directory.Packages.props of a folder above, that the projects find by looking up
+                        If path.EndsWith("Directory.Packages.props", StringComparison.Ordinal) AndAlso (path.Length = "Directory.Packages.props".Length OrElse path(path.Length - "Directory.Packages.props".Length - 1) = "/"c) Then
+                            Dim ancestorFolder As String = If(path.Length = "Directory.Packages.props".Length, "", path.Substring(0, path.Length - "Directory.Packages.props".Length - 1))
+                            Dim linkFolder As String = split.Path.Trim("/"c)
+                            If ancestorFolder.Length = 0 OrElse linkFolder.StartsWith(ancestorFolder & "/", StringComparison.Ordinal) Then
+                                files.Add(New RemoteFile With {
+                                    .RelativePath = "Directory.Packages.props",
+                                    .AncestorLevels = CountSegments(linkFolder) - CountSegments(ancestorFolder),
+                                    .Url = $"https://raw.githubusercontent.com/{location.Project}/{EscapePath(split.RefName)}/{EscapePath(path)}"})
+                            End If
+                        End If
                         Continue For
                     End If
                     Dim size As JsonElement = Nothing
@@ -367,6 +448,10 @@ Public NotInheritable Class RemoteSources
             End Using
         Next
         Throw New RemoteSourceException("That folder was not found, check that the repository is public and the link is right.")
+    End Function
+
+    Private Shared Function CountSegments(folder As String) As Integer
+        Return If(folder.Length = 0, 0, folder.Split("/"c).Length)
     End Function
 
     Private Async Function ListGitHubRawAsync(location As RemoteLocation, cancelToken As CancellationToken) As Task(Of List(Of RemoteFile))

@@ -153,7 +153,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ' We have an exact match stop looking
                             Return (Factory.Identifier(ident.Key), ident.Value.IsProperty)
                         End If
-                        If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not (Not ident.Value.IsType AndAlso Me.IsMemberOfSourceType(csIdentifier)) Then
+                        If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not (Not ident.Value.IsType AndAlso Me.IsMemberOfSourceType(csIdentifier)) AndAlso
+                           Not (ident.Value.IsType AndAlso Me.IsFieldOfTypeWithoutTypeNamed(csIdentifier)) Then
                             If Not ident.Value.IsType AndAlso Me.IsTypeNameInSource(csIdentifier) Then
                                 ' a variable with the name in another case is the one that is renamed, the type keeps its name
                                 Return (Factory.Identifier(baseVbIdent).WithConvertedTriviaFrom(csIdentifier), False)
@@ -295,6 +296,38 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return symbol.Kind = SymbolKind.Field OrElse symbol.Kind = SymbolKind.Property OrElse symbol.Kind = SymbolKind.Event OrElse (method IsNot Nothing AndAlso method.MethodKind = MethodKind.Ordinary)
             End Function
 
+            ''' <summary>
+            ''' A field of a type in this file is named where it is declared, and the name is the same wherever it is used.
+            ''' </summary>
+            Private Function IsFieldDeclaredInThisFile(node As CSS.IdentifierNameSyntax) As Boolean
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim field As IFieldSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IFieldSymbol)
+                Return field IsNot Nothing AndAlso Not field.IsImplicitlyDeclared AndAlso Not field.ContainingType.IsTupleType AndAlso field.DeclaringSyntaxReferences.Any(Function(r As SyntaxReference) r.SyntaxTree Is node.SyntaxTree)
+            End Function
+
+            ''' <summary>
+            ''' A field named like a type that is not one of the members of its own type is not renamed, the type that is seen in another case
+            ''' (Color Color) does not hide it. Its name is then the same in every file that uses it.
+            ''' </summary>
+            Private Function IsFieldOfTypeWithoutTypeNamed(id As SyntaxToken) As Boolean
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim field As IFieldSymbol = Nothing
+                If TypeOf idParent Is CSS.VariableDeclaratorSyntax Then
+                    field = TryCast(_semanticModel.GetDeclaredSymbol(idParent), IFieldSymbol)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    field = TryCast(_semanticModel.GetSymbolInfo(idParent).Symbol, IFieldSymbol)
+                End If
+                If field Is Nothing OrElse field.IsImplicitlyDeclared OrElse field.ContainingType Is Nothing OrElse field.ContainingType.IsTupleType OrElse Not field.DeclaringSyntaxReferences.Any Then
+                    Return False
+                End If
+                Return Not field.ContainingType.GetMembers().Any(Function(m As ISymbol) m.Kind = SymbolKind.NamedType AndAlso String.Equals(m.Name, field.Name, StringComparison.OrdinalIgnoreCase))
+            End Function
+
             Private Function IsMemberOfSourceType(id As SyntaxToken) As Boolean
                 Dim idParent As SyntaxNode = id.Parent
                 If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
@@ -355,6 +388,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim parameter As IParameterSymbol = TryCast(_semanticModel.GetSymbolInfo(nameColon.Name).Symbol, IParameterSymbol)
                 Dim declaration As CSS.ParameterSyntax = TryCast(parameter?.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.ParameterSyntax)
                 If declaration Is Nothing OrElse Not _semanticModel.Compilation.ContainsSyntaxTree(declaration.SyntaxTree) Then
+                    ' the parameter of a method of a library is not renamed, whatever a variable of this name was called here
+                    If parameter IsNot Nothing Then
+                        Return DirectCast(Factory.IdentifierName(MakeVbSafeName(parameter.Name)).WithTriviaFrom(converted), VBS.IdentifierNameSyntax)
+                    End If
                     Return converted
                 End If
                 Dim callerModel As SemanticModel = _semanticModel
@@ -476,6 +513,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim isOwn As Boolean = SymbolEqualityComparer.Default.Equals(memberType, containingType)
                     visibleMembers.AddRange(memberType.GetMembers().Where(Function(mb As ISymbol) isOwn OrElse mb.DeclaredAccessibility <> Accessibility.Private))
                     memberType = memberType.BaseType
+                End While
+                ' a nested type sees the members of the types around it too
+                Dim outerType As INamedTypeSymbol = containingType.ContainingType
+                While outerType IsNot Nothing
+                    visibleMembers.AddRange(outerType.GetMembers())
+                    outerType = outerType.ContainingType
                 End While
                 Dim clashes As Boolean = visibleMembers.Any(
                     Function(m As ISymbol) As Boolean
@@ -1110,6 +1153,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
 
+                    ' this.name is the field or property of the type, which has the name that its declaration was given
+                    If parentAsMemberAccessExpr IsNot Nothing AndAlso parentAsMemberAccessExpr.Name Is node AndAlso (parentAsMemberAccessExpr.Expression.IsKind(CS.SyntaxKind.ThisExpression) OrElse Me.IsFieldDeclaredInThisFile(node)) Then
+                        Dim isQualifiedThisName As Boolean = Not _usedIdentifiers.ContainsKey(node.Identifier.ToString())
+                        Dim isThisField As Boolean = isQualifiedThisName AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IFieldSymbol
+                        Return Me.WrapTypedNameIfNecessary(
+                                Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier,
+                                    node,
+                                    isQualifiedName:=isQualifiedThisName,
+                                    isTypeName:=isQualifiedThisName AndAlso Not isThisField)
+                                                           ), node)
+                    End If
+
                     Dim argument As CSS.ArgumentSyntax = TryCast(originalNameParent, CSS.ArgumentSyntax)
                     If argument IsNot Nothing Then
                         If VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(node.Identifier.ValueText)) Then
@@ -1263,6 +1318,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return False
             End Function
 
+            ''' <summary>
+            ''' With System.Windows imported, Threading.Tasks.Task is read as System.Windows.Threading.Tasks.Task, so System.Threading keeps its System
+            ''' </summary>
+            Private Function ImportsSystemWindowsNamespace(node As SyntaxNode) As Boolean
+                Dim root As CSS.CompilationUnitSyntax = TryCast(node.SyntaxTree.GetRoot(), CSS.CompilationUnitSyntax)
+                Return root IsNot Nothing AndAlso root.DescendantNodes().OfType(Of CSS.UsingDirectiveSyntax)().Any(Function(u As CSS.UsingDirectiveSyntax) u.Name IsNot Nothing AndAlso u.Name.ToString().StartsWith("System.Windows", StringComparison.Ordinal))
+            End Function
+
             Public Overrides Function VisitQualifiedName(node As CSS.QualifiedNameSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
@@ -1277,7 +1340,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 ' Windows.Forms.Button does not resolve in a project (Windows is not found through the System import), so System.Windows keeps its System
                 If left.ToString = "System" AndAlso Not _originalRequest.IsProjectConversion AndAlso Not Me.IsHiddenBySourceName(node) AndAlso
-                   Not (node.Right.ToString = "Windows" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is INamespaceSymbol) Then
+                   Not (node.Right.ToString = "Windows" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is INamespaceSymbol) AndAlso
+                   Not (node.Right.ToString = "Threading" AndAlso Me.ImportsSystemWindowsNamespace(node)) Then
                     If TypeOf right Is VBS.NameSyntax Then
                         Return Me.WrapTypedNameIfNecessary(CType(right, VBS.ExpressionSyntax), node)
                     Else

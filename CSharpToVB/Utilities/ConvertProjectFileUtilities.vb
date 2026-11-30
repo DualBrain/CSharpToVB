@@ -274,7 +274,8 @@ Public Module ConvertProjectFileUtilities
                                         rootNamespaceParentNodeIndex = index
                                         assemblyNameIndex = childIndex
                                     Case "RootNamespace"
-                                        'rootNamespaceParentNodeIndex = -1
+                                        ' the namespaces in the files are complete, a root namespace would be put in front of all of them
+                                        xmlDoc.DocumentElement.ChildNodes(index).ChildNodes(childIndex).InnerText = ""
                                     Case Else
                                         ' propertyGroupChildNode.Name
                                         Stop
@@ -517,6 +518,12 @@ Public Module ConvertProjectFileUtilities
             Dim newChild As XmlNode = xmlDoc.CreateElement("RootNamespace")
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).InsertAfter(newChild, xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).ChildNodes(assemblyNameIndex))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).InsertAfter(leadingXmlSpace, xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).ChildNodes(assemblyNameIndex))
+        End If
+        If isDocument AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//RootNamespace") Is Nothing Then
+            ' the namespaces of the C# files are complete, a root namespace (the name of the project, when there is none) would be put in front of them,
+            ' and Global.Name, the resource names and the names of the types would no longer be those of the C# project
+            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.CreateElement("RootNamespace"))
+            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If
         If isProjectConversion Then
             Dim newChild As XmlNode

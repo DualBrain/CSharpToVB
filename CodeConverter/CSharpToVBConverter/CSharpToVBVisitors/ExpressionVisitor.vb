@@ -958,6 +958,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim keywordKind As VB.SyntaxKind = VB.SyntaxFacts.GetKeywordKind(identifier)
                             If VB.SyntaxFacts.IsPredefinedType(keywordKind) Then
                                 identifier = $"[{identifier}]"
+                            ElseIf Me.IsFieldDeclaredInThisFile(DirectCast(node.Left, CSS.IdentifierNameSyntax)) Then
+                                ' the field has the name that its declaration was given
+                                Dim leftName As CSS.IdentifierNameSyntax = DirectCast(node.Left, CSS.IdentifierNameSyntax)
+                                identifier = Me.GenerateSafeVbToken(leftName.Identifier, leftName, isQualifiedName:=Not _usedIdentifiers.ContainsKey(identifier), isTypeName:=False).ToString
                             End If
                             vbNode = Factory.IdentifierName(identifier).WithConvertedTriviaFrom(node.Left)
                         Else
@@ -2888,6 +2892,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' list.Count(predicate) is the Count extension method in C#, but VB binds list.Count to the property and then indexes it.
             ''' Calling the extension method as a static method avoids the property.
+            ''' The same goes for an extension method that is called with type arguments, which VB only takes in the static call.
             ''' </summary>
             Private Function CallExtensionMethodHiddenByProperty(node As CSS.InvocationExpressionSyntax, vbExpression As ExpressionSyntax, argList As ArgumentListSyntax) As InvocationExpressionSyntax
                 Dim memberAccess As MemberAccessExpressionSyntax = TryCast(vbExpression, MemberAccessExpressionSyntax)
@@ -2903,7 +2908,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If receiverType Is Nothing OrElse receiverType.IsErrorType Then
                     Return Nothing
                 End If
-                If receiverType.TypeKind = TypeKind.Array Then
+                ' VB does not take the type arguments of an extension method the way C# does (n.GroupBy<A, B>(...)), the static call does
+                Dim hasTypeArguments As Boolean = TypeOf csMemberAccess.Name Is CSS.GenericNameSyntax AndAlso TypeOf memberAccess.Name Is GenericNameSyntax
+                If receiverType.TypeKind = TypeKind.Array AndAlso Not hasTypeArguments Then
                     Return Nothing
                 End If
                 Dim candidates As IEnumerable(Of ISymbol) = receiverType.GetMembers(method.Name)
@@ -2915,7 +2922,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If receiverType.TypeKind = TypeKind.Interface Then
                     candidates = candidates.Concat(receiverType.AllInterfaces.SelectMany(Function(i As INamedTypeSymbol) i.GetMembers(method.Name)))
                 End If
-                If Not candidates.Any(Function(m As ISymbol) m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Field) Then
+                If Not hasTypeArguments AndAlso Not candidates.Any(Function(m As ISymbol) m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Field) Then
                     Return Nothing
                 End If
                 Dim staticName As ExpressionSyntax = Factory.ParseExpression($"{method.ContainingType.ToDisplayString()}.{memberAccess.Name}")
@@ -3203,7 +3210,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertMemberAccessExpression(node)
                 ' var f = Console.ReadLine; is a method group, which VB only converts to a delegate with AddressOf
                 Dim assignedMethodGroup As Boolean = TypeOf node.Parent Is CSS.AssignmentExpressionSyntax AndAlso DirectCast(node.Parent, CSS.AssignmentExpressionSyntax).Right Is node
-                If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse assignedMethodGroup) AndAlso TypeOf converted Is ExpressionSyntax AndAlso
+                ' obj.Method given as an argument, returned or otherwise used where a delegate is expected is a method group too
+                Dim usedType As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                Dim convertedToDelegate As Boolean = usedType IsNot Nothing AndAlso usedType.TypeKind = TypeKind.Delegate
+                Dim usedAsDelegate As Boolean = convertedToDelegate AndAlso (TypeOf node.Parent Is CSS.ArgumentSyntax OrElse TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse
+                                                                              TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax OrElse TypeOf node.Parent Is CSS.ConditionalExpressionSyntax)
+                If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse assignedMethodGroup OrElse usedAsDelegate) AndAlso TypeOf converted Is ExpressionSyntax AndAlso
                    TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IMethodSymbol Then
                     Return Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
                 End If

@@ -105,7 +105,7 @@ Partial Public Class Form1
                                                 sourceControl.CanPaste(DataFormats.GetFormat(DataFormats.Text))
                                                ) Then
             Dim isWholeSnippet As Boolean = Me.IsWholeSnippetPaste(sourceControl, Clipboard.GetText(TextDataFormat.Text))
-            If isWholeSnippet AndAlso Await Me.OfferRemoteLinkAsync(Clipboard.GetText(TextDataFormat.Text)).ConfigureAwait(True) Then
+            If Me.IsLinkPasteTarget(sourceControl, Clipboard.GetText(TextDataFormat.Text)) AndAlso Await Me.OfferRemoteLinkAsync(Clipboard.GetText(TextDataFormat.Text)).ConfigureAwait(True) Then
                 Exit Sub
             End If
             _inColorize = True
@@ -228,7 +228,7 @@ Partial Public Class Form1
             ' a link to code on GitHub or GitLab is offered for download, any other text is pasted by the editor
             Dim clipboardText As String = Clipboard.GetText(TextDataFormat.Text)
             Dim location As RemoteLocation = Nothing
-            If Me.IsWholeSnippetPaste(Me.ConversionInput, clipboardText) AndAlso RemoteSources.TryParse(clipboardText, location) Then
+            If Me.IsLinkPasteTarget(Me.ConversionInput, clipboardText) AndAlso RemoteSources.TryParse(clipboardText, location) Then
                 Me.BeginInvoke(Async Sub()
                                    If Not Await Me.OfferRemoteLinkAsync(clipboardText).ConfigureAwait(True) Then
                                        Me.ConversionInput.Paste(DataFormats.GetFormat(DataFormats.Text))
@@ -501,6 +501,13 @@ Partial Public Class Form1
     End Function
 
     ''' <summary>
+    ''' A link is offered for download whenever it is pasted into the C# pane, whatever is in the pane: the link is not code to put among the code.
+    ''' </summary>
+    Private Function IsLinkPasteTarget(target As RichTextBox, pastedText As String) As Boolean
+        Return target Is Me.ConversionInput AndAlso Not String.IsNullOrWhiteSpace(pastedText)
+    End Function
+
+    ''' <summary>
     ''' Converts the snippet in the C# pane and puts the Visual Basic result on the clipboard, as Ctrl+S followed by Ctrl+C would.
     ''' </summary>
     Private Async Function ConvertSnippetAndCopyResultAsync(Optional isFile As Boolean = False) As Task
@@ -741,7 +748,7 @@ Partial Public Class Form1
     Private Async Sub MenuEditPaste_Click(sender As Object, e As EventArgs) Handles MenuEditPaste.Click
         If Me.CurrentBuffer IsNot Nothing Then
             Dim isWholeSnippet As Boolean = Me.IsWholeSnippetPaste(Me.CurrentBuffer, Clipboard.GetText(TextDataFormat.Text))
-            If isWholeSnippet AndAlso Await Me.OfferRemoteLinkAsync(Clipboard.GetText(TextDataFormat.Text)).ConfigureAwait(True) Then
+            If Me.IsLinkPasteTarget(Me.CurrentBuffer, Clipboard.GetText(TextDataFormat.Text)) AndAlso Await Me.OfferRemoteLinkAsync(Clipboard.GetText(TextDataFormat.Text)).ConfigureAwait(True) Then
                 Exit Sub
             End If
             _inColorize = True
@@ -943,6 +950,11 @@ Partial Public Class Form1
         If answer <> MsgBoxResult.Yes Then
             Return False
         End If
+        ' what was in the editors, and the lists of the last conversion, are not what the link is converted into
+        Me.ConversionInput.Clear()
+        Me.ConversionOutput.Clear()
+        Me.ErrorListListBox.Items.Clear()
+        Me.FileListListBox.Items.Clear()
         Await Me.DownloadAndConvertAsync(location).ConfigureAwait(True)
         Return True
     End Function
@@ -950,13 +962,22 @@ Partial Public Class Form1
     Private Async Function DownloadAndConvertAsync(location As RemoteLocation) As Task
         Dim stage As String = Path.Combine(Path.GetTempPath(), "CSharpToVB", Guid.NewGuid().ToString("N"))
         Dim name As String = RemoteFolderName(location)
+        ' a folder of GitHub is put where it is in the repository (below a folder of the stage), so that the Directory.Packages.props of the
+        ' folders above it can be put above it too and the projects find the versions of their packages
         Dim downloadFolder As String = Path.Combine(stage, name)
+        Dim ancestorLimit As String = Nothing
+        If location.Host = RemoteHost.GitHub AndAlso Not location.IsFile AndAlso location.RefAndPath.Count > 1 Then
+            Dim invalid As Char() = Path.GetInvalidFileNameChars()
+            Dim segments As String() = location.RefAndPath.Skip(1).Select(Function(segment As String) New String(segment.Select(Function(c As Char) If(invalid.Contains(c), "_"c, c)).ToArray())).ToArray()
+            downloadFolder = Path.Combine({stage, "repo"}.Concat(segments).ToArray())
+            ancestorLimit = stage
+        End If
         Dim result As RemoteDownloadResult = Nothing
         SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
         Try
             Me.ProgressPanel1.Title = $"Downloading {location.DisplayName}"
             Dim progress As New Progress(Of String)(Sub(message As String) Me.ProgressPanel1.SetStatus(message))
-            result = Await New RemoteSources(s_remoteClient).DownloadAsync(location, downloadFolder, _cancellationTokenSource.Token, progress).ConfigureAwait(True)
+            result = Await New RemoteSources(s_remoteClient).DownloadAsync(location, downloadFolder, _cancellationTokenSource.Token, progress, ancestorLimit).ConfigureAwait(True)
         Catch ex As RemoteSourceException
             DeleteStage(stage)
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=False)
@@ -1099,7 +1120,7 @@ Partial Public Class Form1
             ' dropped text is treated as a paste: the editor takes it and, when it is a whole snippet, it is converted and copied
             Dim droppedText As String = TryCast(e.Data.GetData(DataFormats.UnicodeText), String)
             Dim droppedLocation As RemoteLocation = Nothing
-            If Me.IsWholeSnippetPaste(Me.ConversionInput, droppedText) AndAlso RemoteSources.TryParse(droppedText, droppedLocation) Then
+            If Me.IsLinkPasteTarget(Me.ConversionInput, droppedText) AndAlso RemoteSources.TryParse(droppedText, droppedLocation) Then
                 If Await Me.OfferRemoteLinkAsync(droppedText).ConfigureAwait(True) Then
                     ' the editor has taken the text of the link by now, it is not code
                     Await Task.Delay(150)
@@ -1391,6 +1412,9 @@ Partial Public Class Form1
                 .Padding = New Padding(0, 0, 10, 0)
             End With
         Next
+        ' both sides start with the color the colorizing gives them, or the side that was colorized first is darker than the other
+        Me.ConversionInput.BackColor = theme.Background
+        Me.ConversionOutput.BackColor = theme.Background
         Me.ConversionInput.HighlightCurrentLine = True
         Me.ConversionInput.LeftPadding = 8
         Me.ConversionOutput.HighlightCurrentLine = True

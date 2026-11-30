@@ -8,7 +8,7 @@ Imports VB = Microsoft.CodeAnalysis.VisualBasic
 
 Public Module ParseUtilities
 
-    Private Function GetCSharpParseOptions(csPreprocessorSymbols As List(Of String)) As CS.CSharpParseOptions
+    Public Function GetCSharpParseOptions(csPreprocessorSymbols As List(Of String)) As CS.CSharpParseOptions
         Return New CS.CSharpParseOptions(CS.LanguageVersion.Latest,
                                          DocumentationMode.Parse,
                                          SourceCodeKind.Script,
@@ -36,6 +36,18 @@ Public Module ParseUtilities
                                                                               csPreprocessorSymbols))
         End If
         Return tree
+    End Function
+
+    ''' <summary>
+    ''' A file of a project is parsed as a regular file, as a script its types would be nested in the script class and could not be
+    ''' merged with the parts of them in the other files.
+    ''' </summary>
+    Public Function ParseCSharpFileOfProject(sourceText As String, csPreprocessorSymbols As List(Of String)) As SyntaxTree
+        Return CS.SyntaxFactory.ParseSyntaxTree(Text.SourceText.From(sourceText),
+                                                New CS.CSharpParseOptions(CS.LanguageVersion.Latest,
+                                                                          DocumentationMode.Parse,
+                                                                          SourceCodeKind.Regular,
+                                                                          csPreprocessorSymbols))
     End Function
 
     Public Function ParseCSharpSource(sourceText As String, csPreprocessorSymbols As List(Of String)) As SyntaxTree
