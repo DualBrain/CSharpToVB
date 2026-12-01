@@ -100,6 +100,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If TypeOf candidate Is CSS.ForEachStatementSyntax Then
                         scope = candidate
                     End If
+                    If TypeOf candidate Is CSS.VariableDeclaratorSyntax AndAlso TypeOf candidate.Parent?.Parent Is CSS.ForStatementSyntax AndAlso candidate.Parent.Parent.Parent IsNot Nothing Then
+                        ' a for that VB writes as a While declares its variable in the block around it, where a lambda before the loop sees it
+                        scope = candidate.Parent.Parent.Parent
+                    End If
                     If scope IsNot Nothing AndAlso scope.Span.Start <= owner.Span.Start AndAlso scope.Span.End >= owner.Span.End Then
                         clash = True
                         Exit For

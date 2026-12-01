@@ -277,6 +277,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ' an expression tree is made from a lambda of one line, the line end after the body belongs to what follows it
                             Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineFunctionLambdaExpression, lambdaHeader.WithAsClause(Nothing), WithoutLineEndAtTheEnd(DirectCast(body, ExpressionSyntax))).WithConvertedTriviaFrom(node)
                         End If
+                        If Not isFunction AndAlso TypeOf body Is ExpressionSyntax AndAlso TypeOf cSharpNode Is CSS.ExpressionSyntax AndAlso Me.IsExpressionTreeLambda(node) AndAlso Not WithoutLineEndAtTheEnd(DirectCast(body, ExpressionSyntax)).ToFullString.Contains(vbCrLf, StringComparison.OrdinalIgnoreCase) Then
+                            ' an expression tree is made from a lambda of one line, a Sub that calls a method is one (the line end after the call belongs to what follows it)
+                            Dim callBody As ExpressionSyntax = WithoutLineEndAtTheEnd(DirectCast(body, ExpressionSyntax))
+                            Dim callStatement As VB.VisualBasicSyntaxNode = If(callBody.GetFirstToken.IsKind(VB.SyntaxKind.OpenParenToken, VB.SyntaxKind.NewKeyword), DirectCast(Factory.CallStatement(callBody.WithoutLeadingTrivia.WithLeadingTrivia(SpaceTrivia)), VB.VisualBasicSyntaxNode), DirectCast(callBody, VB.VisualBasicSyntaxNode))
+                            Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineSubLambdaExpression, lambdaHeader.WithAsClause(Nothing), callStatement).WithConvertedTriviaFrom(node)
+                        End If
                         If body.ToFullString.Contains(vbCrLf, StringComparison.OrdinalIgnoreCase) Then
                             If TypeOf body Is StatementSyntax Then
                                 statements = Factory.SingletonList(CType(body, StatementSyntax))
@@ -3445,6 +3451,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim convertedToDelegate As Boolean = usedType Is Nothing OrElse usedType.TypeKind = TypeKind.Delegate OrElse usedType.TypeKind = TypeKind.Error
                 Dim usedAsDelegate As Boolean = convertedToDelegate AndAlso (TypeOf node.Parent Is CSS.ArgumentSyntax OrElse TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse
                                                                               TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax OrElse TypeOf node.Parent Is CSS.ConditionalExpressionSyntax)
+                ' x => x.Method: the body of a lambda that returns a delegate
+                Dim isLambdaBody As Boolean = convertedToDelegate AndAlso usedType IsNot Nothing AndAlso usedType.TypeKind = TypeKind.Delegate AndAlso TypeOf node.Parent Is CSS.AnonymousFunctionExpressionSyntax AndAlso DirectCast(node.Parent, CSS.AnonymousFunctionExpressionSyntax).Body Is node
+                If isLambdaBody AndAlso TypeOf converted Is ExpressionSyntax AndAlso IsMethodGroupSymbol(_semanticModel.GetSymbolInfo(node)) Then
+                    Return Factory.ParseExpression($"New {usedType.ConvertToType.WithoutTrivia}(AddressOf {DirectCast(converted, ExpressionSyntax).WithoutTrivia})").WithConvertedTriviaFrom(node)
+                End If
                 If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse assignedMethodGroup OrElse usedAsDelegate) AndAlso TypeOf converted Is ExpressionSyntax AndAlso
                    IsMethodGroupSymbol(_semanticModel.GetSymbolInfo(node)) Then
                     Dim addressOfMethod As ExpressionSyntax = Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)

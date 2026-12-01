@@ -407,6 +407,57 @@ public class C {
         End Sub
 
         <Fact>
+        Public Shared Sub ExpressionTreeOfAnActionWithAnExpressionBodyIsOneLine()
+            Dim converted As String = Convert("using System;
+using System.Linq.Expressions;
+public class C {
+    public void Set(string k, int v) { }
+    static MemberInfo2 Get<T>(Expression<T> e) { return null; }
+    class MemberInfo2 { }
+    static MemberInfo2 f =
+        Get<Action<C, string, int>>(
+            (x, k, v) => x.Set(k, v)
+        );
+}")
+            Assert.Contains("Sub(x, k, v) x.[Set](k, v)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LambdaParameterNamedLikeTheVariableOfALaterForLoopIsRenamed()
+            Dim converted As String = Convert("using System.Linq;
+public class C {
+    void M(int n) {
+        var q = Enumerable.Range(0, n).Select(i => i * 2).ToList();
+        bool ok = true;
+        for (int i = 0; i < n && ok; i++)
+            ok &= i == q[i];
+    }
+}")
+            Assert.DoesNotContain("Function(i)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MemberNamedLikeALambdaParameterKeepsItsName()
+            Dim converted As String = Convert("using System;
+using System.Linq.Expressions;
+namespace TEST {
+    public class X { }
+    public class C4 { public int bar(int a, int b) => 0; public int bar(int a, string b) => 0; }
+    public class C6<T> { public T x; }
+}
+namespace Other {
+    public class K {
+        static Type t = typeof(TEST.X);
+        void M() {
+            Expression<Func<TEST.C6<int>, int>> e = x => x.x;
+            Expression<Func<TEST.C4, Func<int, int, int>>> g = x => x.bar;
+        }
+    }
+}")
+            Assert.True(converted.Contains("Function(x1) x1.x", StringComparison.Ordinal) AndAlso Not converted.Contains("x1.x1", StringComparison.Ordinal) AndAlso converted.Contains("AddressOf x1.bar", StringComparison.Ordinal), converted)
+        End Sub
+
+        <Fact>
         Public Shared Sub HoistedLocalFunctionInAModuleIsNotShared()
             Dim converted As String = Convert("static class U
 {

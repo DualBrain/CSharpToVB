@@ -348,6 +348,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.GetSymbolTableEntry(csIdentifier, baseIdent, node, isQualifiedNameOrTypeName, isField).IdentToken
             End Function
 
+
+            ''' <summary>The names that the fields of this file were declared with, which is the name of every use of the field.</summary>
+            Friend ReadOnly _declaredFieldNames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
+
+            Private Sub RecordDeclaredFieldName(csIdentifier As SyntaxToken, vbIdentifier As SyntaxToken)
+                Dim declarator As CSS.VariableDeclaratorSyntax = TryCast(csIdentifier.Parent, CSS.VariableDeclaratorSyntax)
+                If declarator Is Nothing OrElse Not TypeOf declarator.Parent?.Parent Is CSS.FieldDeclarationSyntax OrElse declarator.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return
+                End If
+                Dim declared As ISymbol = _semanticModel.GetDeclaredSymbol(declarator)
+                If declared IsNot Nothing Then
+                    _declaredFieldNames(declared.OriginalDefinition) = vbIdentifier.ValueText
+                End If
+            End Sub
+
             ''' <summary>
             ''' A field or property of a type of this file, declared or used by its simple name.
             ''' </summary>
@@ -382,6 +397,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
                     field = TryCast(_semanticModel.GetSymbolInfo(idParent).Symbol, IFieldSymbol)
                 End If
+                ' a field of a constructed type (C6<int>.x) is the field of the type that is declared
+                field = field?.OriginalDefinition
                 If field Is Nothing OrElse field.IsImplicitlyDeclared OrElse field.ContainingType Is Nothing OrElse field.ContainingType.IsTupleType OrElse Not field.DeclaringSyntaxReferences.Any Then
                     Return False
                 End If
@@ -416,6 +433,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
                     member = _semanticModel.GetSymbolInfo(idParent).Symbol
                 End If
+                ' a member of a constructed type (C6<int>.x) is the member of the type that is declared
+                member = member?.OriginalDefinition
                 If member Is Nothing OrElse member.ContainingType Is Nothing OrElse Not member.DeclaringSyntaxReferences.Any() Then
                     Return False
                 End If
@@ -442,6 +461,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
                     symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
                 End If
+                symbol = symbol?.OriginalDefinition
                 If symbol Is Nothing OrElse Not IsFieldPropertyOrMethod(symbol) OrElse symbol.IsImplicitlyDeclared OrElse Not symbol.DeclaringSyntaxReferences.Any Then
                     Return False
                 End If
@@ -803,6 +823,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <param name="isTypeName"></param>
             ''' <returns></returns>
             Public Function GenerateSafeVbToken(id As SyntaxToken, node As CS.CSharpSyntaxNode, isQualifiedName As Boolean, isTypeName As Boolean) As SyntaxToken
+                Dim identifierToken As SyntaxToken = Me.GenerateSafeVbTokenCore(id, node, isQualifiedName, isTypeName)
+                Me.RecordDeclaredFieldName(id, identifierToken)
+                Return identifierToken
+            End Function
+
+            Private Function GenerateSafeVbTokenCore(id As SyntaxToken, node As CS.CSharpSyntaxNode, isQualifiedName As Boolean, isTypeName As Boolean) As SyntaxToken
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
                 End If
@@ -1342,6 +1368,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node).ValueText & "Event").WithConvertedTriviaFrom(node)
                 End If
 
+                Dim declaredFieldAccess As CSS.MemberAccessExpressionSyntax = TryCast(node.Parent, CSS.MemberAccessExpressionSyntax)
+                If declaredFieldAccess IsNot Nothing AndAlso declaredFieldAccess.Name Is node Then
+                    ' obj.name is a field that was declared in this file with the name that its declaration was given
+                    If node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso _declaredFieldNames.Count > 0 Then
+                        Dim usedField As IFieldSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IFieldSymbol)
+                        Dim declaredName As String = Nothing
+                        If usedField IsNot Nothing AndAlso _declaredFieldNames.TryGetValue(usedField.OriginalDefinition, declaredName) AndAlso Not _globalSymbols.Contains(declaredName, compareTypeOnly:=True, StringComparison.Ordinal) Then
+                            Return Factory.IdentifierName(Factory.Identifier(declaredName).WithConvertedTriviaFrom(node.Identifier))
+                        End If
+                    End If
+                End If
                 Dim originalNameParent As SyntaxNode = node.Parent
                 If TypeOf originalNameParent Is CSS.MemberAccessExpressionSyntax OrElse
                    TypeOf originalNameParent Is CSS.MemberBindingExpressionSyntax OrElse
