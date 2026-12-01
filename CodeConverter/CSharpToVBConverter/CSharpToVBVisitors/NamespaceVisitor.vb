@@ -699,6 +699,33 @@ End Function
                 Return result
             End Function
 
+            ''' <summary>
+            ''' True if a type nested in the class has the name of a type that is seen from where the class is, and the class has no extension methods that need a Module.
+            ''' </summary>
+            Private Function NestedTypeHidesAnotherType(node As CSS.ClassDeclarationSyntax) As Boolean
+                If Not Me.IsRewriterOn(RewriterOptions.NestedTypeNameClash) Then
+                    Return False
+                End If
+                If node.DescendantNodes().OfType(Of CSS.ParameterSyntax).Any(Function(prm As CSS.ParameterSyntax) prm.Modifiers.Any(CS.SyntaxKind.ThisKeyword)) OrElse
+                   node.Members.Any(Function(m As CSS.MemberDeclarationSyntax) m.Kind.ToString.Contains("Extension", StringComparison.Ordinal)) Then
+                    Return False
+                End If
+                For Each nested As CSS.MemberDeclarationSyntax In node.Members
+                    Dim name As String = TryCast(nested, CSS.BaseTypeDeclarationSyntax)?.Identifier.ValueText
+                    If name Is Nothing AndAlso TypeOf nested Is CSS.DelegateDeclarationSyntax Then
+                        name = DirectCast(nested, CSS.DelegateDeclarationSyntax).Identifier.ValueText
+                    End If
+                    If name Is Nothing Then
+                        Continue For
+                    End If
+                    Dim declared As ISymbol = _semanticModel.GetDeclaredSymbol(nested)
+                    If _semanticModel.LookupNamespacesAndTypes(node.SpanStart, name:=name).Any(Function(found As ISymbol) Not SymbolEqualityComparer.Default.Equals(found, declared)) Then
+                        Return True
+                    End If
+                Next
+                Return False
+            End Function
+
             Public Overrides Function VisitClassDeclaration(node As CSS.ClassDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 Dim saveUsedIdentifiers As Dictionary(Of String, SymbolTableEntry) = _usedIdentifiers
                 SyncLock _originalRequest.UsedStacks
@@ -712,6 +739,10 @@ End Function
                     If Not isStaticClass AndAlso node.Modifiers.Contains(CS.SyntaxKind.PartialKeyword) AndAlso _semanticModel.SyntaxTree Is node.SyntaxTree Then
                         Dim declared As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), INamedTypeSymbol)
                         isStaticClass = declared IsNot Nothing AndAlso declared.IsStatic
+                    End If
+                    ' a type nested in a Module can be named from the whole namespace of it (a nested String hides System.String), so a static class that has nested types stays a class
+                    If isStaticClass AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Me.NestedTypeHidesAnotherType(node) Then
+                        isStaticClass = False
                     End If
                     _isModuleStack.Push(isStaticClass And node.TypeParameterList Is Nothing And Not TypeOf node.Parent Is CSS.TypeDeclarationSyntax)
                     If _originalRequest.ImplementedMembers.Any Then
@@ -1310,6 +1341,8 @@ End Function
                 End If
                 Dim movedTrailingTrivia As SyntaxTriviaList
                 Me.ConvertBaseList(node, [inherits], [implements], movedTrailingTrivia, _originalRequest.ImplementedMembers)
+                ' a structure in a Module is not one, its members stay Shared
+                _isModuleStack.Push(False)
                 Dim members As New List(Of VBS.StatementSyntax)
                 members.AddRange(Me.BuildPrimaryConstructorMembers(node))
                 For Each m As CSS.MemberDeclarationSyntax In node.Members
@@ -1383,7 +1416,49 @@ End Function
                 If errorModifiers.Any Then
                     structureBlock = structureBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO TASK: VB has no direct equivalent to C# {String.Join(" or ", errorModifiers)} Structure"))
                 End If
+                _isModuleStack.Pop()
                 Return structureBlock
+            End Function
+
+            ''' <summary>The name of a type with its namespaces and containing types, and the type arguments in VB form. Nothing for a type that is not a plain named type.</summary>
+            Private Shared Function QualifiedVbTypeName(type As INamedTypeSymbol, spansAreShims As Boolean) As String
+                If type.IsTupleType OrElse type.SpecialType = SpecialType.System_Nullable_T OrElse type.IsAnonymousType Then
+                    Return Nothing
+                End If
+                Dim prefix As String
+                If spansAreShims AndAlso type.ContainingNamespace?.ToDisplayString() = "System" AndAlso (type.Name = "Span" OrElse type.Name = "ReadOnlySpan") AndAlso type.TypeArguments.Length = 1 Then
+                    ' the Span of the project is the one that is written beside the converted code, in the root namespace, which an Imports reads first
+                    prefix = ""
+                ElseIf type.ContainingType IsNot Nothing Then
+                    prefix = QualifiedVbTypeName(type.ContainingType, spansAreShims)
+                    If prefix Is Nothing Then
+                        Return Nothing
+                    End If
+                ElseIf type.ContainingNamespace IsNot Nothing AndAlso Not type.ContainingNamespace.IsGlobalNamespace Then
+                    prefix = type.ContainingNamespace.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)
+                Else
+                    prefix = ""
+                End If
+                Dim name As String = type.Name
+                If VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(name)) Then
+                    name = $"[{name}]"
+                End If
+                If type.IsGenericType AndAlso type.TypeArguments.Length > 0 Then
+                    Dim arguments As New List(Of String)
+                    For Each argument As ITypeSymbol In type.TypeArguments
+                        Dim named As INamedTypeSymbol = TryCast(argument, INamedTypeSymbol)
+                        If named Is Nothing Then
+                            Return Nothing
+                        End If
+                        Dim argumentText As String = QualifiedVbTypeName(named, spansAreShims)
+                        If argumentText Is Nothing Then
+                            Return Nothing
+                        End If
+                        arguments.Add(argumentText)
+                    Next
+                    name &= $"(Of {String.Join(", ", arguments)})"
+                End If
+                Return If(prefix.Length = 0, name, $"{prefix}.{name}")
             End Function
 
             Public Overrides Function VisitUsingDirective(node As CSS.UsingDirectiveSyntax) As VB.VisualBasicSyntaxNode
@@ -1411,6 +1486,14 @@ End Function
                     [alias] = Factory.ImportAliasClause(identifier)
                 End If
                 importsName = DirectCast(node.Name.Accept(Me), VBS.NameSyntax)
+                If node.Alias IsNot Nothing AndAlso Me.IsRewriterOn(RewriterOptions.UsingAliasQualification) AndAlso (TypeOf node.Parent Is CSS.BaseNamespaceDeclarationSyntax OrElse _originalRequest.IsProjectConversion) Then
+                    ' the alias is written above the namespace in VB, where the names of the namespace are not seen
+                    Dim aliasedType As INamedTypeSymbol = TryCast(_semanticModel.GetSymbolInfo(node.NamespaceOrType).Symbol, INamedTypeSymbol)
+                    Dim qualified As String = If(aliasedType Is Nothing OrElse aliasedType.TypeKind = TypeKind.Error, Nothing, QualifiedVbTypeName(aliasedType, _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim)))
+                    If qualified IsNot Nothing Then
+                        importsName = Factory.ParseName(qualified)
+                    End If
+                End If
                 Dim importsNameString As String = importsName.ToString
                 If [alias] Is Nothing AndAlso importsNameString.StartsWith("Global.", StringComparison.OrdinalIgnoreCase) Then
                     ' using global::System.Text: Imports starts from the root already

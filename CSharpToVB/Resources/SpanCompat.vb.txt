@@ -1,0 +1,817 @@
+﻿' Written by the C# to Visual Basic converter.
+'
+' Visual Basic can't use Span(Of T) and ReadOnlySpan(Of T): they are ref structures, which the compiler rejects (BC30668).
+' The two types below have the same names and the same members for everyday use, over an array, an offset and a length. They are
+' declared in the global namespace, so the names written in the converted code find them before the ones of System.
+' What they can't do: they are not limited to the stack, a slice of one that was made from memory the program does not own
+' (stackalloc, native memory) is a copy, and an element is read and written through the indexer, not through a reference.
+
+Option Strict Off
+Option Explicit On
+Option Infer On
+
+Imports System.Collections
+Imports System.Collections.Generic
+Imports System.Runtime.CompilerServices
+
+Public Structure Span(Of T)
+    Implements IEnumerable(Of T)
+
+    Friend ReadOnly _array As T()
+    Friend ReadOnly _start As Integer
+    Private ReadOnly _length As Integer
+
+    Public Sub New(array As T())
+        If array Is Nothing Then
+            _array = Nothing
+            _start = 0
+            _length = 0
+        Else
+            _array = array
+            _start = 0
+            _length = array.Length
+        End If
+    End Sub
+
+    Public Sub New(array As T(), start As Integer, length As Integer)
+        If array Is Nothing Then
+            If start <> 0 OrElse length <> 0 Then
+                Throw New ArgumentOutOfRangeException(NameOf(start))
+            End If
+            _array = Nothing
+            _start = 0
+            _length = 0
+            Return
+        End If
+        If start < 0 OrElse start > array.Length Then
+            Throw New ArgumentOutOfRangeException(NameOf(start))
+        End If
+        If length < 0 OrElse length > array.Length - start Then
+            Throw New ArgumentOutOfRangeException(NameOf(length))
+        End If
+        _array = array
+        _start = start
+        _length = length
+    End Sub
+
+    Public ReadOnly Property Length As Integer
+        Get
+            Return _length
+        End Get
+    End Property
+
+    Public ReadOnly Property IsDefault As Boolean
+        Get
+            Return _array Is Nothing
+        End Get
+    End Property
+
+    Public ReadOnly Property IsEmpty As Boolean
+        Get
+            Return _length = 0
+        End Get
+    End Property
+
+    Public Shared ReadOnly Property Empty As Span(Of T)
+        Get
+            Return Nothing
+        End Get
+    End Property
+
+    Default Public Property Item(index As Integer) As T
+        Get
+            If CUInt(index) >= CUInt(_length) Then
+                Throw New IndexOutOfRangeException()
+            End If
+            Return _array(_start + index)
+        End Get
+        Set(value As T)
+            If CUInt(index) >= CUInt(_length) Then
+                Throw New IndexOutOfRangeException()
+            End If
+            _array(_start + index) = value
+        End Set
+    End Property
+
+    Public Function Slice(start As Integer) As Span(Of T)
+        If CUInt(start) > CUInt(_length) Then
+            Throw New ArgumentOutOfRangeException(NameOf(start))
+        End If
+        Return New Span(Of T)(_array, _start + start, _length - start)
+    End Function
+
+    Public Function Slice(start As Integer, length As Integer) As Span(Of T)
+        If CUInt(start) > CUInt(_length) OrElse CUInt(length) > CUInt(_length - start) Then
+            Throw New ArgumentOutOfRangeException(NameOf(start))
+        End If
+        Return New Span(Of T)(_array, _start + start, length)
+    End Function
+
+    Public Sub Clear()
+        If _length > 0 Then
+            Array.Clear(_array, _start, _length)
+        End If
+    End Sub
+
+    Public Sub Fill(value As T)
+        For index As Integer = 0 To _length - 1
+            _array(_start + index) = value
+        Next
+    End Sub
+
+    Public Sub CopyTo(destination As Span(Of T))
+        If _length > destination._length Then
+            Throw New ArgumentException("The destination is shorter than the source.", NameOf(destination))
+        End If
+        If _length > 0 Then
+            Array.Copy(_array, _start, destination._array, destination._start, _length)
+        End If
+    End Sub
+
+    Public Function TryCopyTo(destination As Span(Of T)) As Boolean
+        If _length > destination._length Then
+            Return False
+        End If
+        CopyTo(destination)
+        Return True
+    End Function
+
+    Public Function Overlaps(other As ReadOnlySpan(Of T)) As Boolean
+        Return _array IsNot Nothing AndAlso _array Is other._array AndAlso _length > 0 AndAlso other.Length > 0 AndAlso _start < other._start + other.Length AndAlso other._start < _start + _length
+    End Function
+
+    Public Function ToArray() As T()
+        Dim result(_length - 1) As T
+        If _length > 0 Then
+            Array.Copy(_array, _start, result, 0, _length)
+        End If
+        Return result
+    End Function
+
+    Public Shared Widening Operator CType(array As T()) As Span(Of T)
+        Return New Span(Of T)(array)
+    End Operator
+
+    Public Shared Widening Operator CType(segment As ArraySegment(Of T)) As Span(Of T)
+        Return New Span(Of T)(segment.Array, segment.Offset, segment.Count)
+    End Operator
+
+    ''' <summary>What a method that takes an array gets: a copy, a change made to it is not seen in the span.</summary>
+    Public Shared Narrowing Operator CType(span As Span(Of T)) As T()
+        Return span.ToArray()
+    End Operator
+
+    Public Shared Widening Operator CType(span As Span(Of T)) As ReadOnlySpan(Of T)
+        Return New ReadOnlySpan(Of T)(span._array, span._start, span._length)
+    End Operator
+
+    Public Shared Operator =(left As Span(Of T), right As Span(Of T)) As Boolean
+        Return left._length = right._length AndAlso left._start = right._start AndAlso ReferenceEquals(left._array, right._array)
+    End Operator
+
+    Public Shared Operator <>(left As Span(Of T), right As Span(Of T)) As Boolean
+        Return Not (left = right)
+    End Operator
+
+    Public Overrides Function Equals(obj As Object) As Boolean
+        Throw New NotSupportedException("Equals is not supported on a span, use SequenceEqual.")
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Throw New NotSupportedException("GetHashCode is not supported on a span.")
+    End Function
+
+    Public Overrides Function ToString() As String
+        If GetType(T) Is GetType(Char) AndAlso _array IsNot Nothing Then
+            Return New String(CType(CObj(_array), Char()), _start, _length)
+        End If
+        Return $"System.Span<{GetType(T).Name}>[{_length}]"
+    End Function
+
+    Public Function GetEnumerator() As IEnumerator(Of T) Implements IEnumerable(Of T).GetEnumerator
+        Return New SpanEnumerator(Of T)(_array, _start, _length)
+    End Function
+
+    Private Function GetEnumeratorNonGeneric() As IEnumerator Implements IEnumerable.GetEnumerator
+        Return GetEnumerator()
+    End Function
+
+End Structure
+
+Public Structure ReadOnlySpan(Of T)
+    Implements IEnumerable(Of T)
+
+    Friend ReadOnly _array As T()
+    Friend ReadOnly _start As Integer
+    Private ReadOnly _length As Integer
+
+    Public Sub New(array As T())
+        If array Is Nothing Then
+            _array = Nothing
+            _start = 0
+            _length = 0
+        Else
+            _array = array
+            _start = 0
+            _length = array.Length
+        End If
+    End Sub
+
+    Public Sub New(array As T(), start As Integer, length As Integer)
+        If array Is Nothing Then
+            If start <> 0 OrElse length <> 0 Then
+                Throw New ArgumentOutOfRangeException(NameOf(start))
+            End If
+            _array = Nothing
+            _start = 0
+            _length = 0
+            Return
+        End If
+        If start < 0 OrElse start > array.Length Then
+            Throw New ArgumentOutOfRangeException(NameOf(start))
+        End If
+        If length < 0 OrElse length > array.Length - start Then
+            Throw New ArgumentOutOfRangeException(NameOf(length))
+        End If
+        _array = array
+        _start = start
+        _length = length
+    End Sub
+
+    Public ReadOnly Property Length As Integer
+        Get
+            Return _length
+        End Get
+    End Property
+
+    Public ReadOnly Property IsDefault As Boolean
+        Get
+            Return _array Is Nothing
+        End Get
+    End Property
+
+    Public ReadOnly Property IsEmpty As Boolean
+        Get
+            Return _length = 0
+        End Get
+    End Property
+
+    Public Shared ReadOnly Property Empty As ReadOnlySpan(Of T)
+        Get
+            Return Nothing
+        End Get
+    End Property
+
+    Default Public ReadOnly Property Item(index As Integer) As T
+        Get
+            If CUInt(index) >= CUInt(_length) Then
+                Throw New IndexOutOfRangeException()
+            End If
+            Return _array(_start + index)
+        End Get
+    End Property
+
+    Public Function Slice(start As Integer) As ReadOnlySpan(Of T)
+        If CUInt(start) > CUInt(_length) Then
+            Throw New ArgumentOutOfRangeException(NameOf(start))
+        End If
+        Return New ReadOnlySpan(Of T)(_array, _start + start, _length - start)
+    End Function
+
+    Public Function Slice(start As Integer, length As Integer) As ReadOnlySpan(Of T)
+        If CUInt(start) > CUInt(_length) OrElse CUInt(length) > CUInt(_length - start) Then
+            Throw New ArgumentOutOfRangeException(NameOf(start))
+        End If
+        Return New ReadOnlySpan(Of T)(_array, _start + start, length)
+    End Function
+
+    Public Sub CopyTo(destination As Span(Of T))
+        If _length > destination.Length Then
+            Throw New ArgumentException("The destination is shorter than the source.", NameOf(destination))
+        End If
+        For index As Integer = 0 To _length - 1
+            destination(index) = _array(_start + index)
+        Next
+    End Sub
+
+    Public Function TryCopyTo(destination As Span(Of T)) As Boolean
+        If _length > destination.Length Then
+            Return False
+        End If
+        CopyTo(destination)
+        Return True
+    End Function
+
+    Public Function Overlaps(other As ReadOnlySpan(Of T)) As Boolean
+        Return _array IsNot Nothing AndAlso _array Is other._array AndAlso _length > 0 AndAlso other.Length > 0 AndAlso _start < other._start + other.Length AndAlso other._start < _start + _length
+    End Function
+
+    Public Function ToArray() As T()
+        Dim result(_length - 1) As T
+        If _length > 0 Then
+            Array.Copy(_array, _start, result, 0, _length)
+        End If
+        Return result
+    End Function
+
+    ''' <summary>What a method that takes an array gets: a copy.</summary>
+    Public Shared Narrowing Operator CType(span As ReadOnlySpan(Of T)) As T()
+        Return span.ToArray()
+    End Operator
+
+    Public Shared Widening Operator CType(array As T()) As ReadOnlySpan(Of T)
+        Return New ReadOnlySpan(Of T)(array)
+    End Operator
+
+    Public Shared Widening Operator CType(segment As ArraySegment(Of T)) As ReadOnlySpan(Of T)
+        Return New ReadOnlySpan(Of T)(segment.Array, segment.Offset, segment.Count)
+    End Operator
+
+    Public Shared Operator =(left As ReadOnlySpan(Of T), right As ReadOnlySpan(Of T)) As Boolean
+        Return left._length = right._length AndAlso left._start = right._start AndAlso ReferenceEquals(left._array, right._array)
+    End Operator
+
+    Public Shared Operator <>(left As ReadOnlySpan(Of T), right As ReadOnlySpan(Of T)) As Boolean
+        Return Not (left = right)
+    End Operator
+
+    Public Overrides Function Equals(obj As Object) As Boolean
+        Throw New NotSupportedException("Equals is not supported on a span, use SequenceEqual.")
+    End Function
+
+    Public Overrides Function GetHashCode() As Integer
+        Throw New NotSupportedException("GetHashCode is not supported on a span.")
+    End Function
+
+    Public Overrides Function ToString() As String
+        If GetType(T) Is GetType(Char) AndAlso _array IsNot Nothing Then
+            Return New String(CType(CObj(_array), Char()), _start, _length)
+        End If
+        Return $"System.ReadOnlySpan<{GetType(T).Name}>[{_length}]"
+    End Function
+
+    Public Function GetEnumerator() As IEnumerator(Of T) Implements IEnumerable(Of T).GetEnumerator
+        Return New SpanEnumerator(Of T)(_array, _start, _length)
+    End Function
+
+    Private Function GetEnumeratorNonGeneric() As IEnumerator Implements IEnumerable.GetEnumerator
+        Return GetEnumerator()
+    End Function
+
+End Structure
+
+Friend NotInheritable Class SpanEnumerator(Of T)
+    Implements IEnumerator(Of T)
+
+    Private ReadOnly _array As T()
+    Private ReadOnly _start As Integer
+    Private ReadOnly _length As Integer
+    Private _index As Integer = -1
+
+    Friend Sub New(array As T(), start As Integer, length As Integer)
+        _array = array
+        _start = start
+        _length = length
+    End Sub
+
+    Public ReadOnly Property Current As T Implements IEnumerator(Of T).Current
+        Get
+            Return _array(_start + _index)
+        End Get
+    End Property
+
+    Private ReadOnly Property CurrentNonGeneric As Object Implements IEnumerator.Current
+        Get
+            Return Current
+        End Get
+    End Property
+
+    Public Function MoveNext() As Boolean Implements IEnumerator.MoveNext
+        If _index + 1 < _length Then
+            _index += 1
+            Return True
+        End If
+        Return False
+    End Function
+
+    Public Sub Reset() Implements IEnumerator.Reset
+        _index = -1
+    End Sub
+
+    Public Sub Dispose() Implements IDisposable.Dispose
+    End Sub
+
+End Class
+
+''' <summary>The extension methods of arrays and strings that make a span, and the ones of spans that compare and search.</summary>
+Public Module SpanCompatExtensions
+
+    <Extension>
+    Public Function AsSpan(Of T)(array As T()) As Span(Of T)
+        Return New Span(Of T)(array)
+    End Function
+
+    <Extension>
+    Public Function AsSpan(Of T)(array As T(), start As Integer) As Span(Of T)
+        Return New Span(Of T)(array, start, array.Length - start)
+    End Function
+
+    <Extension>
+    Public Function AsSpan(Of T)(array As T(), start As Integer, length As Integer) As Span(Of T)
+        Return New Span(Of T)(array, start, length)
+    End Function
+
+    <Extension>
+    Public Function AsSpan(text As String) As ReadOnlySpan(Of Char)
+        If text Is Nothing Then
+            Return Nothing
+        End If
+        Return New ReadOnlySpan(Of Char)(text.ToCharArray())
+    End Function
+
+    <Extension>
+    Public Function AsSpan(text As String, start As Integer) As ReadOnlySpan(Of Char)
+        Return text.AsSpan().Slice(start)
+    End Function
+
+    <Extension>
+    Public Function AsSpan(text As String, start As Integer, length As Integer) As ReadOnlySpan(Of Char)
+        Return text.AsSpan().Slice(start, length)
+    End Function
+
+    <Extension>
+    Public Function SequenceEqual(Of T)(first As ReadOnlySpan(Of T), second As ReadOnlySpan(Of T)) As Boolean
+        If first.Length <> second.Length Then
+            Return False
+        End If
+        Dim comparer As EqualityComparer(Of T) = EqualityComparer(Of T).Default
+        For index As Integer = 0 To first.Length - 1
+            If Not comparer.Equals(first(index), second(index)) Then
+                Return False
+            End If
+        Next
+        Return True
+    End Function
+
+    <Extension>
+    Public Function SequenceEqual(Of T)(first As Span(Of T), second As ReadOnlySpan(Of T)) As Boolean
+        Return CType(first, ReadOnlySpan(Of T)).SequenceEqual(second)
+    End Function
+
+    <Extension>
+    Public Function IndexOf(Of T)(span As ReadOnlySpan(Of T), value As T) As Integer
+        Dim comparer As EqualityComparer(Of T) = EqualityComparer(Of T).Default
+        For index As Integer = 0 To span.Length - 1
+            If comparer.Equals(span(index), value) Then
+                Return index
+            End If
+        Next
+        Return -1
+    End Function
+
+    <Extension>
+    Public Function IndexOf(Of T)(span As Span(Of T), value As T) As Integer
+        Return CType(span, ReadOnlySpan(Of T)).IndexOf(value)
+    End Function
+
+    <Extension>
+    Public Function IndexOfAny(Of T)(span As ReadOnlySpan(Of T), values As ReadOnlySpan(Of T)) As Integer
+        Dim comparer As EqualityComparer(Of T) = EqualityComparer(Of T).Default
+        For index As Integer = 0 To span.Length - 1
+            For valueIndex As Integer = 0 To values.Length - 1
+                If comparer.Equals(span(index), values(valueIndex)) Then
+                    Return index
+                End If
+            Next
+        Next
+        Return -1
+    End Function
+
+    <Extension>
+    Public Function IndexOfAny(Of T)(span As Span(Of T), values As ReadOnlySpan(Of T)) As Integer
+        Return CType(span, ReadOnlySpan(Of T)).IndexOfAny(values)
+    End Function
+
+    <Extension>
+    Public Function IndexOfAny(Of T)(span As ReadOnlySpan(Of T), value0 As T, value1 As T) As Integer
+        Return span.IndexOfAny(New ReadOnlySpan(Of T)({value0, value1}))
+    End Function
+
+    <Extension>
+    Public Function IndexOfAny(Of T)(span As ReadOnlySpan(Of T), value0 As T, value1 As T, value2 As T) As Integer
+        Return span.IndexOfAny(New ReadOnlySpan(Of T)({value0, value1, value2}))
+    End Function
+
+    <Extension>
+    Public Function BinarySearch(Of T)(span As ReadOnlySpan(Of T), value As T) As Integer
+        Dim ordering As Comparer(Of T) = Comparer(Of T).Default
+        Dim low As Integer = 0
+        Dim high As Integer = span.Length - 1
+        Do While low <= high
+            Dim middle As Integer = low + ((high - low) >> 1)
+            Dim order As Integer = ordering.Compare(span(middle), value)
+            If order = 0 Then
+                Return middle
+            ElseIf order < 0 Then
+                low = middle + 1
+            Else
+                high = middle - 1
+            End If
+        Loop
+        Return Not low
+    End Function
+
+    <Extension>
+    Public Function BinarySearch(Of T)(span As Span(Of T), value As T) As Integer
+        Return CType(span, ReadOnlySpan(Of T)).BinarySearch(value)
+    End Function
+
+    <Extension>
+    Public Function Contains(Of T)(span As ReadOnlySpan(Of T), value As T) As Boolean
+        Return span.IndexOf(value) >= 0
+    End Function
+
+    <Extension>
+    Public Function StartsWith(Of T)(span As ReadOnlySpan(Of T), value As ReadOnlySpan(Of T)) As Boolean
+        Return span.Length >= value.Length AndAlso span.Slice(0, value.Length).SequenceEqual(value)
+    End Function
+
+    <Extension>
+    Public Function EndsWith(Of T)(span As ReadOnlySpan(Of T), value As ReadOnlySpan(Of T)) As Boolean
+        Return span.Length >= value.Length AndAlso span.Slice(span.Length - value.Length).SequenceEqual(value)
+    End Function
+
+End Module
+
+''' <summary>An array copied into a span.</summary>
+Public Module SpanCompatArrays
+
+    <Extension>
+    Public Sub CopyTo(Of T)(source As T(), destination As Span(Of T))
+        Call New ReadOnlySpan(Of T)(source).CopyTo(destination)
+    End Sub
+
+End Module
+
+''' <summary>System.Buffers.Binary.BinaryPrimitives for the spans of this file, the module is found before the imported class.</summary>
+Public Module SpanCompatBinaryPrimitives
+
+    Private Function Bytes(span As Span(Of Byte), count As Integer) As Byte()
+        If span.Length < count Then
+            Throw New ArgumentOutOfRangeException(NameOf(span))
+        End If
+        Return span.ToArray()
+    End Function
+
+    Private Sub Store(span As Span(Of Byte), data As Byte(), littleEndian As Boolean)
+        If span.Length < data.Length Then
+            Throw New ArgumentOutOfRangeException(NameOf(span))
+        End If
+        If littleEndian <> BitConverter.IsLittleEndian Then
+            Array.Reverse(data)
+        End If
+        For index As Integer = 0 To data.Length - 1
+            span(index) = data(index)
+        Next
+    End Sub
+
+    Private Function Load(span As ReadOnlySpan(Of Byte), count As Integer, littleEndian As Boolean) As Byte()
+        If span.Length < count Then
+            Throw New ArgumentOutOfRangeException(NameOf(span))
+        End If
+        Dim data(count - 1) As Byte
+        For index As Integer = 0 To count - 1
+            data(index) = span(index)
+        Next
+        If littleEndian <> BitConverter.IsLittleEndian Then
+            Array.Reverse(data)
+        End If
+        Return data
+    End Function
+
+    Public Sub WriteInt16LittleEndian(destination As Span(Of Byte), value As Short)
+        Store(destination, BitConverter.GetBytes(value), True)
+    End Sub
+
+    Public Sub WriteInt16BigEndian(destination As Span(Of Byte), value As Short)
+        Store(destination, BitConverter.GetBytes(value), False)
+    End Sub
+
+    Public Function ReadInt16LittleEndian(source As ReadOnlySpan(Of Byte)) As Short
+        Return BitConverter.ToInt16(Load(source, 2, True), 0)
+    End Function
+
+    Public Function ReadInt16BigEndian(source As ReadOnlySpan(Of Byte)) As Short
+        Return BitConverter.ToInt16(Load(source, 2, False), 0)
+    End Function
+
+    Public Sub WriteUInt16LittleEndian(destination As Span(Of Byte), value As UShort)
+        Store(destination, BitConverter.GetBytes(value), True)
+    End Sub
+
+    Public Sub WriteUInt16BigEndian(destination As Span(Of Byte), value As UShort)
+        Store(destination, BitConverter.GetBytes(value), False)
+    End Sub
+
+    Public Function ReadUInt16LittleEndian(source As ReadOnlySpan(Of Byte)) As UShort
+        Return BitConverter.ToUInt16(Load(source, 2, True), 0)
+    End Function
+
+    Public Function ReadUInt16BigEndian(source As ReadOnlySpan(Of Byte)) As UShort
+        Return BitConverter.ToUInt16(Load(source, 2, False), 0)
+    End Function
+
+    Public Sub WriteInt32LittleEndian(destination As Span(Of Byte), value As Integer)
+        Store(destination, BitConverter.GetBytes(value), True)
+    End Sub
+
+    Public Sub WriteInt32BigEndian(destination As Span(Of Byte), value As Integer)
+        Store(destination, BitConverter.GetBytes(value), False)
+    End Sub
+
+    Public Function ReadInt32LittleEndian(source As ReadOnlySpan(Of Byte)) As Integer
+        Return BitConverter.ToInt32(Load(source, 4, True), 0)
+    End Function
+
+    Public Function ReadInt32BigEndian(source As ReadOnlySpan(Of Byte)) As Integer
+        Return BitConverter.ToInt32(Load(source, 4, False), 0)
+    End Function
+
+    Public Sub WriteUInt32LittleEndian(destination As Span(Of Byte), value As UInteger)
+        Store(destination, BitConverter.GetBytes(value), True)
+    End Sub
+
+    Public Sub WriteUInt32BigEndian(destination As Span(Of Byte), value As UInteger)
+        Store(destination, BitConverter.GetBytes(value), False)
+    End Sub
+
+    Public Function ReadUInt32LittleEndian(source As ReadOnlySpan(Of Byte)) As UInteger
+        Return BitConverter.ToUInt32(Load(source, 4, True), 0)
+    End Function
+
+    Public Function ReadUInt32BigEndian(source As ReadOnlySpan(Of Byte)) As UInteger
+        Return BitConverter.ToUInt32(Load(source, 4, False), 0)
+    End Function
+
+    Public Sub WriteInt64LittleEndian(destination As Span(Of Byte), value As Long)
+        Store(destination, BitConverter.GetBytes(value), True)
+    End Sub
+
+    Public Sub WriteInt64BigEndian(destination As Span(Of Byte), value As Long)
+        Store(destination, BitConverter.GetBytes(value), False)
+    End Sub
+
+    Public Function ReadInt64LittleEndian(source As ReadOnlySpan(Of Byte)) As Long
+        Return BitConverter.ToInt64(Load(source, 8, True), 0)
+    End Function
+
+    Public Function ReadInt64BigEndian(source As ReadOnlySpan(Of Byte)) As Long
+        Return BitConverter.ToInt64(Load(source, 8, False), 0)
+    End Function
+
+    Public Sub WriteUInt64LittleEndian(destination As Span(Of Byte), value As ULong)
+        Store(destination, BitConverter.GetBytes(value), True)
+    End Sub
+
+    Public Sub WriteUInt64BigEndian(destination As Span(Of Byte), value As ULong)
+        Store(destination, BitConverter.GetBytes(value), False)
+    End Sub
+
+    Public Function ReadUInt64LittleEndian(source As ReadOnlySpan(Of Byte)) As ULong
+        Return BitConverter.ToUInt64(Load(source, 8, True), 0)
+    End Function
+
+    Public Function ReadUInt64BigEndian(source As ReadOnlySpan(Of Byte)) As ULong
+        Return BitConverter.ToUInt64(Load(source, 8, False), 0)
+    End Function
+
+End Module
+
+''' <summary>LastIndexOf of the spans of this file.</summary>
+Public Module SpanCompatLastIndexOf
+
+    <Extension>
+    Public Function LastIndexOf(Of T)(span As ReadOnlySpan(Of T), value As T) As Integer
+        Dim comparer As EqualityComparer(Of T) = EqualityComparer(Of T).Default
+        For index As Integer = span.Length - 1 To 0 Step -1
+            If comparer.Equals(span(index), value) Then
+                Return index
+            End If
+        Next
+        Return -1
+    End Function
+
+    <Extension>
+    Public Function LastIndexOf(Of T)(span As Span(Of T), value As T) As Integer
+        Return CType(span, ReadOnlySpan(Of T)).LastIndexOf(value)
+    End Function
+
+    <Extension>
+    Public Function LastIndexOf(Of T)(span As ReadOnlySpan(Of T), value As ReadOnlySpan(Of T)) As Integer
+        Dim comparer As EqualityComparer(Of T) = EqualityComparer(Of T).Default
+        For start As Integer = span.Length - value.Length To 0 Step -1
+            Dim matches As Boolean = True
+            For offset As Integer = 0 To value.Length - 1
+                If Not comparer.Equals(span(start + offset), value(offset)) Then
+                    matches = False
+                    Exit For
+                End If
+            Next
+            If matches Then
+                Return start
+            End If
+        Next
+        Return -1
+    End Function
+
+    <Extension>
+    Public Function LastIndexOf(Of T)(span As Span(Of T), value As ReadOnlySpan(Of T)) As Integer
+        Return CType(span, ReadOnlySpan(Of T)).LastIndexOf(value)
+    End Function
+
+End Module
+
+''' <summary>The members of the framework that take a Span or a ReadOnlySpan of the framework, for the spans of this file.</summary>
+Public Module SpanCompatFramework
+
+    <Extension>
+    Public Function Read(stream As System.IO.Stream, buffer As Span(Of Byte)) As Integer
+        Dim data(buffer.Length - 1) As Byte
+        Dim count As Integer = stream.Read(data, 0, data.Length)
+        For index As Integer = 0 To count - 1
+            buffer(index) = data(index)
+        Next
+        Return count
+    End Function
+
+    <Extension>
+    Public Sub Write(stream As System.IO.Stream, buffer As ReadOnlySpan(Of Byte))
+        Dim data As Byte() = buffer.ToArray()
+        stream.Write(data, 0, data.Length)
+    End Sub
+
+    Private Function TryStore(text As String, destination As Span(Of Char), ByRef charsWritten As Integer) As Boolean
+        If text.Length > destination.Length Then
+            charsWritten = 0
+            Return False
+        End If
+        For index As Integer = 0 To text.Length - 1
+            destination(index) = text(index)
+        Next
+        charsWritten = text.Length
+        Return True
+    End Function
+
+    Private Function FormatText(format As ReadOnlySpan(Of Char)) As String
+        Return If(format.Length = 0, Nothing, New String(format.ToArray()))
+    End Function
+
+    <Extension>
+    Public Function TryFormat(value As Integer, destination As Span(Of Char), ByRef charsWritten As Integer, Optional format As ReadOnlySpan(Of Char) = Nothing, Optional provider As IFormatProvider = Nothing) As Boolean
+        Return TryStore(value.ToString(FormatText(format), provider), destination, charsWritten)
+    End Function
+
+    <Extension>
+    Public Function TryFormat(value As UInteger, destination As Span(Of Char), ByRef charsWritten As Integer, Optional format As ReadOnlySpan(Of Char) = Nothing, Optional provider As IFormatProvider = Nothing) As Boolean
+        Return TryStore(value.ToString(FormatText(format), provider), destination, charsWritten)
+    End Function
+
+    <Extension>
+    Public Function TryFormat(value As Long, destination As Span(Of Char), ByRef charsWritten As Integer, Optional format As ReadOnlySpan(Of Char) = Nothing, Optional provider As IFormatProvider = Nothing) As Boolean
+        Return TryStore(value.ToString(FormatText(format), provider), destination, charsWritten)
+    End Function
+
+    <Extension>
+    Public Function TryFormat(value As ULong, destination As Span(Of Char), ByRef charsWritten As Integer, Optional format As ReadOnlySpan(Of Char) = Nothing, Optional provider As IFormatProvider = Nothing) As Boolean
+        Return TryStore(value.ToString(FormatText(format), provider), destination, charsWritten)
+    End Function
+
+    <Extension>
+    Public Function TryFormat(value As Double, destination As Span(Of Char), ByRef charsWritten As Integer, Optional format As ReadOnlySpan(Of Char) = Nothing, Optional provider As IFormatProvider = Nothing) As Boolean
+        Return TryStore(value.ToString(FormatText(format), provider), destination, charsWritten)
+    End Function
+
+    ''' <summary>String.Create: the span is filled by the action.</summary>
+    Public Function CreateString(Of TState)(length As Integer, state As TState, action As SpanCompatAction(Of Char, TState)) As String
+        Dim data(length - 1) As Char
+        action(New Span(Of Char)(data), state)
+        Return New String(data)
+    End Function
+
+End Module
+
+''' <summary>System.Buffers.SpanAction for the spans of this file.</summary>
+Public Delegate Sub SpanCompatAction(Of T, TArg)(span As Span(Of T), arg As TArg)
+
+''' <summary>The members of System.Runtime.InteropServices.MemoryMarshal that make a span of one element.</summary>
+Public Module MemoryMarshal
+
+    Public Function CreateReadOnlySpan(Of T)(ByRef reference As T, length As Integer) As ReadOnlySpan(Of T)
+        Return New ReadOnlySpan(Of T)(New T() {reference}, 0, length)
+    End Function
+
+    Public Function CreateSpan(Of T)(ByRef reference As T, length As Integer) As Span(Of T)
+        Return New Span(Of T)(New T() {reference}, 0, length)
+    End Function
+
+End Module

@@ -194,6 +194,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 _globalSymbols = globalSymbols
             End Sub
 
+            ''' <summary>False if the rewriter was switched off in the options. Without options every rewriter is on.</summary>
+            Friend Function IsRewriterOn(key As String) As Boolean
+                Return _defaultVbOptions Is Nothing OrElse _defaultVbOptions.Rewriters Is Nothing OrElse _defaultVbOptions.Rewriters.IsEnabled(key)
+            End Function
+
             Public ReadOnly Property IsModule As Boolean
                 Get
                     If _isModuleStack.Count = 0 Then
@@ -954,6 +959,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitRefExpression(node As CSS.RefExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax Then
+                    Dim handleMethod As CSS.MethodDeclarationSyntax = EnclosingRefHandleMethod(node)
+                    Dim handleSymbol As IMethodSymbol = If(handleMethod Is Nothing, Nothing, TryCast(_semanticModel.GetDeclaredSymbol(handleMethod), IMethodSymbol))
+                    If handleSymbol IsNot Nothing Then
+                        Return Me.CreateRefHandle(node, handleSymbol.ReturnType, handleSymbol.ReturnsByRefReadonly).WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 statementWithIssue.CheckCorrectnessLeadingTrivia(attemptToPortMade:=True, "ref expression")
                 Return node.Expression.Accept(Me)

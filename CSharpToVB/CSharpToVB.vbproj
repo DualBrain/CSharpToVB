@@ -126,6 +126,10 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Resources\SpanCompat.vb.txt" LogicalName="SpanCompat.vb.txt" />
+    <EmbeddedResource Include="Resources\RefCompat.vb.txt" LogicalName="RefCompat.vb.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="CSharpToVB.Tests" />
   </ItemGroup>
 </Project>

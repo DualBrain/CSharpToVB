@@ -119,6 +119,44 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return newName
             End Function
 
+            ''' <summary>The default value of the parameter of the method that is overridden, as an expression.</summary>
+            Private Function InheritedDefaultValue(node As CSS.ParameterSyntax) As VBS.ExpressionSyntax
+                If Not Me.IsRewriterOn(RewriterOptions.InheritedDefaults) Then
+                    Return Nothing
+                End If
+                Dim parameter As IParameterSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IParameterSymbol)
+                Dim method As IMethodSymbol = TryCast(parameter?.ContainingSymbol, IMethodSymbol)
+                Dim overridden As IMethodSymbol = method?.OverriddenMethod
+                Do While overridden IsNot Nothing
+                    If parameter.Ordinal < overridden.Parameters.Length AndAlso overridden.Parameters(parameter.Ordinal).HasExplicitDefaultValue Then
+                        Dim value As Object = overridden.Parameters(parameter.Ordinal).ExplicitDefaultValue
+                        Dim type As ITypeSymbol = overridden.Parameters(parameter.Ordinal).Type
+                        If value Is Nothing Then
+                            Return Factory.ParseExpression("Nothing")
+                        End If
+                        If type.TypeKind = TypeKind.Enum Then
+                            Dim named As IFieldSymbol = type.GetMembers().OfType(Of IFieldSymbol).FirstOrDefault(Function(f As IFieldSymbol) f.HasConstantValue AndAlso Equals(f.ConstantValue, value))
+                            If named IsNot Nothing Then
+                                Return Factory.ParseExpression($"Global.{type.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}.{named.Name}")
+                            End If
+                            Return Nothing
+                        End If
+                        Select Case System.Type.GetTypeCode(value.GetType)
+                            Case TypeCode.Boolean
+                                Return Factory.ParseExpression(If(CBool(value), "True", "False"))
+                            Case TypeCode.Char
+                                Return If(AscW(CChar(value)) = 0, Factory.ParseExpression("Nothing"), Nothing)
+                            Case TypeCode.Byte, TypeCode.SByte, TypeCode.Int16, TypeCode.UInt16, TypeCode.Int32, TypeCode.UInt32, TypeCode.Int64, TypeCode.UInt64, TypeCode.Single, TypeCode.Double
+                                Return Factory.ParseExpression(Convert.ToString(value, Globalization.CultureInfo.InvariantCulture))
+                            Case Else
+                                Return Nothing
+                        End Select
+                    End If
+                    overridden = overridden.OverriddenMethod
+                Loop
+                Return Nothing
+            End Function
+
             Public Overrides Function VisitParameter(node As CSS.ParameterSyntax) As VB.VisualBasicSyntaxNode
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
@@ -162,7 +200,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim defaultValue As VBS.EqualsValueSyntax = Nothing
                 If node.Default IsNot Nothing Then
-                    defaultValue = Factory.EqualsValue(EqualsToken.WithLeadingTrivia(equalsLeadingTrivia), DirectCast(node.Default?.Value.Accept(Me), VBS.ExpressionSyntax))
+                    Dim defaultExpression As VBS.ExpressionSyntax = DirectCast(node.Default?.Value.Accept(Me), VBS.ExpressionSyntax)
+                    Dim charDefault As CSS.LiteralExpressionSyntax = TryCast(node.Default.Value, CSS.LiteralExpressionSyntax)
+                    If charDefault IsNot Nothing AndAlso charDefault.IsKind(CS.SyntaxKind.CharacterLiteralExpression) AndAlso AscW(CChar(charDefault.Token.Value)) = 0 Then
+                        ' the default of a Char is a constant that VB reads without the runtime library
+                        defaultExpression = Factory.ParseExpression("Nothing")
+                    End If
+                    defaultValue = Factory.EqualsValue(EqualsToken.WithLeadingTrivia(equalsLeadingTrivia), defaultExpression)
+                ElseIf node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso TypeOf node.Parent?.Parent Is CSS.MethodDeclarationSyntax AndAlso DirectCast(node.Parent.Parent, CSS.MethodDeclarationSyntax).Modifiers.Any(CS.SyntaxKind.OverrideKeyword) Then
+                    ' an override has the defaults of the method that it overrides in C#, and VB wants them written
+                    Dim inherited As VBS.ExpressionSyntax = Me.InheritedDefaultValue(node)
+                    If inherited IsNot Nothing Then
+                        defaultValue = Factory.EqualsValue(EqualsToken.WithLeadingTrivia(equalsLeadingTrivia), inherited)
+                    End If
                 End If
 
                 Dim newAttributes As VBS.AttributeListSyntax()
@@ -189,6 +239,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If shadowedName IsNot Nothing Then
                     id = Factory.Identifier(shadowedName).WithTrailingTrivia(SpaceTrivia)
                 End If
+                _declaredParameterNames(node) = id.ValueText
 
                 Dim typeLeadingTrivia As New SyntaxTriviaList
                 If node.Type IsNot Nothing Then

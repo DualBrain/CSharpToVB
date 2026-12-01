@@ -250,6 +250,10 @@ Public Module ConvertProjectFileUtilities
                         Case "PropertyGroup"
                             For childIndex As Integer = 0 To xmlDoc.DocumentElement.ChildNodes(index).ChildNodes.Count - 1
                                 Dim propertyGroupChildNode As XmlNode = xmlDoc.DocumentElement.ChildNodes(index).ChildNodes(childIndex)
+                                If propertyGroupChildNode.Name = "DefineConstants" AndAlso Not propertyGroupChildNode.InnerText.Contains("$(", StringComparison.Ordinal) Then
+                                    ' C# takes the empty name after a trailing semicolon (DEBUG;), vbc does not
+                                    propertyGroupChildNode.InnerText = String.Join(";", propertyGroupChildNode.InnerText.Split(";"c).Select(Function(c As String) c.Trim).Where(Function(c As String) c.Length > 0))
+                                End If
                                 If s_documentTopLevelIgnoreList.Contains(propertyGroupChildNode.Name, StringComparer.OrdinalIgnoreCase) Then
                                     Continue For
                                     ' No change necessary
@@ -356,7 +360,7 @@ Public Module ConvertProjectFileUtilities
                                     Case "Protobuf"
                                         ConvertProtoNode(basePath, sourceFilePath, xmlNode, targetFramework)
                                         _projectsToBeAdded = $"Project(""{{9A19103F-16F7-4668-BE54-9A1E7A4F7556}}"") = ""CSProto"", ""CSProto\CSProto.csproj"", ""{{{Guid.NewGuid.ToString.ToUpperInvariant}}}""{vbCrLf}EndProject{vbCrLf}"
-                                        Dim elem As XmlElement = xmlDoc.CreateElement("ProjectReference")
+                                        Dim elem As XmlElement = xmlDoc.CreateElement("ProjectReference", xmlDoc.DocumentElement.NamespaceURI)
                                         elem.SetAttribute("Include", "..\CSProto\CSProto.csproj")
                                         Dim y As XmlNode = xmlDoc.GetElementsByTagName("Protobuf")(0)
                                         y.ParentNode.ReplaceChild(elem, y)
@@ -508,42 +512,42 @@ Public Module ConvertProjectFileUtilities
                 End If
             Next
             If rootNamespaceParentNodeIndex < 0 Then
-                xmlDoc.DocumentElement.AppendChild(xmlDoc.CreateElement("PropertyGroup"))
+                xmlDoc.DocumentElement.AppendChild(xmlDoc.CreateElement("PropertyGroup", xmlDoc.DocumentElement.NamespaceURI))
                 rootNamespaceParentNodeIndex = xmlDoc.DocumentElement.ChildNodes.Count - 1
             End If
         End If
         Dim leadingXmlSpace As XmlNode = xmlDoc.CreateDocumentFragment()
         leadingXmlSpace.InnerXml = $"{vbCrLf}    "
         If rootNamespaceParentNodeIndex >= 0 AndAlso assemblyNameIndex >= 0 Then
-            Dim newChild As XmlNode = xmlDoc.CreateElement("RootNamespace")
+            Dim newChild As XmlNode = xmlDoc.CreateElement("RootNamespace", xmlDoc.DocumentElement.NamespaceURI)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).InsertAfter(newChild, xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).ChildNodes(assemblyNameIndex))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).InsertAfter(leadingXmlSpace, xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).ChildNodes(assemblyNameIndex))
         End If
         If isDocument AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//RootNamespace") Is Nothing Then
             ' the namespaces of the C# files are complete, a root namespace (the name of the project, when there is none) would be put in front of them,
             ' and Global.Name, the resource names and the names of the types would no longer be those of the C# project
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.CreateElement("RootNamespace"))
+            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.CreateElement("RootNamespace", xmlDoc.DocumentElement.NamespaceURI))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
         End If
         If isProjectConversion Then
             Dim newChild As XmlNode
             '<OptionCompare>Text</OptionCompare>
-            newChild = xmlDoc.CreateElement("OptionCompare")
+            newChild = xmlDoc.CreateElement("OptionCompare", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Text"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
             '<OptionExplicit>Off</OptionExplicit>
-            newChild = xmlDoc.CreateElement("OptionExplicit")
+            newChild = xmlDoc.CreateElement("OptionExplicit", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Off"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
             '<OptionInfer>On</OptionInfer>
-            newChild = xmlDoc.CreateElement("OptionInfer")
+            newChild = xmlDoc.CreateElement("OptionInfer", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("On"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
             '<OptionStrict>Off</OptionStrict>
-            newChild = xmlDoc.CreateElement("OptionStrict")
+            newChild = xmlDoc.CreateElement("OptionStrict", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Off"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
@@ -551,7 +555,7 @@ Public Module ConvertProjectFileUtilities
         If isProjectConversion AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//UseWindowsForms") IsNot Nothing Then
             ' The designer hooks events up with AddHandler, which works, but the WinForms analyzers (WFO3011, WFO3012, and WFO1000 for a designable property) insist on
             ' WithEvents and Handles; CA1416 asks for the Windows platform attribute that GenerateAssemblyInfo=false does not write.
-            Dim noWarn As XmlNode = xmlDoc.CreateElement("NoWarn")
+            Dim noWarn As XmlNode = xmlDoc.CreateElement("NoWarn", xmlDoc.DocumentElement.NamespaceURI)
             noWarn.AppendChild(xmlDoc.CreateTextNode("$(NoWarn);WFO1000;WFO3011;WFO3012;CA1416"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(noWarn)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
@@ -560,8 +564,8 @@ Public Module ConvertProjectFileUtilities
             ' the SDK makes App.xaml the application definition of a C# project, of a Visual Basic project it is Application.xaml, without it no Main is generated
             Dim sourceFolder As String = Path.GetDirectoryName(sourceFilePath)
             If File.Exists(Path.Combine(sourceFolder, "App.xaml")) AndAlso Not File.Exists(Path.Combine(sourceFolder, "Application.xaml")) Then
-                Dim definitionGroup As XmlElement = xmlDoc.CreateElement("ItemGroup")
-                Dim definition As XmlElement = xmlDoc.CreateElement("ApplicationDefinition")
+                Dim definitionGroup As XmlElement = xmlDoc.CreateElement("ItemGroup", xmlDoc.DocumentElement.NamespaceURI)
+                Dim definition As XmlElement = xmlDoc.CreateElement("ApplicationDefinition", xmlDoc.DocumentElement.NamespaceURI)
                 definition.SetAttribute("Include", "App.xaml")
                 definitionGroup.AppendChild(definition)
                 xmlDoc.DocumentElement.AppendChild(definitionGroup)

@@ -115,10 +115,18 @@ Public Module TypeConverterSupport
             nullable = True
             csNamedTypeString = csNamedTypeString.Substring(0, csNamedTypeString.Length - 1).Trim
         End If
-        If csNamedTypeString.EndsWith("[]", StringComparison.Ordinal) Then
+        Dim arrayRanks As String = ""
+        Do While csNamedTypeString.EndsWith("]", StringComparison.Ordinal) AndAlso csNamedTypeString.LastIndexOf("["c) > 0
+            ' (int a, bool b)[][]: every rank is taken off the tuple and put after it
+            Dim rankStart As Integer = csNamedTypeString.LastIndexOf("["c)
+            Dim rank As String = csNamedTypeString.Substring(rankStart)
+            If rank.Any(Function(c As Char) c <> "["c AndAlso c <> "]"c AndAlso c <> ","c) Then
+                Exit Do
+            End If
             isArray = True
-            csNamedTypeString = csNamedTypeString.Substring(0, csNamedTypeString.Length - 2).Trim
-        End If
+            arrayRanks = "(" & rank.Substring(1, rank.Length - 2) & ")" & arrayRanks
+            csNamedTypeString = csNamedTypeString.Substring(0, rankStart).Trim
+        Loop
 
         Dim elementList As List(Of String) = csNamedTypeString.ConvertTypeTupleToTypeStrings(includeName:=True)
         Dim builder As New StringBuilder
@@ -128,7 +136,7 @@ Public Module TypeConverterSupport
             builder.Append($"{e.Value}, ")
         Next
         builder.Append(elementList.Last & ")")
-        Return Factory.ParseTypeName($"{builder}{If(isArray, "()", "")}{If(nullable, "?", "")}").WithLeadingTrivia(SpaceTrivia)
+        Return Factory.ParseTypeName($"{builder}{arrayRanks}{If(nullable, "?", "")}").WithLeadingTrivia(SpaceTrivia)
     End Function
 
     <Extension>
@@ -506,123 +514,65 @@ Public Module TypeConverterSupport
 
     <Extension>
     Friend Function ConvertTypeTupleToTypeStrings(cSharpNamedTypeString As String, includeName As Boolean) As List(Of String)
-        If cSharpNamedTypeString(0) <> "(" OrElse
-                cSharpNamedTypeString.Last <> ")" Then
-            Stop
+        Dim text As String = cSharpNamedTypeString.Trim
+        If text.Length < 2 OrElse text(0) <> "("c OrElse text.Last <> ")"c Then
+            Return New List(Of String) From {ConvertToType(text).ToString}
         End If
-        Dim currentChar As String
-        Dim openLt As Integer
-        Dim commaIndex As Integer
-        Dim openParen As Integer
-        Dim typeString As New StringBuilder
+        text = text.Substring(1, text.Length - 2)
         Dim elementList As New List(Of String)
-
-        For currentIndex As Integer = 1 To cSharpNamedTypeString.Length - 2
-            currentChar = cSharpNamedTypeString(currentIndex)
-            Select Case currentChar
-                Case "<"
-                    openLt = 1
-                    typeString.Append(currentChar)
-                    While openLt <> 0
-                        currentIndex += 1
-                        currentChar = cSharpNamedTypeString(currentIndex)
-                        Select Case currentChar
-                            Case ">"
-                                openLt -= 1
-                                typeString.Append(">"c)
-                                If openLt = 0 Then
-                                    Exit While
-                                End If
-                            Case "<"
-                                openLt += 1
-                                typeString.Append("<"c)
-                            Case "["
-                                typeString.Append("("c)
-                            Case "]"
-                                typeString.Append(")"c)
-                            Case Else
-                                typeString.Append(currentChar)
-                        End Select
-                    End While
-                    If currentIndex + 1 >= cSharpNamedTypeString.Length - 1 OrElse Not ".[?".Contains(cSharpNamedTypeString(currentIndex + 1), StringComparison.OrdinalIgnoreCase) Then
-                        currentIndex = ExtractTupleWithName(cSharpNamedTypeString, includeName, typeString, elementList, currentIndex)
-                        commaIndex = cSharpNamedTypeString.IndexOf(",", currentIndex, StringComparison.OrdinalIgnoreCase)
-                        typeString.Clear()
-                        If commaIndex < 0 Then
-                            Exit For
-                        End If
-                        ' ReSharper disable once RedundantAssignment
-                        currentIndex = commaIndex + 1
+        ' the elements are split at the commas that are not inside <>, () or []
+        Dim depth As Integer = 0
+        Dim start As Integer = 0
+        Dim parts As New List(Of String)
+        For index As Integer = 0 To text.Length - 1
+            Select Case text(index)
+                Case "<"c, "("c, "["c
+                    depth += 1
+                Case ">"c, ")"c, "]"c
+                    depth -= 1
+                Case ","c
+                    If depth = 0 Then
+                        parts.Add(text.Substring(start, index - start))
+                        start = index + 1
                     End If
-                Case " " ' variable name
-                    currentIndex = ExtractTupleWithName(cSharpNamedTypeString, includeName, typeString, elementList, currentIndex)
-                    commaIndex = cSharpNamedTypeString.IndexOf(",", currentIndex, StringComparison.OrdinalIgnoreCase)
-                    typeString.Clear()
-                    If commaIndex < 0 Then
-                        Exit For
-                    End If
-                    ' ReSharper disable once RedundantAssignment
-                    currentIndex = commaIndex + 1
-                Case ","
-                    elementList.Add(ConvertToType(typeString.ToString).ToString)
-                    typeString.Clear()
-                    ' ReSharper disable once RedundantAssignment
-                    currentIndex += If(cSharpNamedTypeString(currentIndex + 1) = " ", 1, 0)
-                Case ")"
-                    currentIndex = ExtractTupleWithName(cSharpNamedTypeString, includeName, typeString, elementList, currentIndex)
-                    If cSharpNamedTypeString.IndexOf(",", currentIndex + 1, StringComparison.OrdinalIgnoreCase) = -1 Then
-                        Exit For
-                    End If
-                    Continue For
-                Case "("
-                    Dim isSubTuple As Boolean = typeString.Length = 0
-                    openParen += 1
-                    typeString.Append("("c)
-                    While openParen <> 0
-                        currentIndex += 1
-                        currentChar = cSharpNamedTypeString(currentIndex)
-                        Select Case currentChar
-                            Case ")"
-                                openParen -= 1
-                                typeString.Append(")"c)
-                                If openParen = 0 Then
-                                    Exit While
-                                End If
-                            Case " " ' variable name
-                                If openParen > 0 Then
-                                    typeString.Append(currentChar)
-                                Else
-                                    currentIndex = ExtractTupleWithName(cSharpNamedTypeString, includeName, typeString, elementList, currentIndex)
-                                End If
-                            Case "("
-                                openParen += 1
-                                typeString.Append("("c)
-                            Case Else
-                                typeString.Append(currentChar)
-                        End Select
-                    End While
-                    If isSubTuple Then
-                        Dim subTupleList As New List(Of String)
-                        subTupleList.AddRange(typeString.ToString.ConvertTypeTupleToTypeStrings(includeName))
-                        elementList.Add($"({subTupleList.ToArray.JoinLines(", ")})")
-                        typeString.Clear()
-                    Else
-                        elementList.Add(ConvertToType(typeString.ToString).ToString)
-                        typeString.Clear()
-                    End If
-                    commaIndex = cSharpNamedTypeString.IndexOf(",", currentIndex + 1, StringComparison.OrdinalIgnoreCase)
-                    ' ReSharper disable once RedundantAssignment
-                    currentIndex += 2
-                    If commaIndex < 0 Then
-                        Exit For
-                    End If
-                Case Else
-                    typeString.Append(currentChar)
             End Select
         Next
-        If typeString.Length > 0 Then
-            elementList.Add(ConvertToType(typeString.ToString).ToString)
-        End If
+        parts.Add(text.Substring(start))
+        For Each part As String In parts
+            Dim element As String = part.Trim
+            Dim typeText As String = element
+            Dim name As String = ""
+            ' a name follows the type after a space that is not inside <>, () or []
+            depth = 0
+            Dim nameStart As Integer = -1
+            For index As Integer = 0 To element.Length - 1
+                Select Case element(index)
+                    Case "<"c, "("c, "["c
+                        depth += 1
+                    Case ">"c, ")"c, "]"c
+                        depth -= 1
+                    Case " "c
+                        If depth = 0 Then
+                            nameStart = index
+                        End If
+                End Select
+            Next
+            If nameStart > 0 Then
+                typeText = element.Substring(0, nameStart).Trim
+                name = element.Substring(nameStart + 1).Trim
+            End If
+            Dim typePart As String
+            If typeText.StartsWith("(", StringComparison.Ordinal) AndAlso typeText.EndsWith(")", StringComparison.Ordinal) Then
+                typePart = $"({String.Join(", ", typeText.ConvertTypeTupleToTypeStrings(includeName))})"
+            Else
+                typePart = ConvertToType(typeText).ToString
+            End If
+            If includeName AndAlso name.Length > 0 Then
+                elementList.Add($"{MakeVbSafeName(name)} As {typePart}")
+            Else
+                elementList.Add(typePart)
+            End If
+        Next
         Return elementList
     End Function
 

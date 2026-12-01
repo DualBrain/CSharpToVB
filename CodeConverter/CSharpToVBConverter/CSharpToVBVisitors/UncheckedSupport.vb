@@ -23,6 +23,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <see cref="OverflowException"/> in VB, so it is written out even when WrapOverflow is off.
             ''' </param>
             Friend Function IsInUncheckedContext(node As SyntaxNode, Optional explicitOnly As Boolean = False, Optional wrapUnsigned As Boolean = False) As Boolean
+                If Not Me.IsRewriterOn(RewriterOptions.UncheckedWrapping) Then
+                    Return False
+                End If
                 For Each ancestor As SyntaxNode In node.Ancestors
                     Dim checkedExpression As CSS.CheckedExpressionSyntax = TryCast(ancestor, CSS.CheckedExpressionSyntax)
                     If checkedExpression IsNot Nothing Then
@@ -740,7 +743,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Case 32
                         text = If(target.Signed, literal, $"{literal}UI")
                     Case 64
-                        text = If(target.Signed, $"{literal}L", $"{literal}UL")
+                        text = If(target.Signed, If(literal = "-9223372036854775808", "Long.MinValue", $"{literal}L"), $"{literal}UL")
                     Case Else
                         text = $"{target.Keyword}({literal})"
                 End Select

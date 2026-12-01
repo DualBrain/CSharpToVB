@@ -25,6 +25,10 @@ Public Module ProcessProjectUtilities
             referenceList.Add(MetadataReference.CreateFromFile(dllPath))
         Next
         For Each projPath As String In projectReferences
+            If projPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) OrElse Not File.Exists(projPath) Then
+                ' a project file is not an assembly: its source is read instead
+                Continue For
+            End If
             referenceList.Add(MetadataReference.CreateFromFile(projPath))
         Next
         Return referenceList
@@ -226,7 +230,7 @@ Public Module ProcessProjectUtilities
 
         ' what the source generators write for the C# (the context of System.Text.Json, for example) is converted as files of the project
         Dim generatedFiles As New List(Of (File As SourceGeneratorUtilities.GeneratedFile, Path As String))
-        If projectDirectory IsNot Nothing AndAlso peerTrees.Count > 0 AndAlso analyzerPaths IsNot Nothing Then
+        If projectDirectory IsNot Nothing AndAlso peerTrees.Count > 0 AndAlso analyzerPaths IsNot Nothing AndAlso CurrentRewriters().IsEnabled(RewriterOptions.SourceGenerators) Then
             Dim parseOptions As New Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Regular, csPreprocessorSymbols)
             Dim generated As List(Of SourceGeneratorUtilities.GeneratedFile) = RunSourceGenerators(analyzerPaths, peerTrees, references, parseOptions, sourceRoot, mainForm._cancellationTokenSource.Token)
             If generated.Count > 0 Then
@@ -242,6 +246,12 @@ Public Module ProcessProjectUtilities
                     mainForm.Summary.GeneratedByGenerator(generatedFile.Generator) = already + 1
                 Next
             End If
+        End If
+
+        ' the projects this one refers to are known from their source
+        Dim builtAssemblies As New HashSet(Of String)(references.Select(Function(r As MetadataReference) Path.GetFileNameWithoutExtension(If(TryCast(r, PortableExecutableReference)?.FilePath, ""))), StringComparer.OrdinalIgnoreCase)
+        If CurrentRewriters().IsEnabled(RewriterOptions.ReferencedProjectSources) Then
+            peerTrees.AddRange(ReferencedProjectTrees(currentProject.FilePath, New Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Regular, csPreprocessorSymbols), builtAssemblies))
         End If
 
         For Each currentDocument As Document In currentProject.Documents
@@ -303,6 +313,9 @@ Public Module ProcessProjectUtilities
                 WrapInFrameworkCondition(Path.Combine(generatedTarget, Path.ChangeExtension(Path.GetFileName(generatedFile.Path), ".vb")), symbolsOfFramework)
             End If
         Next
+        If projectDirectory IsNot Nothing Then
+            WriteCompatFilesIfUsed(DestinationFilePath(Path.Combine(projectDirectory, SpanCompatFileName), solutionRoot), CurrentRewriters())
+        End If
         Return True
     End Function
 
@@ -419,6 +432,7 @@ Public Module ProcessProjectUtilities
                         Exit For
                     End If
                 Next
+                RemoveSharedCompatFiles(solutionAnalyzerManager.Projects.Keys.Where(Function(p As String) p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)), saveSolutionRoot)
                 If fileName.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase) Then
                     ConvertSlnxFile(fileName, saveSolutionRoot)
                 Else

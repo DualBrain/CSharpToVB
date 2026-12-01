@@ -77,8 +77,8 @@ Namespace Tests.CodeConverter
             Dim result As ConversionResult = ConvertInputRequestWithVariants(request, New DefaultVbOptions, New List(Of String), New List(Of KeyValuePair(Of String, Object)), references, Nothing, Nothing, Nothing)
             Assert.True(result.ResultStatus = ConversionResult.ResultTriState.Success)
             Dim vb As String = result.ConvertedCode
-            Assert.Contains("Public ReadOnly Structure Rune", vb, StringComparison.Ordinal)
-            Assert.Contains("Friend ReadOnly Structure Rune", vb, StringComparison.Ordinal)
+            Assert.Contains("Public Structure Rune", vb, StringComparison.Ordinal)
+            Assert.Contains("Friend Structure Rune", vb, StringComparison.Ordinal)
             Assert.Contains("#If SYSTEM_PRIVATE_CORELIB", vb, StringComparison.Ordinal)
             Assert.Contains("#End If", vb, StringComparison.Ordinal)
             Dim errors As String = String.Join(" | ", VisualBasicSyntaxTree.ParseText(vb).GetDiagnostics().Where(Function(d As Diagnostic) d.Severity = DiagnosticSeverity.Error).Select(Function(d As Diagnostic) d.ToString()))

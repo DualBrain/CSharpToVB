@@ -941,7 +941,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Private Function MakeGotoSwitchLabel(expression As VB.VisualBasicSyntaxNode) As String
                 If TypeOf expression Is ElseCaseClauseSyntax Then
-                    Return $"_Select{_switchCount}_CaseDefault"
+                    Return $"_Select{_blockInfo.Peek().SwitchNumber}_CaseDefault"
                 End If
                 Dim expressionString As String = expression.ToString
 
@@ -1356,6 +1356,148 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.ParseExecutableStatement(WriteText(pointerText, indexText, element, value))
             End Function
 
+            ''' <summary>
+            ''' The receiver of a member that is assigned (a[i].x = v, a[i].x += v, a[i].x++), when it is the ref returning indexer or property of a structure that can be assigned.
+            ''' </summary>
+            Private Function FindRefReceiver(target As CSS.ExpressionSyntax) As CSS.ExpressionSyntax
+                Dim current As CSS.ExpressionSyntax = target
+                Do While TypeOf current Is CSS.MemberAccessExpressionSyntax
+                    Dim receiver As CSS.ExpressionSyntax = DirectCast(current, CSS.MemberAccessExpressionSyntax).Expression
+                    Dim aliased As CSS.ExpressionSyntax = Nothing
+                    ' what is returned stands for the receiver where it was written, a ref local keeps the text that it was given
+                    Dim written As CSS.ExpressionSyntax = receiver
+                    If TypeOf receiver Is CSS.IdentifierNameSyntax AndAlso _nodesVisitor._refLocalAliases.TryGetValue(_semanticModel.GetSymbolInfo(receiver).Symbol, aliased) Then
+                        ' a ref local that stands for the indexer call
+                        receiver = aliased
+                    End If
+                    Dim receiverSymbol As ISymbol = _semanticModel.GetSymbolInfo(receiver).Symbol
+                    If TypeOf receiver Is CSS.IdentifierNameSyntax AndAlso receiverSymbol IsNot Nothing AndAlso _nodesVisitor._refLocalTexts.ContainsKey(receiverSymbol) Then
+                        ' a ref local that stands for a handle or an element: a member of a structure in it is written by reading it, changing it and storing it
+                        Dim aliasType As ITypeSymbol = _semanticModel.GetTypeInfo(receiver).Type
+                        If aliasType IsNot Nothing AndAlso aliasType.IsValueType AndAlso aliasType.SpecialType = SpecialType.None Then
+                            Return receiver
+                        End If
+                    End If
+                    If TypeOf receiver Is CSS.InvocationExpressionSyntax AndAlso _nodesVisitor.IsRefHandleMethod(TryCast(receiverSymbol, IMethodSymbol)) Then
+                        Dim handleType As ITypeSymbol = _semanticModel.GetTypeInfo(receiver).Type
+                        If handleType IsNot Nothing AndAlso handleType.IsValueType AndAlso handleType.SpecialType = SpecialType.None AndAlso Not DirectCast(receiverSymbol, IMethodSymbol).ReturnsByRefReadonly Then
+                            Return receiver
+                        End If
+                    End If
+                    Dim symbol As IPropertySymbol = TryCast(receiverSymbol, IPropertySymbol)
+                    Dim refMethod As IMethodSymbol = TryCast(receiverSymbol, IMethodSymbol)
+                    If (symbol IsNot Nothing AndAlso symbol.ReturnsByRef AndAlso Not symbol.ReturnsByRefReadonly) OrElse (refMethod IsNot Nothing AndAlso refMethod.ReturnsByRef AndAlso Not refMethod.ReturnsByRefReadonly AndAlso TypeOf receiver Is CSS.InvocationExpressionSyntax) Then
+                        Dim receiverType As ITypeSymbol = _semanticModel.GetTypeInfo(receiver).Type
+                        If receiverType IsNot Nothing AndAlso receiverType.IsValueType AndAlso receiverType.SpecialType = SpecialType.None AndAlso (TypeOf receiver Is CSS.ElementAccessExpressionSyntax OrElse TypeOf receiver Is CSS.InvocationExpressionSyntax) Then
+                            If refMethod IsNot Nothing Then
+                                ' written back by the Sub that was made for the method, which there is only for a method that hands out one variable
+                                Dim declaration As CSS.MethodDeclarationSyntax = refMethod.OriginalDefinition.DeclaringSyntaxReferences.Select(Function(r As SyntaxReference) TryCast(r.GetSyntax, CSS.MethodDeclarationSyntax)).FirstOrDefault(Function(m As CSS.MethodDeclarationSyntax) m IsNot Nothing)
+                                If declaration Is Nothing OrElse NodesVisitor.GetRefReturnTarget(declaration) Is Nothing Then
+                                    Return Nothing
+                                End If
+                            End If
+                            ' evaluated twice, so it can't do anything
+                            If Not TypeOf receiver Is CSS.InvocationExpressionSyntax AndAlso receiver.DescendantNodesAndSelf().Any(Function(n As Microsoft.CodeAnalysis.SyntaxNode) TypeOf n Is CSS.InvocationExpressionSyntax OrElse TypeOf n Is CSS.AssignmentExpressionSyntax OrElse TypeOf n Is CSS.ObjectCreationExpressionSyntax OrElse
+                                                                                                                      n.IsKind(CS.SyntaxKind.PostIncrementExpression) OrElse n.IsKind(CS.SyntaxKind.PostDecrementExpression) OrElse n.IsKind(CS.SyntaxKind.PreIncrementExpression) OrElse n.IsKind(CS.SyntaxKind.PreDecrementExpression)) Then
+                                Return Nothing
+                            End If
+                            Return written
+                        End If
+                    End If
+                    current = receiver
+                Loop
+                Return Nothing
+            End Function
+
+            Private Function TryConvertAssignmentThroughRefReceiver(node As CSS.ExpressionStatementSyntax) As List(Of StatementSyntax)
+                Dim target As CSS.ExpressionSyntax = Nothing
+                Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
+                If assignment IsNot Nothing Then
+                    target = assignment.Left
+                ElseIf node.Expression.IsKind(CS.SyntaxKind.PostIncrementExpression) OrElse node.Expression.IsKind(CS.SyntaxKind.PostDecrementExpression) Then
+                    target = DirectCast(node.Expression, CSS.PostfixUnaryExpressionSyntax).Operand
+                ElseIf node.Expression.IsKind(CS.SyntaxKind.PreIncrementExpression) OrElse node.Expression.IsKind(CS.SyntaxKind.PreDecrementExpression) Then
+                    target = DirectCast(node.Expression, CSS.PrefixUnaryExpressionSyntax).Operand
+                End If
+                If target Is Nothing OrElse Not TypeOf target Is CSS.MemberAccessExpressionSyntax Then
+                    Return Nothing
+                End If
+                If Not _nodesVisitor.IsRewriterOn(RewriterOptions.RefHandles) Then
+                    Return Nothing
+                End If
+                Dim receiver As CSS.ExpressionSyntax = Me.FindRefReceiver(target)
+                If receiver Is Nothing Then
+                    Return Nothing
+                End If
+                Dim receiverText As String = receiver.Accept(_nodesVisitor).WithoutTrivia.ToString
+                ' a ref local that stands for a call is the call
+                Dim receiverAlias As CSS.ExpressionSyntax = Nothing
+                Dim resolvedReceiver As CSS.ExpressionSyntax = If(TypeOf receiver Is CSS.IdentifierNameSyntax AndAlso _nodesVisitor._refLocalAliases.TryGetValue(_semanticModel.GetSymbolInfo(receiver).Symbol, receiverAlias), receiverAlias, receiver)
+                Dim converted As List(Of StatementSyntax) = Me.ConvertSingleExpression(node.Expression, node.GetLeadingTrivia, node.GetTrailingTrivia)
+                If converted.Count <> 1 Then
+                    Return Nothing
+                End If
+                Dim statementText As String = converted(0).WithoutTrivia.NormalizeWhitespace().ToString
+                If Not statementText.StartsWith(receiverText, StringComparison.Ordinal) Then
+                    Return Nothing
+                End If
+                Dim tempName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "refTemp", _nodesVisitor._usedIdentifiers)
+                ' the arguments of a call that is written to are worked out once, as C# does
+                Dim hoistedArguments As New List(Of StatementSyntax)
+                Dim hoistedCall As ExpressionSyntax = Nothing
+                If TypeOf receiver Is CSS.InvocationExpressionSyntax AndAlso Not _nodesVisitor.IsRefHandleMethod(TryCast(_semanticModel.GetSymbolInfo(receiver).Symbol, IMethodSymbol)) Then
+                    Dim vbReceiverCall As InvocationExpressionSyntax = TryCast(receiver.Accept(_nodesVisitor), InvocationExpressionSyntax)
+                    If vbReceiverCall IsNot Nothing AndAlso vbReceiverCall.ArgumentList IsNot Nothing Then
+                        Dim newArguments As New List(Of ArgumentSyntax)
+                        For Each argument As ArgumentSyntax In vbReceiverCall.ArgumentList.Arguments
+                            Dim simple As SimpleArgumentSyntax = TryCast(argument, SimpleArgumentSyntax)
+                            If simple IsNot Nothing AndAlso simple.NameColonEquals Is Nothing AndAlso Not (TypeOf simple.Expression Is IdentifierNameSyntax OrElse TypeOf simple.Expression Is LiteralExpressionSyntax) Then
+                                Dim argumentName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "refArg", _nodesVisitor._usedIdentifiers)
+                                hoistedArguments.Add(Factory.ParseExecutableStatement($"Dim {argumentName} = {simple.Expression.WithoutTrivia}{vbCrLf}").WithTrailingEol)
+                                newArguments.Add(simple.WithExpression(Factory.IdentifierName(argumentName)))
+                            Else
+                                newArguments.Add(argument)
+                            End If
+                        Next
+                        If hoistedArguments.Count > 0 Then
+                            hoistedCall = vbReceiverCall.WithArgumentList(Factory.ArgumentList(Factory.SeparatedList(newArguments)))
+                            Dim hoistedText As String = hoistedCall.WithoutTrivia.NormalizeWhitespace().ToString
+                            statementText = hoistedText & statementText.Substring(receiverText.Length).Replace(receiverText, hoistedText)
+                            receiverText = hoistedText
+                        End If
+                    End If
+                End If
+                If TypeOf resolvedReceiver Is CSS.InvocationExpressionSyntax AndAlso _nodesVisitor.IsRefHandleMethod(TryCast(_semanticModel.GetSymbolInfo(resolvedReceiver).Symbol, IMethodSymbol)) AndAlso receiverText.EndsWith(".Value", StringComparison.Ordinal) Then
+                    ' the call is made once, the handle it gave reads the structure and stores it again
+                    Dim handleName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "refHandle", _nodesVisitor._usedIdentifiers)
+                    Return New List(Of StatementSyntax) From {
+                        Factory.ParseExecutableStatement($"Dim {handleName} = {receiverText.Substring(0, receiverText.Length - ".Value".Length)}{vbCrLf}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol,
+                        Factory.ParseExecutableStatement($"Dim {tempName} = {handleName}.Value{vbCrLf}").WithTrailingEol,
+                        Factory.ParseExecutableStatement($"{tempName}{statementText.Substring(receiverText.Length)}{vbCrLf}").WithTrailingEol,
+                        Factory.ParseExecutableStatement($"{handleName}.Value = {tempName}{vbCrLf}").WithConvertedTrailingTriviaFrom(node).WithTrailingEol}
+                End If
+                Dim result As New List(Of StatementSyntax) From {
+                    Factory.ParseExecutableStatement($"Dim {tempName} = {receiverText}{vbCrLf}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol,
+                    Factory.ParseExecutableStatement($"{tempName}{statementText.Substring(receiverText.Length)}{vbCrLf}").WithTrailingEol,
+                    Nothing}
+                Dim writeBack As StatementSyntax = Nothing
+                If TypeOf resolvedReceiver Is CSS.InvocationExpressionSyntax Then
+                    writeBack = _nodesVisitor.TryStoreIntoRefCall(receiver, If(hoistedCall, TryCast(receiver.Accept(_nodesVisitor), ExpressionSyntax)), "", tempName)
+                    If writeBack Is Nothing Then
+                        Return Nothing
+                    End If
+                Else
+                    writeBack = Factory.ParseExecutableStatement($"{receiverText} = {tempName}{vbCrLf}")
+                End If
+                result(2) = writeBack.WithConvertedTrailingTriviaFrom(node).WithTrailingEol
+                If hoistedArguments.Count > 0 Then
+                    result(0) = result(0).WithoutLeadingTrivia
+                    hoistedArguments(0) = hoistedArguments(0).WithConvertedLeadingTriviaFrom(node)
+                    result.InsertRange(0, hoistedArguments)
+                End If
+                Return result
+            End Function
+
             Public Overrides Function VisitExpressionStatement(node As CSS.ExpressionStatementSyntax) As SyntaxList(Of StatementSyntax)
                 ' this.button1.Click += new EventHandler(this.button1_Click) in InitializeComponent: the method has a Handles clause instead
                 If _nodesVisitor.Wirings IsNot Nothing AndAlso _nodesVisitor.Wirings.IsHandledWiring(node) Then
@@ -1400,15 +1542,33 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(combineStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
                     End If
                 End If
+                Dim repointed As List(Of StatementSyntax) = Me.TryRepointRefLocal(node)
+                If repointed IsNot Nothing Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.List(repointed))
+                End If
                 If refAssignment IsNot Nothing Then
                     Dim assignedTarget As CSS.ExpressionSyntax = refAssignment.Left
                     Do While TypeOf assignedTarget Is CSS.ParenthesizedExpressionSyntax
                         assignedTarget = DirectCast(assignedTarget, CSS.ParenthesizedExpressionSyntax).Expression
                     Loop
                     Dim refConditional As CSS.ConditionalExpressionSyntax = TryCast(assignedTarget, CSS.ConditionalExpressionSyntax)
-                    If refConditional IsNot Nothing AndAlso TypeOf refConditional.WhenTrue Is CSS.RefExpressionSyntax Then
+                    If refConditional IsNot Nothing AndAlso _nodesVisitor.IsRewriterOn(RewriterOptions.RefConditionalExpansion) AndAlso TypeOf refConditional.WhenTrue Is CSS.RefExpressionSyntax Then
+                        If refAssignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression, CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression) AndAlso TypeOf refConditional.WhenFalse Is CSS.RefExpressionSyntax Then
+                            ' the variable of the branch that is taken is assigned
+                            Dim assignOperator As String = If(refAssignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression), "=", If(refAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression), "+=", "-="))
+                            Dim assignedValue As String = refAssignment.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
+                            Dim whenTrueText As String = DirectCast(refConditional.WhenTrue, CSS.RefExpressionSyntax).Expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+                            Dim whenFalseText As String = DirectCast(refConditional.WhenFalse, CSS.RefExpressionSyntax).Expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+                            Dim ifBlock As StatementSyntax = Factory.ParseExecutableStatement($"If {refConditional.Condition.Accept(_nodesVisitor).WithoutTrivia.NormalizeWhitespace()} Then{vbCrLf}{whenTrueText} {assignOperator} {assignedValue}{vbCrLf}Else{vbCrLf}{whenFalseText} {assignOperator} {assignedValue}{vbCrLf}End If{vbCrLf}")
+                            Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(ifBlock.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                        End If
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Ref conditional", commentOutOriginalStatements:=True))
                     End If
+                End If
+                ' segs[i].field = x where the indexer hands out a reference to a structure: VB can't assign to a field of the value of a property
+                Dim throughRef As List(Of StatementSyntax) = Me.TryConvertAssignmentThroughRefReceiver(node)
+                If throughRef IsNot Nothing Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.List(throughRef))
                 End If
                 Dim statementList As List(Of StatementSyntax) = Me.ConvertSingleExpression(node.Expression,
                                                                                            node.GetLeadingTrivia,
@@ -1500,7 +1660,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim loopLocal As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), ILocalSymbol)
                     Dim loopElementType As ITypeSymbol = CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType
                     If loopLocal?.ContainingType IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso
-                       loopLocal.ContainingType.GetMembers().Any(Function(m As ISymbol) Not m.IsImplicitlyDeclared AndAlso m.Kind <> SymbolKind.NamedType AndAlso String.Equals(m.Name, loopLocal.Name, StringComparison.OrdinalIgnoreCase)) Then
+                       loopLocal.ContainingType.GetMembers().Any(Function(m As ISymbol) Not m.IsImplicitlyDeclared AndAlso m.Kind <> SymbolKind.NamedType AndAlso (String.Equals(m.Name, loopLocal.Name, StringComparison.OrdinalIgnoreCase) OrElse (TypeOf m Is IPropertySymbol AndAlso DirectCast(m, IPropertySymbol).IsIndexer AndAlso String.Equals(m.MetadataName, loopLocal.Name, StringComparison.OrdinalIgnoreCase)))) Then
                         asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
                     ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso
                            _semanticModel.LookupSymbols(node.SpanStart).Any(Function(m As ISymbol) (m.Kind = SymbolKind.Field OrElse m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Local OrElse m.Kind = SymbolKind.Parameter) AndAlso String.Equals(m.Name, forEachVariableToken.ValueText, StringComparison.OrdinalIgnoreCase)) Then
@@ -2009,11 +2169,35 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Not (TypeOf target Is CSS.IdentifierNameSyntax OrElse TypeOf target Is CSS.MemberAccessExpressionSyntax OrElse TypeOf target Is CSS.ElementAccessExpressionSyntax OrElse TypeOf target Is CSS.InvocationExpressionSyntax) Then
                     Return False
                 End If
+                ' a target that changes something (arr[--j]) would change it again at every use of the alias
+                If target.DescendantNodesAndSelf.Any(Function(n As SyntaxNode) n.IsKind(CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.PostIncrementExpression, CS.SyntaxKind.PostDecrementExpression, CS.SyntaxKind.SimpleAssignmentExpression)) Then
+                    Return False
+                End If
                 Dim localSymbol As ISymbol = _nodesVisitor._semanticModel.GetDeclaredSymbol(variable)
                 ' only the block the alias lives in matters, a loop variable that moves between iterations is fine
                 Dim scope As SyntaxNode = node.Parent
                 If localSymbol Is Nothing OrElse scope Is Nothing Then
                     Return False
+                End If
+                Dim handleCall As CSS.InvocationExpressionSyntax = TryCast(target, CSS.InvocationExpressionSyntax)
+                If handleCall IsNot Nothing AndAlso _nodesVisitor.IsRefHandleMethod(TryCast(_nodesVisitor._semanticModel.GetSymbolInfo(handleCall).Symbol, IMethodSymbol)) Then
+                    ' the method gave a handle: it is kept in a variable and the ref local is its Value
+                    Dim handleName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, $"{variable.Identifier.ValueText}Handle", _nodesVisitor._usedIdentifiers)
+                    snapshots.Add(Factory.ParseExecutableStatement($"Dim {handleName} = {handleCall.Accept(_nodesVisitor).WithoutTrivia.ToString}{vbCrLf}"))
+                    _nodesVisitor._refLocalTexts(localSymbol) = $"{handleName}.Value"
+                    Return True
+                End If
+                Dim elementAccess As CSS.ElementAccessExpressionSyntax = TryCast(target, CSS.ElementAccessExpressionSyntax)
+                If elementAccess IsNot Nothing AndAlso elementAccess.Expression.DescendantNodesAndSelf().OfType(Of CSS.InvocationExpressionSyntax).Any() Then
+                    ' the call that gives what is indexed is made once
+                    Dim sourceText As String = elementAccess.Expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    Dim fullText As String = elementAccess.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    If fullText.StartsWith(sourceText, StringComparison.Ordinal) Then
+                        Dim sourceName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, $"{variable.Identifier.ValueText}Source", _nodesVisitor._usedIdentifiers)
+                        snapshots.Add(Factory.ParseExecutableStatement($"Dim {sourceName} = {sourceText}{vbCrLf}"))
+                        _nodesVisitor._refLocalTexts(localSymbol) = sourceName & fullText.Substring(sourceText.Length)
+                        Return True
+                    End If
                 End If
                 Dim model As SemanticModel = _nodesVisitor._semanticModel
                 Dim targetSymbols As New List(Of ISymbol)
@@ -2045,9 +2229,6 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 ' it changes before the alias is made, the alias is made with what it is then
                                 Continue For
                             End If
-                            If TypeOf target Is CSS.InvocationExpressionSyntax Then
-                                Return False
-                            End If
                             If Not changedAfter.Any(Function(c As ISymbol) SymbolEqualityComparer.Default.Equals(c, changedSymbol)) Then
                                 changedAfter.Add(changedSymbol)
                             End If
@@ -2072,6 +2253,230 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return True
             End Function
 
+            ''' <summary>
+            ''' The value that a ref (or a ref conditional) stands for, written as a value: ref (c ? ref a : ref b) is If(c, a, b).
+            ''' </summary>
+            Private Function RefValueText(expression As CSS.ExpressionSyntax) As String
+                Select Case True
+                    Case TypeOf expression Is CSS.RefExpressionSyntax
+                        Return Me.RefValueText(DirectCast(expression, CSS.RefExpressionSyntax).Expression)
+                    Case TypeOf expression Is CSS.ParenthesizedExpressionSyntax
+                        Return Me.RefValueText(DirectCast(expression, CSS.ParenthesizedExpressionSyntax).Expression)
+                    Case TypeOf expression Is CSS.ConditionalExpressionSyntax
+                        Dim conditional As CSS.ConditionalExpressionSyntax = DirectCast(expression, CSS.ConditionalExpressionSyntax)
+                        Return $"If({conditional.Condition.Accept(_nodesVisitor).WithoutTrivia.NormalizeWhitespace()}, {Me.RefValueText(conditional.WhenTrue)}, {Me.RefValueText(conditional.WhenFalse)})"
+                End Select
+                Return expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+            End Function
+
+            ''' <summary>
+            ''' True when nothing is stored through the ref local: it is only read, so a copy of what it refers to does the same.
+            ''' </summary>
+            Private Function IsOnlyReadThrough(node As CSS.LocalDeclarationStatementSyntax, localSymbol As ILocalSymbol) As Boolean
+                Dim scope As SyntaxNode = node.Parent
+                If scope Is Nothing Then
+                    Return False
+                End If
+                For Each use As CSS.IdentifierNameSyntax In scope.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)
+                    If use.SpanStart < node.Span.End OrElse Not SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(use).Symbol, localSymbol) Then
+                        Continue For
+                    End If
+                    ' the use with the members that are read from it: x.a.b
+                    Dim chain As CSS.ExpressionSyntax = use
+                    Do While TypeOf chain.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(chain.Parent, CSS.MemberAccessExpressionSyntax).Expression Is chain
+                        chain = DirectCast(chain.Parent, CSS.MemberAccessExpressionSyntax)
+                    Loop
+                    Dim isWholeVariable As Boolean = chain Is use
+                    Dim parent As SyntaxNode = chain.Parent
+                    Select Case True
+                        Case TypeOf parent Is CSS.AssignmentExpressionSyntax AndAlso DirectCast(parent, CSS.AssignmentExpressionSyntax).Left Is chain
+                            ' x.f = v changes the variable only when it holds a structure
+                            If isWholeVariable OrElse localSymbol.Type.IsValueType Then
+                                Return False
+                            End If
+                        Case parent.IsKind(CS.SyntaxKind.PreIncrementExpression) OrElse parent.IsKind(CS.SyntaxKind.PreDecrementExpression) OrElse parent.IsKind(CS.SyntaxKind.PostIncrementExpression) OrElse parent.IsKind(CS.SyntaxKind.PostDecrementExpression)
+                            If isWholeVariable OrElse localSymbol.Type.IsValueType Then
+                                Return False
+                            End If
+                        Case TypeOf parent Is CSS.ArgumentSyntax AndAlso (DirectCast(parent, CSS.ArgumentSyntax).RefKindKeyword.IsKind(CS.SyntaxKind.RefKeyword) OrElse DirectCast(parent, CSS.ArgumentSyntax).RefKindKeyword.IsKind(CS.SyntaxKind.OutKeyword))
+                            Return False
+                        Case TypeOf parent Is CSS.RefExpressionSyntax
+                            Return False
+                        Case TypeOf parent Is CSS.InvocationExpressionSyntax AndAlso DirectCast(parent, CSS.InvocationExpressionSyntax).Expression Is chain AndAlso Not isWholeVariable AndAlso localSymbol.Type.IsValueType
+                            ' a method of a structure can change it, unless it says it doesn't
+                            Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(parent).Symbol, IMethodSymbol)
+                            If method Is Nothing OrElse Not (method.IsReadOnly OrElse localSymbol.Type.IsReadOnly) Then
+                                Return False
+                            End If
+                    End Select
+                Next
+                Return True
+            End Function
+
+            ''' <summary>
+            ''' The handle (a RefCompat) for what a ref expression refers to. What an element access is made of is evaluated here once, as C# does when the ref is made.
+            ''' </summary>
+            Private Function RefHandleText(target As CSS.ExpressionSyntax, valueType As ITypeSymbol, isReadOnly As Boolean, owner As CS.CSharpSyntaxNode, prelude As List(Of StatementSyntax)) As String
+                Do While TypeOf target Is CSS.RefExpressionSyntax OrElse TypeOf target Is CSS.ParenthesizedExpressionSyntax
+                    target = If(TypeOf target Is CSS.RefExpressionSyntax, DirectCast(target, CSS.RefExpressionSyntax).Expression, DirectCast(target, CSS.ParenthesizedExpressionSyntax).Expression)
+                Loop
+                Dim handleName As String = Nothing
+                If TypeOf target Is CSS.IdentifierNameSyntax Then
+                    Dim symbol As ISymbol = _semanticModel.GetSymbolInfo(target).Symbol
+                    If symbol IsNot Nothing AndAlso _nodesVisitor._refLocalHandles.TryGetValue(symbol, handleName) Then
+                        ' the same handle
+                        Return handleName
+                    End If
+                End If
+                Dim conditional As CSS.ConditionalExpressionSyntax = TryCast(target, CSS.ConditionalExpressionSyntax)
+                If conditional IsNot Nothing AndAlso _nodesVisitor.IsRewriterOn(RewriterOptions.RefConditionalExpansion) AndAlso TypeOf conditional.WhenTrue Is CSS.RefExpressionSyntax Then
+                    ' only the branch that is taken is evaluated
+                    Dim conditionalName As String = _nodesVisitor.GetUniqueVariableNameInScope(owner, "refHandle", _nodesVisitor._usedIdentifiers)
+                    Dim trueStatements As New List(Of StatementSyntax)
+                    Dim falseStatements As New List(Of StatementSyntax)
+                    Dim trueHandle As String = Me.RefHandleText(conditional.WhenTrue, valueType, isReadOnly, owner, trueStatements)
+                    Dim falseHandle As String = Me.RefHandleText(conditional.WhenFalse, valueType, isReadOnly, owner, falseStatements)
+                    Dim block As New System.Text.StringBuilder
+                    block.Append($"If {conditional.Condition.Accept(_nodesVisitor).WithoutTrivia.NormalizeWhitespace()} Then{vbCrLf}")
+                    For Each statement As StatementSyntax In trueStatements
+                        block.Append(statement.WithoutTrivia.ToString).Append(vbCrLf)
+                    Next
+                    block.Append($"{conditionalName} = {trueHandle}{vbCrLf}Else{vbCrLf}")
+                    For Each statement As StatementSyntax In falseStatements
+                        block.Append(statement.WithoutTrivia.ToString).Append(vbCrLf)
+                    Next
+                    block.Append($"{conditionalName} = {falseHandle}{vbCrLf}End If{vbCrLf}")
+                    prelude.Add(Factory.ParseExecutableStatement($"Dim {conditionalName} As RefCompat(Of {_nodesVisitor.ValueTypeText(valueType)}){vbCrLf}").WithTrailingEol)
+                    prelude.Add(Factory.ParseExecutableStatement(block.ToString).WithTrailingEol)
+                    Return conditionalName
+                End If
+                Dim elementAccess As CSS.ElementAccessExpressionSyntax = TryCast(target, CSS.ElementAccessExpressionSyntax)
+                If elementAccess IsNot Nothing AndAlso TypeOf elementAccess.Expression IsNot CSS.ElementAccessExpressionSyntax Then
+                    Dim receiverText As String = elementAccess.Expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    If Not (TypeOf elementAccess.Expression Is CSS.IdentifierNameSyntax OrElse (TypeOf elementAccess.Expression Is CSS.MemberAccessExpressionSyntax AndAlso Not elementAccess.Expression.DescendantNodes().OfType(Of CSS.InvocationExpressionSyntax).Any)) Then
+                        Dim receiverName As String = _nodesVisitor.GetUniqueVariableNameInScope(owner, "refSource", _nodesVisitor._usedIdentifiers)
+                        prelude.Add(Factory.ParseExecutableStatement($"Dim {receiverName} = {receiverText}{vbCrLf}").WithTrailingEol)
+                        receiverText = receiverName
+                    End If
+                    Dim arguments As New List(Of String)
+                    For Each argument As CSS.ArgumentSyntax In elementAccess.ArgumentList.Arguments
+                        Dim argumentText As String = argument.Expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+                        If Not (TypeOf argument.Expression Is CSS.LiteralExpressionSyntax) Then
+                            Dim indexName As String = _nodesVisitor.GetUniqueVariableNameInScope(owner, "refIndex", _nodesVisitor._usedIdentifiers)
+                            prelude.Add(Factory.ParseExecutableStatement($"Dim {indexName} = {argumentText}{vbCrLf}").WithTrailingEol)
+                            argumentText = indexName
+                        End If
+                        arguments.Add(argumentText)
+                    Next
+                    Dim elementText As String = $"{receiverText}({String.Join(", ", arguments)})"
+                    Dim typeText As String = _nodesVisitor.ValueTypeText(valueType)
+                    If isReadOnly Then
+                        Return $"New RefCompat(Of {typeText})(Function() {elementText})"
+                    End If
+                    Return $"New RefCompat(Of {typeText})(Function() {elementText}, Sub(refValue) {elementText} = refValue)"
+                End If
+                Dim memberAccess As CSS.MemberAccessExpressionSyntax = TryCast(target, CSS.MemberAccessExpressionSyntax)
+                If memberAccess IsNot Nothing AndAlso Not TypeOf memberAccess.Expression Is CSS.ThisExpressionSyntax AndAlso Not TypeOf memberAccess.Expression Is CSS.BaseExpressionSyntax Then
+                    Dim receiverInfo As TypeInfo = _semanticModel.GetTypeInfo(memberAccess.Expression)
+                    Dim receiverSymbol As ISymbol = _semanticModel.GetSymbolInfo(memberAccess.Expression).Symbol
+                    If receiverInfo.Type IsNot Nothing AndAlso receiverInfo.Type.IsReferenceType AndAlso Not TypeOf receiverSymbol Is ITypeSymbol AndAlso Not TypeOf receiverSymbol Is INamespaceSymbol Then
+                        ' the object is the one there is when the ref is made, a ref local that moves on (tail = ref tail.next) is not looked at again
+                        Dim objectText As String = memberAccess.Expression.Accept(_nodesVisitor).WithoutTrivia.ToString
+                        Dim memberText As String = memberAccess.Accept(_nodesVisitor).WithoutTrivia.ToString
+                        If memberText.StartsWith(objectText, StringComparison.Ordinal) Then
+                            Dim objectName As String = _nodesVisitor.GetUniqueVariableNameInScope(owner, "refObject", _nodesVisitor._usedIdentifiers)
+                            prelude.Add(Factory.ParseExecutableStatement($"Dim {objectName} = {objectText}{vbCrLf}").WithTrailingEol)
+                            Dim variableText As String = objectName & memberText.Substring(objectText.Length)
+                            Dim memberTypeText As String = _nodesVisitor.ValueTypeText(valueType)
+                            If isReadOnly Then
+                                Return $"New RefCompat(Of {memberTypeText})(Function() {variableText})"
+                            End If
+                            Return $"New RefCompat(Of {memberTypeText})(Function() {variableText}, Sub(refValue) {variableText} = refValue)"
+                        End If
+                    End If
+                End If
+                Dim handle As String = _nodesVisitor.CreateRefHandle(target, valueType, isReadOnly).WithoutTrivia.ToString
+                If TypeOf target Is CSS.InvocationExpressionSyntax AndAlso handle.EndsWith(".Value", StringComparison.Ordinal) Then
+                    handle = handle.Substring(0, handle.Length - ".Value".Length)
+                End If
+                Return handle
+            End Function
+
+            ''' <summary>
+            ''' A ref local that can't be one expression: it is a variable that holds a handle, and the ref local is the Value of the handle.
+            ''' </summary>
+            Private Function TryHandleRefLocal(node As CSS.LocalDeclarationStatementSyntax) As List(Of StatementSyntax)
+                If Not _nodesVisitor.IsRewriterOn(RewriterOptions.RefHandles) Then
+                    Return Nothing
+                End If
+                If node.Declaration.Variables.Count <> 1 Then
+                    Return Nothing
+                End If
+                Dim variable As CSS.VariableDeclaratorSyntax = node.Declaration.Variables(0)
+                Dim refExpression As CSS.RefExpressionSyntax = TryCast(variable.Initializer?.Value, CSS.RefExpressionSyntax)
+                Dim localSymbol As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)
+                If refExpression Is Nothing OrElse localSymbol Is Nothing Then
+                    Return Nothing
+                End If
+                Dim result As New List(Of StatementSyntax)
+                Dim handleText As String = Me.RefHandleText(refExpression, localSymbol.Type, localSymbol.RefKind = RefKind.RefReadOnly, node, result)
+                Dim handleName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, $"{variable.Identifier.ValueText}Ref", _nodesVisitor._usedIdentifiers)
+                result.Add(Factory.ParseExecutableStatement($"Dim {handleName} As RefCompat(Of {_nodesVisitor.ValueTypeText(localSymbol.Type)}) = {handleText}{vbCrLf}").WithTrailingEol)
+                result.Add(Factory.EmptyStatement.WithLeadingTrivia(Factory.CommentTrivia($"' {variable.Identifier.ValueText} is the Value of {handleName}, Visual Basic has no ref locals"), VbEolTrivia).WithTrailingEol)
+                result(0) = result(0).WithConvertedLeadingTriviaFrom(node)
+                _nodesVisitor._refLocalHandles(localSymbol) = handleName
+                _nodesVisitor._refLocalTexts(localSymbol) = $"{handleName}.Value"
+                Return result
+            End Function
+
+            ''' <summary>x = ref y for a ref local that is a handle: the handle is replaced.</summary>
+            Private Function TryRepointRefLocal(node As CSS.ExpressionStatementSyntax) As List(Of StatementSyntax)
+                If Not _nodesVisitor.IsRewriterOn(RewriterOptions.RefHandles) Then
+                    Return Nothing
+                End If
+                Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
+                If assignment Is Nothing OrElse Not TypeOf assignment.Right Is CSS.RefExpressionSyntax OrElse Not TypeOf assignment.Left Is CSS.IdentifierNameSyntax Then
+                    Return Nothing
+                End If
+                Dim localSymbol As ISymbol = _semanticModel.GetSymbolInfo(assignment.Left).Symbol
+                Dim handleName As String = Nothing
+                If localSymbol Is Nothing OrElse Not _nodesVisitor._refLocalHandles.TryGetValue(localSymbol, handleName) Then
+                    Return Nothing
+                End If
+                Dim result As New List(Of StatementSyntax)
+                Dim local As ILocalSymbol = TryCast(localSymbol, ILocalSymbol)
+                Dim handleText As String = Me.RefHandleText(assignment.Right, DirectCast(localSymbol, ILocalSymbol).Type, local.RefKind = RefKind.RefReadOnly, node, result)
+                result.Add(Factory.ParseExecutableStatement($"{handleName} = {handleText}{vbCrLf}").WithTrailingEol)
+                result(0) = result(0).WithConvertedLeadingTriviaFrom(node)
+                result(result.Count - 1) = result(result.Count - 1).WithConvertedTrailingTriviaFrom(node).WithTrailingEol
+                Return result
+            End Function
+
+            Private Function TryCopyReadOnlyRefLocal(node As CSS.LocalDeclarationStatementSyntax) As List(Of StatementSyntax)
+                If node.Declaration.Variables.Count <> 1 Then
+                    Return Nothing
+                End If
+                Dim variable As CSS.VariableDeclaratorSyntax = node.Declaration.Variables(0)
+                Dim refExpression As CSS.RefExpressionSyntax = TryCast(variable.Initializer?.Value, CSS.RefExpressionSyntax)
+                Dim localSymbol As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(variable), ILocalSymbol)
+                If refExpression Is Nothing OrElse localSymbol Is Nothing Then
+                    Return Nothing
+                End If
+                ' a ref local that is pointed somewhere else later is not one value
+                If node.Parent.DescendantNodes().OfType(Of CSS.AssignmentExpressionSyntax).Any(Function(a As CSS.AssignmentExpressionSyntax) TypeOf a.Right Is CSS.RefExpressionSyntax AndAlso SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(a.Left).Symbol, localSymbol)) Then
+                    Return Nothing
+                End If
+                Dim isReadOnlyRef As Boolean = DirectCast(node.Declaration.Type, CSS.RefTypeSyntax).ReadOnlyKeyword.IsKind(CS.SyntaxKind.ReadOnlyKeyword)
+                If Not isReadOnlyRef AndAlso Not Me.IsOnlyReadThrough(node, localSymbol) Then
+                    Return Nothing
+                End If
+                Dim name As String = _nodesVisitor.GenerateSafeVbToken(variable.Identifier, variable).ValueText
+                Dim innerType As CSS.TypeSyntax = DirectCast(node.Declaration.Type, CSS.RefTypeSyntax).Type
+                Dim asText As String = If(innerType.IsVar, "", " As " & innerType.Accept(_nodesVisitor).WithoutTrivia.ToString)
+                Dim declaration As StatementSyntax = Factory.ParseExecutableStatement($"Dim {name}{asText} = {Me.RefValueText(refExpression)}{vbCrLf}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol
+                Return New List(Of StatementSyntax) From {declaration}
+            End Function
+
             Public Overrides Function VisitLocalDeclarationStatement(node As CSS.LocalDeclarationStatementSyntax) As SyntaxList(Of StatementSyntax)
                 If TypeOf node.Declaration.Type Is CSS.PointerTypeSyntax AndAlso ConvertsPointers(_semanticModel, node) Then
                     ' byte* p = (byte*)ptr; is an IntPtr
@@ -2085,9 +2490,17 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim aliasSnapshots As List(Of StatementSyntax) = Nothing
                 If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax AndAlso Me.TryAliasRefLocal(node, aliasSnapshots) Then
                     Dim aliasStatements As New List(Of StatementSyntax)(aliasSnapshots)
-                    Dim aliasNote As String = If(aliasSnapshots.Count > 0, ", with the value it has here,", "")
+                    Dim aliasNote As String = If(aliasSnapshots.Count > 0 AndAlso Not _nodesVisitor._refLocalTexts.ContainsKey(_nodesVisitor._semanticModel.GetDeclaredSymbol(node.Declaration.Variables(0))), ", with the value it has here,", "")
                     aliasStatements.Add(Factory.EmptyStatement.WithLeadingTrivia(Factory.CommentTrivia($"' {node.Declaration.Variables(0).Identifier.ValueText} stands for {DirectCast(node.Declaration.Variables(0).Initializer.Value, CSS.RefExpressionSyntax).Expression.ToString.Replace(vbCr, "").Replace(vbLf, " ")}{aliasNote} below, Visual Basic has no ref locals"), VbEolTrivia).WithTrailingEol)
                     Return Factory.List(aliasStatements)
+                End If
+                Dim copiedRefLocal As List(Of StatementSyntax) = If(TypeOf node.Declaration.Type Is CSS.RefTypeSyntax, Me.TryCopyReadOnlyRefLocal(node), Nothing)
+                If copiedRefLocal IsNot Nothing Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.List(copiedRefLocal))
+                End If
+                Dim handleLocal As List(Of StatementSyntax) = If(TypeOf node.Declaration.Type Is CSS.RefTypeSyntax, Me.TryHandleRefLocal(node), Nothing)
+                If handleLocal IsNot Nothing Then
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.List(handleLocal))
                 End If
                 If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax Then
                     ' A ref local is an alias, copying the value would silently change what later writes do
@@ -2142,9 +2555,6 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private ReadOnly _localIteratorChannels As New Dictionary(Of CSS.LocalFunctionStatementSyntax, String)
 
             Public Overrides Function VisitLocalFunctionStatement(node As CSS.LocalFunctionStatementSyntax) As SyntaxList(Of StatementSyntax)
-                If node.AncestorsAndSelf().OfType(Of CSS.LocalFunctionStatementSyntax).Count > 1 Then
-                    Return Factory.SingletonList(Of StatementSyntax)(Factory.EmptyStatement)
-                End If
                 Dim hoistGeneric As Boolean = False
                 Dim hoistedCaptures As List(Of NodesVisitor.HoistedCapture) = Nothing
                 If node.TypeParameterList IsNot Nothing Then
@@ -2152,6 +2562,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If Not _nodesVisitor.TryGetHoistedLocalFunction(node, hoistedCaptures) Then
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Generic local function", commentOutOriginalStatements:=True))
                     End If
+                    hoistGeneric = True
+                ElseIf NodesVisitor.CanBeHoisted(node) AndAlso _nodesVisitor.TryGetHoistedLocalFunction(node, hoistedCaptures) Then
+                    ' an Action or a Func can't have a ByRef parameter, a method can
                     hoistGeneric = True
                 End If
                 Dim localFunctionSymbol As IMethodSymbol = CType(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
@@ -2268,12 +2681,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If hoistGeneric Then
                     ' it uses nothing of the method around it, so it is a method of the type
                     Dim methodModifiers As New List(Of SyntaxToken) From {Factory.Token(VB.SyntaxKind.PrivateKeyword).WithTrailingTrivia(SpaceTrivia)}
-                    If node.GetAncestor(Of CSS.MemberDeclarationSyntax)()?.ChildTokens().Any(Function(t As Microsoft.CodeAnalysis.SyntaxToken) t.IsKind(CS.SyntaxKind.StaticKeyword)) <> False Then
+                    If Not _nodesVisitor.IsModule AndAlso node.GetAncestor(Of CSS.MemberDeclarationSyntax)()?.ChildTokens().Any(Function(t As Microsoft.CodeAnalysis.SyntaxToken) t.IsKind(CS.SyntaxKind.StaticKeyword)) <> False Then
                         methodModifiers.Add(Factory.Token(VB.SyntaxKind.SharedKeyword).WithTrailingTrivia(SpaceTrivia))
                     End If
                     ' a dropped keyword (static) is an empty token that only carries the whitespace around it, which cannot be part of a modifier list
                     methodModifiers.AddRange(modifiers.Where(Function(m As SyntaxToken) m.Text.Length > 0 AndAlso Not m.IsKind(VB.SyntaxKind.PrivateKeyword, VB.SyntaxKind.SharedKeyword, VB.SyntaxKind.PublicKeyword)).Select(Function(m As SyntaxToken) m.WithoutTrivia.WithTrailingTrivia(SpaceTrivia)))
-                    Dim typeParameters As TypeParameterListSyntax = DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax)
+                    Dim typeParameters As TypeParameterListSyntax = If(node.TypeParameterList Is Nothing, Factory.TypeParameterList(Factory.SeparatedList(Of TypeParameterSyntax)()), DirectCast(node.TypeParameterList.Accept(_nodesVisitor), TypeParameterListSyntax))
                     ' the type parameters of the method around it that it uses
                     For Each outerTypeParameter As ITypeParameterSymbol In _nodesVisitor.GetHoistedOuterTypeParameters(node)
                         Dim outerSyntax As CSS.TypeParameterSyntax = TryCast(outerTypeParameter.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.TypeParameterSyntax)
@@ -2281,12 +2694,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             typeParameters = typeParameters.AddParameters(DirectCast(outerSyntax.Accept(_nodesVisitor), TypeParameterSyntax))
                         End If
                     Next
+                    If typeParameters.Parameters.Count = 0 Then
+                        typeParameters = Nothing
+                    End If
                     If _nodesVisitor.GetHoistedName(node) <> node.Identifier.ValueText Then
                         nameToken = Factory.Identifier(_nodesVisitor.GetHoistedName(node))
                     End If
                     ' the variables it reads are passed by every call
                     For Each capture As NodesVisitor.HoistedCapture In hoistedCaptures
-                        parameterList = parameterList.AddParameters(Factory.Parameter(Factory.ModifiedIdentifier(capture.Name)).WithAsClause(Factory.SimpleAsClause(Factory.ParseTypeName(capture.VbType).WithLeadingTrivia(SpaceTrivia))))
+                        Dim captureParameter As ParameterSyntax = Factory.Parameter(Factory.ModifiedIdentifier(capture.Name)).WithAsClause(Factory.SimpleAsClause(Factory.ParseTypeName(capture.VbType).WithLeadingTrivia(SpaceTrivia)))
+                        ' optional parameters come last
+                        Dim firstOptional As Integer = parameterList.Parameters.ToList().FindIndex(Function(p As ParameterSyntax) p.Modifiers.Any(VB.SyntaxKind.OptionalKeyword))
+                        parameterList = If(firstOptional < 0, parameterList.AddParameters(captureParameter), parameterList.WithParameters(parameterList.Parameters.Insert(firstOptional, captureParameter)))
                     Next
                     Dim hoistedBody As SyntaxList(Of StatementSyntax) = Factory.List(body.Where(Function(st As StatementSyntax) Not (TypeOf st Is EmptyStatementSyntax AndAlso Not st.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia AndAlso Not st.GetTrailingTrivia.ContainsCommentOrDirectiveTrivia)))
                     Dim hoisted As MethodBlockSyntax
@@ -2341,6 +2760,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                             endBlock)
                 Dim initializer As EqualsValueSyntax = Factory.EqualsValue(lambdaExpression)
                 Dim dimStatement As LocalDeclarationStatementSyntax = FactoryDimStatement(nameToken, asClause, initializer).WithConvertedTrailingTriviaFrom(node)
+                If localFunctionSymbol IsNot Nothing Then
+                    _nodesVisitor._localFunctionNames(localFunctionSymbol) = nameToken.ValueText
+                End If
                 ' only worth a look when the lambda behaves differently: it calls itself, or is used above its declaration
                 If LocalFunctionNeedsCheck(node, localFunctionSymbol) Then
                     dimStatement = dimStatement.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO Check: Local function was replaced with Lambda"))
@@ -2424,7 +2846,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitSwitchStatement(node As CSS.SwitchStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Dim stmt As StatementSyntax
-                _blockInfo.Push(New BlockInfo())
+                _blockInfo.Push(New BlockInfo() With {.SwitchNumber = _switchCount})
+                ' a switch inside this one is done before this one, the number is taken when it starts
+                _switchCount += 1
                 Try
                     Dim blocks As List(Of CaseBlockSyntax) = node.Sections.Select(AddressOf Me.ConvertSwitchSection).ToList
                     If _blockInfo.Peek()._goToCaseExpressions.Any AndAlso SwitchSelectsTrue(node) Then
@@ -2492,7 +2916,6 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                ),
                                 endSelectStmt
                                 )
-                    _switchCount += 1
                 Finally
                     _blockInfo.Pop()
                 End Try
@@ -3218,6 +3641,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Private Class BlockInfo
                 Public ReadOnly _goToCaseExpressions As New List(Of VB.VisualBasicSyntaxNode)()
+                Public SwitchNumber As Integer
             End Class
 
         End Class

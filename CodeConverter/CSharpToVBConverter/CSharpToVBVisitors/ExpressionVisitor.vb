@@ -124,6 +124,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return converted
             End Function
 
+            ''' <summary>True if the lambda is made into an Expression(Of TDelegate), an expression tree.</summary>
+            Private Function IsExpressionTreeLambda(node As CSS.AnonymousFunctionExpressionSyntax) As Boolean
+                If Not Me.IsRewriterOn(RewriterOptions.ExpressionTreeLambdas) Then
+                    Return False
+                End If
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim converted As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                Return converted IsNot Nothing AndAlso converted.OriginalDefinition.ToDisplayString() = "System.Linq.Expressions.Expression<TDelegate>"
+            End Function
+
             Private Function ConvertLambdaExpression(node As CSS.AnonymousFunctionExpressionSyntax, block As Object, parameters As SeparatedSyntaxList(Of CSS.ParameterSyntax), modifiers As SyntaxTokenList) As LambdaExpressionSyntax
                 Dim vbNodes As New List(Of ParameterSyntax)
                 Dim vbSeparators As New List(Of SyntaxToken)
@@ -211,6 +223,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return Factory.MultiLineLambdaExpression(VB.SyntaxKind.MultiLineSubLambdaExpression, lambdaHeader.WithTrailingEol, statements, endSubOrFunctionStatement).WithConvertedTriviaFrom(node)
                         End If
                         If TypeOf block Is CSS.ObjectCreationExpressionSyntax Then
+                            If isFunction AndAlso Me.IsExpressionTreeLambda(node) AndAlso TypeOf body Is NewExpressionSyntax Then
+                                ' an expression tree is made from a lambda of one line, a statement lambda can't be one
+                                Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineFunctionLambdaExpression, lambdaHeader.WithAsClause(Nothing), DirectCast(body, NewExpressionSyntax)).WithConvertedTriviaFrom(node)
+                            End If
                             If isFunction Then
                                 statements = Factory.SingletonList(Of StatementSyntax)(Factory.ReturnStatement(DirectCast(body, NewExpressionSyntax)).WithTrailingEol)
                                 statements = Me.AdjustUsingIfNeeded(statements)
@@ -257,14 +273,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 End Select
                             End If
                         End If
+                        If isFunction AndAlso TypeOf body Is ExpressionSyntax AndAlso TypeOf cSharpNode Is CSS.ExpressionSyntax AndAlso Me.IsExpressionTreeLambda(node) AndAlso Not WithoutLineEndAtTheEnd(DirectCast(body, ExpressionSyntax)).ToFullString.Contains(vbCrLf, StringComparison.OrdinalIgnoreCase) Then
+                            ' an expression tree is made from a lambda of one line, the line end after the body belongs to what follows it
+                            Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineFunctionLambdaExpression, lambdaHeader.WithAsClause(Nothing), WithoutLineEndAtTheEnd(DirectCast(body, ExpressionSyntax))).WithConvertedTriviaFrom(node)
+                        End If
                         If body.ToFullString.Contains(vbCrLf, StringComparison.OrdinalIgnoreCase) Then
                             If TypeOf body Is StatementSyntax Then
                                 statements = Factory.SingletonList(CType(body, StatementSyntax))
                             ElseIf Not isFunction Then
                                 ' A Sub has no value to return
-                                statements = Factory.SingletonList(Of StatementSyntax)(Factory.ExpressionStatement(CType(body, ExpressionSyntax)))
+                                statements = Factory.SingletonList(Of StatementSyntax)(Factory.ExpressionStatement(WithoutLineEndAtTheEnd(CType(body, ExpressionSyntax))).WithTrailingEol)
                             Else
-                                statements = Factory.SingletonList(Of StatementSyntax)(Factory.ReturnStatement(CType(body, ExpressionSyntax)))
+                                ' the line end after the body (the next argument or the closing parenthesis is on the next line) ends the statement, it is not a continuation of it
+                                statements = Factory.SingletonList(Of StatementSyntax)(Factory.ReturnStatement(WithoutLineEndAtTheEnd(CType(body, ExpressionSyntax))).WithTrailingEol)
                             End If
                             statements = Me.AdjustUsingIfNeeded(statements)
 
@@ -276,7 +297,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             If isFunction Then
                                 Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineFunctionLambdaExpression, lambdaHeader.WithAsClause(Nothing), body).WithConvertedTriviaFrom(node)
                             End If
-                            Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineSubLambdaExpression, lambdaHeader.WithAsClause(Nothing), body).WithConvertedTriviaFrom(node)
+                            Dim subBody As VB.VisualBasicSyntaxNode = body
+                            Dim bodyExpression As ExpressionSyntax = TryCast(body, ExpressionSyntax)
+                            If bodyExpression IsNot Nothing Then
+                                Dim firstToken As SyntaxToken = bodyExpression.GetFirstToken
+                                If firstToken.IsKind(VB.SyntaxKind.OpenParenToken, VB.SyntaxKind.NewKeyword) Then
+                                    ' a statement can't start with a parenthesis or New: the call is made with Call
+                                    subBody = Factory.CallStatement(bodyExpression.WithoutLeadingTrivia.WithLeadingTrivia(SpaceTrivia))
+                                End If
+                            End If
+                            Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineSubLambdaExpression, lambdaHeader.WithAsClause(Nothing), subBody).WithConvertedTriviaFrom(node)
                         End If
                     End If
 
@@ -312,6 +342,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     _neededEndUsingCount = savedNeedEndUsingCount
                 End Try
 
+            End Function
+
+            Private Shared Function WithoutLineEndAtTheEnd(expression As ExpressionSyntax) As ExpressionSyntax
+                Dim kept As IEnumerable(Of SyntaxTrivia) = expression.GetTrailingTrivia.Where(Function(t As SyntaxTrivia) Not t.IsKind(VB.SyntaxKind.EndOfLineTrivia) AndAlso Not t.IsKind(VB.SyntaxKind.LineContinuationTrivia))
+                Return expression.WithTrailingTrivia(kept)
             End Function
 
             Private Function FitsInInteger(csExpression As CSS.ExpressionSyntax) As Boolean
@@ -814,6 +849,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Else
                     Throw UnreachableException
                 End If
+                Dim tupleElementType As TupleTypeSyntax = TryCast(arrayType, TupleTypeSyntax)
+                If tupleElementType IsNot Nothing AndAlso upperBoundArguments.Any() Then
+                    ' New (a As Integer, b As Boolean)(n) reads as a tuple followed by arguments, the type is the ValueTuple
+                    Dim elementTypes As New List(Of String)
+                    For Each tupleElement As TupleElementSyntax In tupleElementType.Elements
+                        Dim typedElement As TypedTupleElementSyntax = TryCast(tupleElement, TypedTupleElementSyntax)
+                        Dim namedElement As NamedTupleElementSyntax = TryCast(tupleElement, NamedTupleElementSyntax)
+                        If typedElement IsNot Nothing Then
+                            elementTypes.Add(typedElement.Type.WithoutTrivia.ToString)
+                        ElseIf namedElement?.AsClause IsNot Nothing Then
+                            elementTypes.Add(namedElement.AsClause.Type.WithoutTrivia.ToString)
+                        End If
+                    Next
+                    If elementTypes.Count = tupleElementType.Elements.Count Then
+                        arrayType = Factory.ParseTypeName($"ValueTuple(Of {String.Join(", ", elementTypes)})")
+                    End If
+                End If
+                If tupleElementType IsNot Nothing AndAlso Not upperBoundArguments.Any() Then
+                    arrayType = arrayType.WithLeadingTrivia(SpaceTrivia)
+                End If
                 Dim arrayBounds As ArgumentListSyntax = If(upperBoundArguments.Any(), Factory.ArgumentList(arguments:=Factory.SeparatedList(upperBoundArguments)), Nothing)
                 Dim rankSpecifiersList As SyntaxList(Of ArrayRankSpecifierSyntax) = If(upperBoundArguments.Any(), Factory.List(rankSpecifiers.Skip(1)), Factory.List(rankSpecifiers))
                 ' new T[]?[n]: the element is an array, its ranks follow the ones of the creation
@@ -933,6 +988,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 objectCreationExpression).WithConvertedTrailingTriviaFrom(node)
                         ElseIf TypeOf nodeRight Is CollectionInitializerSyntax Then
                             Dim collection As CollectionInitializerSyntax = CType(nodeRight, CollectionInitializerSyntax)
+                            If TypeOf node.Right Is CSS.ImplicitArrayCreationExpressionSyntax Then
+                                ' new[] { ... } is an array, which VB writes as { ... } and types from its elements
+                                Return Factory.NamedFieldInitializer(DirectCast(CType(node.Left.Accept(Me), ExpressionSyntax), IdentifierNameSyntax).WithoutLeadingTrivia,
+                                                                     collection).WithConvertedTrailingTriviaFrom(node)
+                            End If
                             Dim simpleAssignment As CSS.AssignmentExpressionSyntax = node
                             Dim tInfo As TypeInfo = _semanticModel.GetTypeInfo(simpleAssignment.Left)
                             Dim initializer As ObjectCollectionInitializerSyntax = Factory.ObjectCollectionInitializer(FromKeyword, collection)
@@ -1157,7 +1217,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     tupleList.Add("Object")
                                 Else
                                     ' We are going to ignore this
-                                    tupleList.Add("_")
+                                    tupleList.Add(Me.TupleElementTypeText(a.Expression))
                                 End If
                             Next
                         Else
@@ -1175,7 +1235,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                             tupleList.Add("Object")
                                         Else
                                             ' We are going to ignore this
-                                            tupleList.Add("_")
+                                            tupleList.Add(Me.TupleElementTypeText(a.Expression))
                                         End If
                                     Next
                                 Catch ex As OperationCanceledException
@@ -1705,6 +1765,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             End If
 
                             If otherArgument IsNot Nothing Then
+                                Dim comparedType As ITypeSymbol = _semanticModel.GetTypeInfo(If(node.Right.IsKind(CS.SyntaxKind.NullLiteralExpression), node.Left, node.Right)).Type
+                                If Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso comparedType IsNot Nothing AndAlso (comparedType.OriginalDefinition.ToString().Equals("System.Span<T>", StringComparison.Ordinal) OrElse comparedType.OriginalDefinition.ToString().Equals("System.ReadOnlySpan<T>", StringComparison.Ordinal)) Then
+                                    ' a span has no Nothing: the one made from no array is the default
+                                    Dim isDefault As ExpressionSyntax = Factory.ParseExpression($"{otherArgument.WithoutTrivia}.IsDefault")
+                                    Return If(node.IsKind(CS.SyntaxKind.EqualsExpression), isDefault, Factory.ParseExpression($"Not {isDefault}"))
+                                End If
                                 If node.IsKind(CS.SyntaxKind.EqualsExpression) Then
                                     Return Factory.IsExpression(otherArgument, NothingExpression.WithConvertedTriviaFrom(node.Right))
                                 End If
@@ -1812,6 +1878,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.ConvertCastExpression(node)
             End Function
 
+            ''' <summary>C# truncates toward zero where the VB conversions round. Math.Truncate is in every framework, Fix is not in the ones of netstandard.</summary>
+            Private Shared Function TruncatedIfFloat(expr As ExpressionSyntax, sourceType As ITypeSymbol) As ExpressionSyntax
+                If sourceType Is Nothing OrElse Not (sourceType.SpecialType = SpecialType.System_Double OrElse sourceType.SpecialType = SpecialType.System_Single OrElse sourceType.SpecialType = SpecialType.System_Decimal) Then
+                    Return expr
+                End If
+                Return Factory.InvocationExpression(Factory.ParseExpression("Math.Truncate"), Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr))))
+            End Function
+
             Private Function ConvertCastExpression(node As CSS.CastExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim cTypeExpression As VB.VisualBasicSyntaxNode
                 Dim newTrailingTrivia As SyntaxTriviaList
@@ -1822,9 +1896,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     newTrailingTrivia = newTrailingTrivia.AddRange(node.GetTrailingTrivia.ConvertTriviaList())
                     expr = expr.WithoutTrivia
 
+                    ' the constraint Delegate or Enum of a type parameter is left out in VB, which then has no conversion from those types to it
+                    If TypeOf type Is ITypeParameterSymbol AndAlso DirectCast(type, ITypeParameterSymbol).ConstraintTypes.Any(Function(c As ITypeSymbol) c.SpecialType = SpecialType.System_Delegate OrElse c.SpecialType = SpecialType.System_Enum OrElse c.SpecialType = SpecialType.System_MulticastDelegate) AndAlso
+                       _semanticModel.GetTypeInfo(node.Expression).Type?.TypeKind <> TypeKind.TypeParameter Then
+                        expr = Factory.PredefinedCastExpression(CObjKeyword, expr)
+                    End If
                     Dim exprTypeStr As String = _semanticModel.GetTypeInfo(node.Expression).Type?.ToString
-                    Dim fixExpr As ExpressionSyntax = Factory.IdentifierName("Fix")
-                    Dim sourceType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                                        Dim sourceType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
                     If sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Object OrElse sourceType.TypeKind = TypeKind.Dynamic) AndAlso
                        ((type.SpecialType >= SpecialType.System_Boolean AndAlso type.SpecialType <= SpecialType.System_Decimal) OrElse type.SpecialType = SpecialType.System_DateTime) Then
                         ' unboxing: the value has to be of exactly this type, which is what DirectCast checks
@@ -1864,7 +1942,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Double OrElse sourceType.SpecialType = SpecialType.System_Single OrElse sourceType.SpecialType = SpecialType.System_Decimal) AndAlso
                        (type.SpecialType = SpecialType.System_SByte OrElse type.SpecialType = SpecialType.System_Byte OrElse type.SpecialType = SpecialType.System_UInt16 OrElse type.SpecialType = SpecialType.System_UInt32 OrElse type.SpecialType = SpecialType.System_UInt64) Then
                         ' the C# cast truncates toward zero where the VB conversion rounds
-                        expr = Factory.InvocationExpression(fixExpr, Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr))))
+                        expr = TruncatedIfFloat(expr, sourceType)
                     End If
                     Select Case type.SpecialType
                         Case SpecialType.System_Object
@@ -1891,8 +1969,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 cTypeExpression = Factory.PredefinedCastExpression(CByteKeyword, expr)
                             End If
                         Case SpecialType.System_Int16
-                            Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr)))
-                            cTypeExpression = Factory.PredefinedCastExpression(CShortKeyword, Factory.InvocationExpression(fixExpr, argumentList))
+                            cTypeExpression = Factory.PredefinedCastExpression(CShortKeyword, TruncatedIfFloat(expr, sourceType))
                         Case SpecialType.System_UInt16
                             If exprTypeStr = "char" Then
                                 cTypeExpression = Factory.ParseExpression($"AscW({expr})")
@@ -1904,7 +1981,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 cTypeExpression = Factory.ParseExpression($"ChrW({expr})").WithTrailingTrivia(newTrailingTrivia)
                             ElseIf sourceType IsNot Nothing AndAlso (sourceType.SpecialType = SpecialType.System_Double OrElse sourceType.SpecialType = SpecialType.System_Single OrElse sourceType.SpecialType = SpecialType.System_Decimal) Then
                                 ' truncated toward zero, Mod Integer.MaxValue would turn Integer.MaxValue itself into 0
-                                Dim truncated As ExpressionSyntax = Factory.InvocationExpression(fixExpr, Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr))))
+                                Dim truncated As ExpressionSyntax = TruncatedIfFloat(expr, sourceType)
                                 cTypeExpression = Factory.PredefinedCastExpression(CIntKeyword, truncated).WithTrailingTrivia(newTrailingTrivia)
                             ElseIf Me.FitsInInteger(node.Expression) Then
                                 ' nothing to truncate: an enum, a number of up to 32 bits or a user defined conversion
@@ -1914,16 +1991,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Dim low32 As String = If(sourceType.SpecialType = SpecialType.System_UInt64, $"CLng({expr.WithoutTrivia} And &HFFFFFFFFUL)", $"({expr.WithoutTrivia} And &HFFFFFFFFL)")
                                 cTypeExpression = Factory.ParseExpression($"CInt(({low32} Xor &H80000000L) - &H80000000L)").WithTrailingTrivia(newTrailingTrivia)
                             Else
-                                Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr)))
-                                cTypeExpression = Factory.PredefinedCastExpression(CLngKeyword, Factory.InvocationExpression(fixExpr, argumentList))
+                                cTypeExpression = Factory.PredefinedCastExpression(CLngKeyword, TruncatedIfFloat(expr, sourceType))
                                 Dim rightExpression As ExpressionSyntax = Factory.MemberAccessExpression(VB.SyntaxKind.SimpleMemberAccessExpression, PredefinedTypeInteger, DotToken, MaxValueIdentifier)
                                 cTypeExpression = Factory.PredefinedCastExpression(CIntKeyword, Factory.BinaryExpression(VB.SyntaxKind.ModuloExpression, CType(cTypeExpression, ExpressionSyntax), ModKeyword.With(SpaceTrivia, SpaceTrivia), rightExpression).WithTrailingTrivia(newTrailingTrivia).WithMax1Eol())
                             End If
                         Case SpecialType.System_UInt32
                             cTypeExpression = Factory.PredefinedCastExpression(CUIntKeyword, expr)
                         Case SpecialType.System_Int64
-                            Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr)))
-                            cTypeExpression = Factory.PredefinedCastExpression(CLngKeyword, Factory.InvocationExpression(fixExpr, argumentList))
+                            cTypeExpression = Factory.PredefinedCastExpression(CLngKeyword, TruncatedIfFloat(expr, sourceType))
                         Case SpecialType.System_UInt64
                             cTypeExpression = Factory.PredefinedCastExpression(CULngKeyword, expr)
                         Case SpecialType.System_Decimal
@@ -1955,7 +2030,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     cTypeExpression = Factory.CTypeExpression(expr, DirectCast(typeOrAddressOf, TypeSyntax))
                                 ElseIf expr.IsKind(VB.SyntaxKind.ParenthesizedExpression) Then
                                     cTypeExpression = Factory.CTypeExpression(CType(expr, ParenthesizedExpressionSyntax).Expression, DirectCast(typeOrAddressOf, TypeSyntax))
-                                ElseIf TypeOf expr Is VB.Syntax.LambdaExpressionSyntax Then
+                                ElseIf TypeOf expr Is VB.Syntax.LambdaExpressionSyntax OrElse expr.IsKind(VB.SyntaxKind.NothingLiteralExpression) OrElse TypeOf expr Is InvocationExpressionSyntax OrElse TypeOf expr Is ObjectCreationExpressionSyntax Then
+                                    ' a call that makes a delegate is converted, it is not a method
                                     cTypeExpression = Factory.CTypeExpression(expr, DirectCast(typeOrAddressOf, TypeSyntax))
                                 Else
                                     cTypeExpression = Factory.CTypeExpression(Factory.AddressOfExpression(expr), DirectCast(typeOrAddressOf, TypeSyntax))
@@ -2478,7 +2554,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If parts.Count = 1 Then
                     joined = $"System.Linq.Enumerable.AsEnumerable(Of {elementTypeText})({joined})"
                 End If
-                If arrayType IsNot Nothing OrElse IsSpanType(namedType) Then
+                If arrayType IsNot Nothing OrElse (Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso IsSpanType(namedType)) Then
                     ' a Span or a ReadOnlySpan is made from an array
                     Return Factory.ParseExpression($"System.Linq.Enumerable.ToArray(Of {elementTypeText})({joined})")
                 End If
@@ -2526,7 +2602,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim namedType As INamedTypeSymbol = TryCast(targetType, INamedTypeSymbol)
                 If namedType IsNot Nothing Then
-                    If IsSpanType(namedType) Then
+                    If Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso IsSpanType(namedType) Then
                         ' Span(Of T) and ReadOnlySpan(Of T) are made from an array
                         Return Factory.ParseExpression($"New {namedType.TypeArguments(0).ConvertToType}() {{{items}}}")
                     End If
@@ -2591,11 +2667,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim createdArray As IArrayTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node).Type, IArrayTypeSymbol)
                     If createdArray IsNot Nothing AndAlso createdArray.Rank = 1 AndAlso node.Parent.IsKind(CS.SyntaxKind.CollectionInitializerExpression, CS.SyntaxKind.ArrayInitializerExpression) Then
                         ' an element of a collection initializer needs the array type, a bare {..} would be an Add call with several arguments
+                        Dim elementTypeSyntax As TypeSyntax = createdArray.ElementType.ConvertToType.WithoutTrivia
+                        Dim rankSpecifiers As SyntaxList(Of ArrayRankSpecifierSyntax) = Factory.SingletonList(Factory.ArrayRankSpecifier())
+                        Dim elementArrayType As ArrayTypeSyntax = TryCast(elementTypeSyntax, ArrayTypeSyntax)
+                        If elementArrayType IsNot Nothing Then
+                            ' an array of arrays: the element type is the innermost one, the ranks of the elements follow the rank of the array
+                            elementTypeSyntax = elementArrayType.ElementType
+                            rankSpecifiers = rankSpecifiers.AddRange(elementArrayType.RankSpecifiers)
+                        End If
                         Return Factory.ArrayCreationExpression(Factory.Token(VB.SyntaxKind.NewKeyword).WithTrailingTrivia(SpaceTrivia),
                                                                Nothing,
-                                                               createdArray.ElementType.ConvertToType.WithoutTrivia,
+                                                               elementTypeSyntax,
                                                                Nothing,
-                                                               Factory.SingletonList(Factory.ArrayRankSpecifier()),
+                                                               rankSpecifiers,
                                                                arrayInitializer.WithLeadingTrivia(SpaceTrivia))
                     End If
                     Return arrayInitializer
@@ -2802,7 +2886,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Public Overrides Function VisitInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
-                Return Me.WithNativeIntegerConversion(node, Me.ConvertInvocationExpression(node))
+                Dim converted As VB.VisualBasicSyntaxNode = Me.WithNativeIntegerConversion(node, Me.ConvertInvocationExpression(node))
+                If TypeOf converted Is VBS.ExpressionSyntax AndAlso Not TypeOf node.Parent Is CSS.RefExpressionSyntax AndAlso IsRefHandleMethod(TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)) Then
+                    ' what a method that returned a ref hands out is read and written through its Value
+                    Return Factory.SimpleMemberAccessExpression(DirectCast(converted, VBS.ExpressionSyntax).WithoutTrivia, Factory.IdentifierName("Value")).WithTriviaFrom(converted)
+                End If
+                Return converted
             End Function
 
             Private Function ConvertInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
@@ -2822,6 +2911,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If ues IsNot Nothing Then
                             ' Don't wrap nameof operand in "AddressOf" if it's a method
                             convertedExpression = ues.Operand
+                        End If
+
+                        ' A member that was renamed (settings1) must still give the name that C# gives
+                        Dim csName As Object = _semanticModel.GetConstantValue(node).Value
+                        Dim nameOfInfo As SymbolInfo = _semanticModel.GetSymbolInfo(argument)
+                        Dim nameOfSymbol As ISymbol = If(nameOfInfo.Symbol, nameOfInfo.CandidateSymbols.FirstOrDefault())
+                        If csName IsNot Nothing AndAlso nameOfSymbol IsNot Nothing AndAlso nameOfSymbol.Kind <> SymbolKind.Local AndAlso nameOfSymbol.Kind <> SymbolKind.Parameter Then
+                            Dim identifiers As List(Of SyntaxToken) = convertedExpression.DescendantTokens.Where(Function(t) t.IsKind(VB.SyntaxKind.IdentifierToken)).ToList()
+                            Dim lastName As String = If(identifiers.Count > 0, identifiers(identifiers.Count - 1).ValueText, Nothing)
+                            Dim nameText As String = csName.ToString
+                            If Not String.IsNullOrEmpty(lastName) AndAlso Not String.Equals(lastName, nameText, StringComparison.OrdinalIgnoreCase) AndAlso Not TypeOf convertedExpression Is InvocationExpressionSyntax Then
+                                Return Factory.StringLiteralExpression(Factory.StringLiteralToken($"{Quote}{nameText}{Quote}", nameText)).WithConvertedTriviaFrom(node)
+                            End If
                         End If
 
                         Return Factory.NameOfExpression(convertedExpression).WithConvertedTriviaFrom(node)
@@ -2847,9 +2949,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' New T(a)(b) would read (b) as array bounds
                     vbEventExpression = Factory.ParenthesizedExpression(vbEventExpression.WithoutTrivia)
                 End If
+                Dim calledMember As ISymbol = _semanticModel.GetSymbolInfo(node.Expression).Symbol
+                If TypeOf calledMember Is IPropertySymbol AndAlso DirectCast(calledMember, IPropertySymbol).Parameters.Length = 0 AndAlso DirectCast(calledMember, IPropertySymbol).Type.TypeKind = TypeKind.Delegate Then
+                    ' VB reads the arguments of a property that holds a delegate as the arguments of the property
+                    vbEventExpression = Factory.SimpleMemberAccessExpression(vbEventExpression.WithoutTrivia, Factory.IdentifierName("Invoke")).WithTriviaFrom(vbEventExpression)
+                End If
                 Dim argList As ArgumentListSyntax = DirectCast(node.ArgumentList.Accept(Me), ArgumentListSyntax)
                 ' a generic local function that became a method has another name when the type already uses its own, and gets the variables it reads as arguments
                 Dim calledSymbol As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If calledSymbol IsNot Nothing AndAlso calledSymbol.Name = "Create" AndAlso calledSymbol.ContainingType?.SpecialType = SpecialType.System_String AndAlso calledSymbol.Parameters.Length = 3 AndAlso
+                   _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) Then
+                    ' String.Create takes a SpanAction of the framework, the stand-in of the span file has its own
+                    vbEventExpression = Factory.IdentifierName("CreateString").WithTriviaFrom(vbEventExpression)
+                End If
                 Dim hoistedName As String = Me.GetHoistedNameForCall(calledSymbol)
                 If hoistedName IsNot Nothing Then
                     If TypeOf vbEventExpression Is IdentifierNameSyntax AndAlso Not String.Equals(DirectCast(vbEventExpression, IdentifierNameSyntax).Identifier.ValueText, hoistedName, StringComparison.Ordinal) Then
@@ -2867,7 +2979,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim hoistedCaptures As List(Of HoistedCapture) = Me.GetHoistedCapturesForCall(calledSymbol)
                 If hoistedCaptures IsNot Nothing AndAlso hoistedCaptures.Any Then
-                    argList = argList.AddArguments(hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(Factory.SimpleArgument(Factory.IdentifierName(c.Name)).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray)
+                    ' a method with optional parameters has the variables before them, they are passed by name
+                    Dim capturesByName As Boolean = calledSymbol IsNot Nothing AndAlso calledSymbol.Parameters.Any(Function(p As IParameterSymbol) p.IsOptional)
+                    If capturesByName Then
+                        ' the variables are before the optional parameters, so the arguments that were given for those are passed by name too
+                        Dim required As Integer = calledSymbol.Parameters.TakeWhile(Function(p As IParameterSymbol) Not p.IsOptional).Count()
+                        Dim renamed As New List(Of ArgumentSyntax)
+                        For argumentIndex As Integer = 0 To argList.Arguments.Count - 1
+                            Dim given As ArgumentSyntax = argList.Arguments(argumentIndex)
+                            Dim simple As SimpleArgumentSyntax = TryCast(given, SimpleArgumentSyntax)
+                            If simple IsNot Nothing AndAlso simple.NameColonEquals Is Nothing AndAlso argumentIndex >= required AndAlso argumentIndex < calledSymbol.Parameters.Length Then
+                                given = simple.WithNameColonEquals(Factory.NameColonEquals(Factory.IdentifierName(calledSymbol.Parameters(argumentIndex).Name))).WithExpression(simple.Expression.WithoutLeadingTrivia.WithLeadingTrivia(SpaceTrivia))
+                            End If
+                            renamed.Add(given)
+                        Next
+                        argList = argList.WithArguments(Factory.SeparatedList(renamed))
+                    End If
+                    argList = argList.AddArguments(hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(If(capturesByName,
+                                                                                                                      Factory.SimpleArgument(Factory.NameColonEquals(Factory.IdentifierName(c.Name)), Factory.IdentifierName(c.Name)),
+                                                                                                                      Factory.SimpleArgument(Factory.IdentifierName(c.Name))).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray)
                 End If
                 Dim invocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(vbEventExpression.AdjustExpressionTrivia(adjustLeading:=False, directiveNotAllowed:=False), argList)
                 Dim hiddenExtension As InvocationExpressionSyntax = Me.CallExtensionMethodHiddenByProperty(node, vbEventExpression, argList)
@@ -2965,6 +3095,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         converted = Factory.ParseExpression(converted.ToString().Trim() & If(convertedType = SpecialType.System_UInt32, "UI", "UL")).WithTriviaFrom(converted)
                     End If
                 End If
+                If node.IsKind(CS.SyntaxKind.CharacterLiteralExpression) AndAlso _originalRequest.IsProjectConversion AndAlso converted IsNot Nothing AndAlso Me.IsRewriterOn(RewriterOptions.ControlCharsAsChrW) Then
+                    Dim controlChar As String = converted.ToString().Trim()
+                    Dim prefix As String = "Microsoft.VisualBasic.ControlChars."
+                    Dim codes As New Dictionary(Of String, Integer)(StringComparer.Ordinal) From {{"NullChar", 0}, {"Back", 8}, {"Tab", 9}, {"Lf", 10}, {"VerticalTab", 11}, {"FormFeed", 12}, {"Cr", 13}}
+                    Dim code As Integer
+                    If controlChar.StartsWith(prefix, StringComparison.Ordinal) AndAlso codes.TryGetValue(controlChar.Substring(prefix.Length), code) AndAlso
+                       Not node.Ancestors().Any(Function(a As SyntaxNode) TypeOf a Is CSS.ParameterSyntax OrElse TypeOf a Is CSS.AttributeSyntax OrElse
+                                                    (TypeOf a Is CSS.FieldDeclarationSyntax AndAlso DirectCast(a, CSS.FieldDeclarationSyntax).Modifiers.Any(CS.SyntaxKind.ConstKeyword)) OrElse
+                                                    (TypeOf a Is CSS.LocalDeclarationStatementSyntax AndAlso DirectCast(a, CSS.LocalDeclarationStatementSyntax).IsConst)) Then
+                        ' the Visual Basic runtime of a netstandard project is embedded without ControlChars
+                        converted = Factory.ParseExpression($"ChrW({code})").WithTriviaFrom(converted)
+                    End If
+                End If
                 Return Me.WithNativeIntegerConversion(node, converted)
             End Function
 
@@ -2996,6 +3139,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If _semanticModel.GetTypeInfo(other).Type?.SpecialType = SpecialType.System_Char Then
                         Return Nothing
                     End If
+                End If
+                Dim constantChar As Object = _semanticModel.GetConstantValue(csNode).Value
+                If TypeOf constantChar Is Char AndAlso AscW(CChar(constantChar)) < 32 AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.ControlCharsAsChrW) AndAlso fromProject = SpecialType.None Then
+                    ' the number itself, it stays a constant and needs no ControlChars of the Visual Basic runtime
+                    Return Factory.ParseExpression(AscW(CChar(constantChar)).ToString(Globalization.CultureInfo.InvariantCulture)).WithTriviaFrom(vbExpression)
                 End If
                 Dim number As ExpressionSyntax = FactoryAscW(vbExpression.WithoutTrivia)
                 If fromProject <> SpecialType.None AndAlso Not _semanticModel.GetConstantValue(csNode).HasValue Then
@@ -3171,14 +3319,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     NothingExpression,
                                     Factory.ParseTypeName($"({String.Join(", ", leftTypeInfo.Type.ToString.ConvertTypeTupleToTypeStrings(True))})"))
                             Else
-                                Return If(leftTypeInfo.Type.Name Is "", NothingExpression, CType(Factory.CTypeExpression(NothingExpression, ConvertToType(leftTypeInfo.Type.Name)), ExpressionSyntax))
+                                Return If(leftTypeInfo.Type.Name Is "", NothingExpression, CType(Factory.CTypeExpression(NothingExpression, leftTypeInfo.Type.ConvertToType.WithoutTrivia), ExpressionSyntax))
                             End If
                         Case CS.SyntaxKind.ConditionalExpression
                             Dim leftNodeTypeInfo As TypeInfo = _semanticModel.GetTypeInfo(DirectCast(node.Parent, CSS.ConditionalExpressionSyntax).WhenTrue)
                             If leftNodeTypeInfo.Type Is Nothing OrElse leftNodeTypeInfo.Type.IsErrorType Then
                                 Return NothingExpression
                             End If
-                            Dim type As TypeSyntax = If(leftNodeTypeInfo.Type.IsTupleType, leftNodeTypeInfo.Type.ToString.ConvertCsStringToName, ConvertToType(leftNodeTypeInfo.Type.Name))
+                            Dim type As TypeSyntax = If(leftNodeTypeInfo.Type.IsTupleType, leftNodeTypeInfo.Type.ToString.ConvertCsStringToName, If(TypeOf leftNodeTypeInfo.Type Is INamedTypeSymbol AndAlso leftNodeTypeInfo.Type.ContainingType IsNot Nothing, leftNodeTypeInfo.Type.ConvertToType.WithoutTrivia, ConvertToType(leftNodeTypeInfo.Type.Name)))
                             Return Factory.CTypeExpression(
                                                       NothingExpression,
                                                       type
@@ -3232,17 +3380,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Me.WithNativeIntegerConversion(node, Me.ConvertMemberAccessAsValue(node))
             End Function
 
+            Private Shared Function IsMethodGroupSymbol(info As SymbolInfo) As Boolean
+                Return TypeOf info.Symbol Is IMethodSymbol OrElse (info.Symbol Is Nothing AndAlso info.CandidateSymbols.Length > 0 AndAlso info.CandidateSymbols.All(Function(c As ISymbol) TypeOf c Is IMethodSymbol))
+            End Function
+
+            ''' <summary>The type of an element of a tuple that is assigned to, for the temporary that holds the right side.</summary>
+            Private Function TupleElementTypeText(expression As CSS.ExpressionSyntax) As String
+                Dim elementType As ITypeSymbol = _semanticModel.GetTypeInfo(expression).Type
+                If elementType Is Nothing OrElse elementType.IsErrorType Then
+                    Return "Object"
+                End If
+                Return elementType.ConvertToType.ToString
+            End Function
+
             Private Function ConvertMemberAccessAsValue(node As CSS.MemberAccessExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim converted As VB.VisualBasicSyntaxNode = Me.ConvertMemberAccessExpression(node)
                 ' var f = Console.ReadLine; is a method group, which VB only converts to a delegate with AddressOf
                 Dim assignedMethodGroup As Boolean = TypeOf node.Parent Is CSS.AssignmentExpressionSyntax AndAlso DirectCast(node.Parent, CSS.AssignmentExpressionSyntax).Right Is node
                 ' obj.Method given as an argument, returned or otherwise used where a delegate is expected is a method group too
                 Dim usedType As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
-                Dim convertedToDelegate As Boolean = usedType IsNot Nothing AndAlso usedType.TypeKind = TypeKind.Delegate
+                ' when the overloads can't be resolved (a missing reference elsewhere in the call), the type is unknown, but a method that is an argument is still a method group
+                Dim convertedToDelegate As Boolean = usedType Is Nothing OrElse usedType.TypeKind = TypeKind.Delegate OrElse usedType.TypeKind = TypeKind.Error
                 Dim usedAsDelegate As Boolean = convertedToDelegate AndAlso (TypeOf node.Parent Is CSS.ArgumentSyntax OrElse TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse
                                                                               TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax OrElse TypeOf node.Parent Is CSS.ConditionalExpressionSyntax)
                 If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse assignedMethodGroup OrElse usedAsDelegate) AndAlso TypeOf converted Is ExpressionSyntax AndAlso
-                   TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IMethodSymbol Then
+                   IsMethodGroupSymbol(_semanticModel.GetSymbolInfo(node)) Then
                     Return Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
                 End If
                 Return converted
@@ -3481,6 +3643,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' the type of a New can't be broken over lines in VB
                 type1 = type1.ReplaceTrivia(type1.DescendantTrivia().Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.EndOfLineTrivia)), Function(t As SyntaxTrivia, __ As SyntaxTrivia) SpaceTrivia)
 
+                Dim createdType As INamedTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node).Type, INamedTypeSymbol)
+                If createdType IsNot Nothing AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso
+                   createdType.OriginalDefinition.ToString().Equals("System.Buffers.SpanAction<T, TArg>", StringComparison.Ordinal) Then
+                    ' the delegate of the framework takes the span of the framework, the span file has its own
+                    type1 = Factory.ParseTypeName($"SpanCompatAction(Of {createdType.TypeArguments(0).ConvertToType}, {createdType.TypeArguments(1).ConvertToType})").WithTriviaFrom(type1)
+                End If
                 Dim argumentList As ArgumentListSyntax = DirectCast(node.ArgumentList?.Accept(Me), ArgumentListSyntax)
                 If argumentList IsNot Nothing Then
                     If type1.ToString.EndsWith("EventHandler", StringComparison.Ordinal) AndAlso
@@ -3489,7 +3657,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     End If
                     type1 = type1.WithTrailingTrivia(SpaceTrivia)
                 End If
-                If node.Initializer IsNot Nothing AndAlso node.Initializer.IsKind(CS.SyntaxKind.ObjectInitializerExpression) AndAlso HasNestedInitializer(node.Initializer) Then
+                If node.Initializer IsNot Nothing AndAlso node.Initializer.IsKind(CS.SyntaxKind.ObjectInitializerExpression) AndAlso (HasNestedInitializer(node.Initializer) OrElse Me.NeedsIndexerExpansion(node)) Then
                     Dim expanded As ExpressionSyntax = Me.TryExpandNestedInitializers(node, type1, argumentList)
                     If expanded IsNot Nothing Then
                         Return expanded.WithConvertedTriviaFrom(node)
@@ -3559,6 +3727,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                        nested.IsKind(CS.SyntaxKind.ObjectInitializerExpression, CS.SyntaxKind.CollectionInitializerExpression)
             End Function
 
+            ''' <summary>
+            ''' new T { [key] = value }: the elements are set through the indexer. A type with an Add method is written as a collection initializer, one without is expanded.
+            ''' </summary>
+            Private Function NeedsIndexerExpansion(node As CSS.ObjectCreationExpressionSyntax) As Boolean
+                If Not Me.IsRewriterOn(RewriterOptions.IndexInitializerExpansion) Then
+                    Return False
+                End If
+                If Not node.Initializer.Expressions.OfType(Of CSS.AssignmentExpressionSyntax).Any(Function(a As CSS.AssignmentExpressionSyntax) TypeOf a.Left Is CSS.ImplicitElementAccessSyntax) Then
+                    Return False
+                End If
+                Dim createdType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
+                If createdType Is Nothing OrElse createdType.TypeKind = TypeKind.Error Then
+                    Return False
+                End If
+                Return Not createdType.GetMembers("Add").OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.Parameters.Length > 0)
+            End Function
+
             Private Shared Function HasNestedInitializer(initializer As CSS.InitializerExpressionSyntax) As Boolean
                 Dim hasNonEmptyNested As Boolean = initializer.Expressions.OfType(Of CSS.AssignmentExpressionSyntax).Any(
                     Function(a As CSS.AssignmentExpressionSyntax) TypeOf a.Right Is CSS.InitializerExpressionSyntax AndAlso DirectCast(a.Right, CSS.InitializerExpressionSyntax).Expressions.Count > 0 AndAlso
@@ -3585,6 +3770,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Function AppendMemberSetters(prefix As String, initializer As CSS.InitializerExpressionSyntax, body As System.Text.StringBuilder) As Boolean
                 For Each item As CSS.ExpressionSyntax In initializer.Expressions
                     Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(item, CSS.AssignmentExpressionSyntax)
+                    If prefix <> "" AndAlso assignment IsNot Nothing AndAlso assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso TypeOf assignment.Left Is CSS.ImplicitElementAccessSyntax AndAlso Not TypeOf assignment.Right Is CSS.InitializerExpressionSyntax AndAlso Not DirectCast(assignment.Left, CSS.ImplicitElementAccessSyntax).ArgumentList.Arguments.Any(Function(a As CSS.ArgumentSyntax) a.Expression.IsKind(CS.SyntaxKind.IndexExpression)) Then
+                        ' [key] = value
+                        Dim keys As String = String.Join(", ", DirectCast(assignment.Left, CSS.ImplicitElementAccessSyntax).ArgumentList.Arguments.Select(Function(a As CSS.ArgumentSyntax) DirectCast(a.Expression.Accept(Me), ExpressionSyntax).WithoutTrivia.ToString()))
+                        Dim elementValue As ExpressionSyntax = TryCast(assignment.Right.Accept(Me), ExpressionSyntax)
+                        If elementValue Is Nothing Then
+                            Return False
+                        End If
+                        body.Append(prefix).Append("(").Append(keys).Append(") = ").Append(elementValue.WithoutTrivia.ToString()).Append(vbCrLf)
+                        Continue For
+                    End If
                     If assignment Is Nothing OrElse Not assignment.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) OrElse TypeOf assignment.Left IsNot CSS.IdentifierNameSyntax Then
                         Return False
                     End If
@@ -3934,12 +4129,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' Stores into what a ref returning method returns, which VB does by calling the Sub made for it. Nothing when the target isn't such a csCall.
             ''' </summary>
             Friend Function TryStoreIntoRefCall(target As CSS.ExpressionSyntax, vbTarget As ExpressionSyntax, vbOperator As String, vbValue As String) As StatementSyntax
+                If Not Me.IsRewriterOn(RewriterOptions.RefHandles) Then
+                    Return Nothing
+                End If
                 Dim aliasedTarget As CSS.ExpressionSyntax = Nothing
                 Dim targetSymbol As ISymbol = If(TypeOf target Is CSS.IdentifierNameSyntax, _semanticModel.GetSymbolInfo(target).Symbol, Nothing)
                 If targetSymbol IsNot Nothing AndAlso _refLocalAliases.TryGetValue(targetSymbol, aliasedTarget) Then
                     ' a ref local that refers to a call
                     target = aliasedTarget
-                    vbTarget = TryCast(aliasedTarget.Accept(Me), ExpressionSyntax)
+                    vbTarget = TryCast(Me.ConvertRefAlias(targetSymbol, aliasedTarget), ExpressionSyntax)
                 End If
                 Dim csCall As CSS.InvocationExpressionSyntax = TryCast(target, CSS.InvocationExpressionSyntax)
                 Dim vbCall As InvocationExpressionSyntax = TryCast(vbTarget, InvocationExpressionSyntax)
@@ -4269,9 +4467,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <returns></returns>
             Public Overrides Function VisitTupleExpression(node As CSS.TupleExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim lArgumentSyntax As New List(Of SimpleArgumentSyntax)
+                ' the target of a deconstruction names variables, not elements
+                Dim isAssignmentTarget As Boolean = TypeOf node.Parent Is CSS.AssignmentExpressionSyntax AndAlso DirectCast(node.Parent, CSS.AssignmentExpressionSyntax).Left Is node
                 If TypeOf node.Arguments(0).Expression IsNot CSS.DeclarationExpressionSyntax Then
                     For Each e As IndexClass(Of CSS.ArgumentSyntax) In node.Arguments.WithIndex
                         Dim argument As SimpleArgumentSyntax = DirectCast(e.Value.Accept(Me), SimpleArgumentSyntax)
+                        If TypeOf argument.Expression Is SingleLineLambdaExpressionSyntax Then
+                            ' a one line lambda in front of a comma would read the rest as more statements of it
+                            argument = argument.WithExpression(Factory.ParenthesizedExpression(argument.Expression.WithoutTrivia).WithTriviaFrom(argument.Expression))
+                        End If
                         Dim afterWhiteSpace As Boolean = False
                         Dim initialTriviaList As SyntaxTriviaList = argument.GetLeadingTrivia
                         Dim finalLeadingTrivia As New SyntaxTriviaList
@@ -4316,7 +4520,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     Stop
                             End Select
                         Next
-                        lArgumentSyntax.Add(argument.WithLeadingTrivia(finalLeadingTrivia))
+                        argument = argument.WithLeadingTrivia(finalLeadingTrivia)
+                        Dim csName As CSS.IdentifierNameSyntax = TryCast(e.Value.Expression, CSS.IdentifierNameSyntax)
+                        Dim vbName As IdentifierNameSyntax = TryCast(argument.Expression, IdentifierNameSyntax)
+                        If Not isAssignmentTarget AndAlso e.Value.NameColon Is Nothing AndAlso csName IsNot Nothing AndAlso vbName IsNot Nothing AndAlso argument.NameColonEquals Is Nothing AndAlso
+                           Not String.Equals(csName.Identifier.ValueText, vbName.Identifier.ValueText.TrimStart("["c).TrimEnd("]"c), StringComparison.Ordinal) AndAlso
+                           Not VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(csName.Identifier.ValueText)) Then
+                            ' C# names the element after the variable, and the variable was renamed
+                            argument = Factory.SimpleArgument(Factory.NameColonEquals(Factory.IdentifierName(csName.Identifier.ValueText)), argument.Expression.WithoutLeadingTrivia.WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(finalLeadingTrivia).WithTrailingTrivia(argument.GetTrailingTrivia)
+                        End If
+                        lArgumentSyntax.Add(argument)
                     Next
                     Return Factory.TupleExpression(Factory.SeparatedList(lArgumentSyntax))
                 End If
@@ -4347,6 +4560,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         ' typeof(List<>) is GetType(List(Of )), one comma per extra type argument
                         Return Factory.GetTypeExpression(Factory.ParseTypeName($"{nodeType.Identifier.ValueText}(Of {New String(","c, argumentList.Arguments.Count - 1)})"))
                     End If
+                End If
+                If TypeOf node.Type Is CSS.PredefinedTypeSyntax AndAlso DirectCast(node.Type, CSS.PredefinedTypeSyntax).Keyword.IsKind(CS.SyntaxKind.VoidKeyword) Then
+                    ' void has no name in VB, the type is System.Void
+                    Return Factory.GetTypeExpression(Factory.ParseTypeName("System.Void")).WithConvertedTriviaFrom(node)
                 End If
                 Return Factory.GetTypeExpression(GetTypeSyntaxFromPossibleAddressOf(node.Type.Accept(Me)))
             End Function

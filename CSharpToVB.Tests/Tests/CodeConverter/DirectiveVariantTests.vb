@@ -119,6 +119,37 @@ class C
         End Sub
 
         <Fact>
+        Public Shared Sub DirectiveGroupBeforeTheClosingBraceOfAMethodIsKept()
+            Dim converted As String = Convert("using System;
+using System.Threading.Tasks;
+namespace N {
+public class Version { public string Name; }
+static class U { public static Version Get() { return null; } }
+class C
+{
+    private void M()
+    {
+#if !DEBUG
+        Task.Run(U.Get).ContinueWith(r => { Console.WriteLine(r.Result.Name); });
+#endif
+    }
+    private void P()
+    {
+        Console.WriteLine(0);
+#if !DEBUG
+        Console.WriteLine(1);
+#endif
+    }
+}
+}
+", New List(Of String) From {"NET9_0", "DEBUG"}, New List(Of List(Of String)))
+            Assert.DoesNotContain("inactive branch not converted", converted, StringComparison.Ordinal)
+            Assert.Equal(2, converted.Split({"#If Not DEBUG"}, StringSplitOptions.None).Length - 1)
+            Assert.Contains("Task.Run(AddressOf U.[Get])", converted, StringComparison.Ordinal)
+            Assert.Contains("Console.WriteLine(1)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub InterfacesOfABaseListInADirectiveAreImplementsLines()
             Dim converted As String = Convert("class C : IDisposable
 #if ASYNC_DISPOSE

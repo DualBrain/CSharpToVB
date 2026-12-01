@@ -84,7 +84,7 @@ public interface iDisplay {
 }", "Public Class ToBeDisplayed
     Implements iDisplay
 
-    Default Private Property item(i As Integer) As Object Implements iDisplay.item
+    Private Property item(i As Integer) As Object Implements iDisplay.item
         Get
             Throw New NotImplementedException
         End Get

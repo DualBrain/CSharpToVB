@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -43,9 +43,11 @@ Namespace Tests.CodeConverter
         End Sub
 
         <Fact>
-        Public Shared Sub AliasThatIsPointedElsewhereStaysFlagged()
+        Public Shared Sub AliasThatIsPointedElsewhereIsAHandle()
             Dim converted As String = Convert("class C { void M(int[] a, int i) { ref int s = ref a[0]; s = ref a[1]; s = 5; } }")
-            Assert.Contains("TODO", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("TODO", converted, StringComparison.Ordinal)
+            Assert.Contains("= New RefCompat(Of Integer)(Function() a(0)", converted, StringComparison.Ordinal)
+            Assert.Contains("sRef.Value = 5", converted, StringComparison.Ordinal)
         End Sub
 
     End Class

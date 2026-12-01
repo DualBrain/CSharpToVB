@@ -239,7 +239,8 @@ Public Module ExpressionSyntaxExtensions
         If TypeOf expressionBody Is VBS.TryBlockSyntax Then
             Dim tryBlock As VBS.TryBlockSyntax = CType(expressionBody, VBS.TryBlockSyntax)
             Dim statementList As SyntaxList(Of VBS.StatementSyntax) = ReplaceOneStatementWithMarkedStatements(arrowExpressionClause, tryBlock.Statements(0))
-            For Each e As IndexClass(Of VBS.StatementSyntax) In tryBlock.Statements.WithIndex
+            ' the first statement is in the list already
+            For Each e As IndexClass(Of VBS.StatementSyntax) In tryBlock.Statements.Skip(1).WithIndex
                 statementList = statementList.Add(e.Value)
             Next
             Return statementList

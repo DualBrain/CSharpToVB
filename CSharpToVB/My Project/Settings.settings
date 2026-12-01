@@ -65,6 +65,9 @@
     <Setting Name="WrapOverflow" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>
+    <Setting Name="DisabledRewriters" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="SplitRatio" Type="System.Double" Scope="User">
       <Value Profile="(Default)">0.5</Value>
     </Setting>

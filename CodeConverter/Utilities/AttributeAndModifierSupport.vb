@@ -72,8 +72,8 @@ Public Module AttributeAndModifierSupport
             Case CS.SyntaxKind.ProtectedKeyword
                 Return ProtectedKeyword
             Case CS.SyntaxKind.ReadOnlyKeyword
-                ' readonly struct is ReadOnly Structure
-                If context = TokenContext.Member OrElse context = TokenContext.Local Then
+                ' VB has no ReadOnly Structure (BC30395)
+                If context = TokenContext.Member OrElse context = TokenContext.Local OrElse context = TokenContext.Struct Then
                     ' A readonly struct member (method, accessor, ...) has no VB equivalent, a readonly property is already ReadOnly
                     Return EmptyToken
                 End If

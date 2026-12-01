@@ -370,14 +370,37 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If node.Initializer IsNot Nothing Then
                     initializer = DirectCast(node.Initializer.Accept(Me), VBS.ExpressionStatementSyntax)
                 End If
-                Dim vbStatements As New Dictionary(Of CSS.LocalFunctionStatementSyntax, VBS.StatementSyntax)
+                Dim inPlaceLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, VBS.StatementSyntax)
+                Dim beforeStatement As New Dictionary(Of CSS.StatementSyntax, List(Of VBS.StatementSyntax))
+                Dim leadingLocalFunctions As New List(Of VBS.StatementSyntax)
+                Dim leadingSources As New List(Of CSS.LocalFunctionStatementSyntax)
                 Dim methodBodyVisitor As New MethodBodyVisitor(_semanticModel, Me)
-                For Each localFunction As CSS.LocalFunctionStatementSyntax In node.DescendantNodes().OfType(Of CSS.LocalFunctionStatementSyntax).ToList()
+                For Each localFunction As CSS.LocalFunctionStatementSyntax In node.DescendantNodes().OfType(Of CSS.LocalFunctionStatementSyntax).Where(Function(lf As CSS.LocalFunctionStatementSyntax) Not lf.Ancestors().OfType(Of CSS.LocalFunctionStatementSyntax).Any).ToList()
                     Dim replacementStatement As VBS.StatementSyntax = localFunction.Accept(methodBodyVisitor)(0)
                     If TypeOf replacementStatement IsNot VBS.EmptyStatementSyntax OrElse replacementStatement.ContainsCommentOrDirectiveTrivia Then
-                        vbStatements.Add(localFunction, replacementStatement)
+                        If Not TypeOf localFunction.Parent Is CSS.BlockSyntax OrElse Not localFunction.Parent.Equals(node.Body) Then
+                            ' one in a block inside the constructor is written where it is by the statement that has it
+                            If localFunction.TypeParameterList IsNot Nothing Then
+                                leadingLocalFunctions.Add(replacementStatement)
+                                leadingSources.Add(localFunction)
+                            End If
+                        ElseIf IsDeclaredBeforeFirstUse(localFunction, node) Then
+                            inPlaceLocalFunctions(localFunction) = replacementStatement
+                        Else
+                            Dim firstUseStatement As CSS.StatementSyntax = Me.StatementToPutLocalFunctionBefore(localFunction, node)
+                            If firstUseStatement Is Nothing Then
+                                leadingLocalFunctions.Add(replacementStatement)
+                                leadingSources.Add(localFunction)
+                            Else
+                                If Not beforeStatement.ContainsKey(firstUseStatement) Then
+                                    beforeStatement(firstUseStatement) = New List(Of VBS.StatementSyntax)
+                                End If
+                                beforeStatement(firstUseStatement).Add(replacementStatement)
+                            End If
+                        End If
                     End If
                 Next
+                leadingLocalFunctions = Me.OrderByDependencies(leadingSources, leadingLocalFunctions)
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.New).ToList
 
                 Dim parameterList As VBS.ParameterListSyntax = DirectCast(node.ParameterList?.Accept(Me), VBS.ParameterListSyntax)
@@ -397,8 +420,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim csCloseBrace As SyntaxToken
                 If node.Body IsNot Nothing Then
                     csCloseBrace = node.Body.CloseBraceToken
+                    statements = statements.AddRange(leadingLocalFunctions)
                     For Each e As IndexClass(Of CSS.StatementSyntax) In node.Body.Statements.WithIndex
-                        If TypeOf e.Value Is CSS.LocalFunctionStatementSyntax Then
+                        Dim movedUp As List(Of VBS.StatementSyntax) = Nothing
+                        If beforeStatement.TryGetValue(e.Value, movedUp) Then
+                            statements = statements.AddRange(movedUp)
+                        End If
+                        Dim inPlace As VBS.StatementSyntax = Nothing
+                        If TypeOf e.Value Is CSS.LocalFunctionStatementSyntax AndAlso inPlaceLocalFunctions.TryGetValue(DirectCast(e.Value, CSS.LocalFunctionStatementSyntax), inPlace) Then
+                            statements = statements.Add(inPlace)
+                        ElseIf TypeOf e.Value Is CSS.LocalFunctionStatementSyntax Then
                             statements = statements.AddRange(ReplaceOneStatementWithMarkedStatements(e.Value, Factory.EmptyStatement(), removeStatement:=True))
                         Else
                             statements = statements.AddRange(e.Value.Accept(methodBodyVisitor))
@@ -413,10 +444,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
                 ElseIf node.ExpressionBody IsNot Nothing Then
-                    statements = node.ExpressionBody.GetExpressionBodyStatements(False, Me)
+                    ' a constructor has no value to return
+                    statements = node.ExpressionBody.GetExpressionBodyStatements(True, Me)
                 End If
                 If initializer IsNot Nothing Then
                     statements = statements.InsertRange(0, ReplaceOneStatementWithMarkedStatements(node, initializer))
+                    If Me.IsRewriterOn(RewriterOptions.ConstructorInitializerInlining) Then
+                        statements = Me.InlineVariablesOfInitializer(statements)
+                    End If
                 Else
                     statements = ReplaceStatementsWithMarkedStatements(node, statements)
                 End If
@@ -460,6 +495,42 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     number += 1
                 Loop
                 Return name
+            End Function
+
+            ''' <summary>
+            ''' A variable that a pattern declares in the arguments of : this(...) is declared by a statement before the call, which VB does not allow before Me.New.
+            ''' The variable is what it is set to, written where it is used.
+            ''' </summary>
+            Private Function InlineVariablesOfInitializer(statements As SyntaxList(Of VBS.StatementSyntax)) As SyntaxList(Of VBS.StatementSyntax)
+                Dim callIndex As Integer = -1
+                For index As Integer = 0 To statements.Count - 1
+                    Dim text As String = statements(index).WithoutTrivia.ToString.TrimStart
+                    If text.StartsWith("Me.New(", StringComparison.Ordinal) OrElse text.StartsWith("MyBase.New(", StringComparison.Ordinal) Then
+                        callIndex = index
+                        Exit For
+                    End If
+                Next
+                If callIndex <= 0 Then
+                    Return statements
+                End If
+                Dim values As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+                For index As Integer = 0 To callIndex - 1
+                    Dim declaration As VBS.LocalDeclarationStatementSyntax = TryCast(statements(index), VBS.LocalDeclarationStatementSyntax)
+                    If declaration Is Nothing OrElse declaration.Declarators.Count <> 1 OrElse declaration.Declarators(0).Names.Count <> 1 OrElse declaration.Declarators(0).Initializer Is Nothing Then
+                        Return statements
+                    End If
+                    values(declaration.Declarators(0).Names(0).Identifier.ValueText) = declaration.Declarators(0).Initializer.Value.WithoutTrivia.ToString
+                Next
+                Dim callText As String = statements(callIndex).WithoutTrivia.NormalizeWhitespace().ToString
+                For Each pair As KeyValuePair(Of String, String) In values
+                    callText = System.Text.RegularExpressions.Regex.Replace(callText, $"(?<![\w.]){System.Text.RegularExpressions.Regex.Escape(pair.Key)}(?!\w)", "(" & pair.Value.Replace("$", "$$") & ")", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                Next
+                Dim replaced As VBS.StatementSyntax = Factory.ParseExecutableStatement(callText.TrimEnd & vbCrLf).WithLeadingTrivia(statements(0).GetLeadingTrivia).WithTrailingTrivia(statements(callIndex).GetTrailingTrivia)
+                Dim result As SyntaxList(Of VBS.StatementSyntax) = statements
+                For index As Integer = callIndex To 0 Step -1
+                    result = result.RemoveAt(index)
+                Next
+                Return result.Insert(0, replaced)
             End Function
 
             Public Overrides Function VisitConstructorInitializer(node As CSS.ConstructorInitializerSyntax) As VB.VisualBasicSyntaxNode
@@ -769,6 +840,37 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     WithMergedTrailingTrivia(node.SemicolonToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True)).WithTrailingEol
             End Function
 
+            ''' <summary>The variable that a ref indexer hands out when its getter does nothing else, Nothing when it can't be assigned through.</summary>
+            Private Shared Function GetRefIndexerTarget(node As CSS.IndexerDeclarationSyntax) As CSS.ExpressionSyntax
+                Dim refType As CSS.RefTypeSyntax = TryCast(node.Type, CSS.RefTypeSyntax)
+                If refType Is Nothing OrElse refType.ReadOnlyKeyword.IsKind(CS.SyntaxKind.ReadOnlyKeyword) OrElse node.AccessorList Is Nothing Then
+                    Return Nothing
+                End If
+                Dim getter As CSS.AccessorDeclarationSyntax = node.AccessorList.Accessors.FirstOrDefault(Function(a As CSS.AccessorDeclarationSyntax) a.IsKind(CS.SyntaxKind.GetAccessorDeclaration))
+                If getter Is Nothing OrElse node.AccessorList.Accessors.Count <> 1 Then
+                    Return Nothing
+                End If
+                Dim refExpression As CSS.RefExpressionSyntax = Nothing
+                If getter.ExpressionBody IsNot Nothing Then
+                    refExpression = TryCast(getter.ExpressionBody.Expression, CSS.RefExpressionSyntax)
+                ElseIf getter.Body IsNot Nothing Then
+                    ' statements before the return (a Debug.Assert) don't change what is handed out
+                    Dim last As CSS.ReturnStatementSyntax = TryCast(getter.Body.Statements.LastOrDefault, CSS.ReturnStatementSyntax)
+                    refExpression = TryCast(last?.Expression, CSS.RefExpressionSyntax)
+                    If refExpression IsNot Nothing AndAlso getter.Body.Statements.Take(getter.Body.Statements.Count - 1).Any(Function(st As CSS.StatementSyntax) Not (TypeOf st Is CSS.ExpressionStatementSyntax)) Then
+                        Return Nothing
+                    End If
+                End If
+                Dim target As CSS.ExpressionSyntax = refExpression?.Expression
+                Do While TypeOf target Is CSS.PostfixUnaryExpressionSyntax AndAlso target.IsKind(CS.SyntaxKind.SuppressNullableWarningExpression)
+                    target = DirectCast(target, CSS.PostfixUnaryExpressionSyntax).Operand
+                Loop
+                If TypeOf target Is CSS.IdentifierNameSyntax OrElse TypeOf target Is CSS.MemberAccessExpressionSyntax OrElse TypeOf target Is CSS.ElementAccessExpressionSyntax Then
+                    Return refExpression.Expression
+                End If
+                Return Nothing
+            End Function
+
             Public Overrides Function VisitIndexerDeclaration(node As CSS.IndexerDeclarationSyntax) As VB.VisualBasicSyntaxNode
                 If node.Modifiers.Any(CS.SyntaxKind.PartialKeyword) Then
                     Return FlagUnsupportedStatements(node, "partial indexers", commentOutOriginalStatements:=True)
@@ -788,8 +890,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Next
                 End If
 
+                ' ref T this[int i] { get { return ref items[i]; } } can be assigned through, so the VB indexer also gets a Set
+                Dim refIndexerTarget As CSS.ExpressionSyntax = GetRefIndexerTarget(node)
+                If refIndexerTarget IsNot Nothing AndAlso accessors.Count = 1 AndAlso accessors(0).AccessorStatement.IsKind(VB.SyntaxKind.GetAccessorStatement) Then
+                    Dim assignedTarget As VBS.ExpressionSyntax = DirectCast(refIndexerTarget.Accept(Me), VBS.ExpressionSyntax).WithoutTrivia
+                    Dim valueName As String = If(node.ParameterList.Parameters.Any(Function(p As CSS.ParameterSyntax) String.Equals(p.Identifier.ValueText, "value", StringComparison.OrdinalIgnoreCase)), "newValue", "value")
+                    Dim valueType As VBS.TypeSyntax = DirectCast(DirectCast(node.Type, CSS.RefTypeSyntax).Type.Accept(Me), VBS.TypeSyntax).WithoutTrivia
+                    Dim valueParameter As VBS.ParameterSyntax = Factory.Parameter(Factory.ModifiedIdentifier(valueName)).WithAsClause(Factory.SimpleAsClause(valueType.WithLeadingTrivia(SpaceTrivia)))
+                    accessors.Add(Factory.AccessorBlock(VB.SyntaxKind.SetAccessorBlock,
+                                                        Factory.SetAccessorStatement(Factory.List(Of VBS.AttributeListSyntax)(), Factory.TokenList(), Factory.ParameterList(Factory.SingletonSeparatedList(valueParameter))).WithTrailingEol,
+                                                        Factory.SingletonList(Of VBS.StatementSyntax)(Factory.SimpleAssignmentStatement(assignedTarget, Factory.IdentifierName(valueName)).WithTrailingEol),
+                                                        Factory.EndSetStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), SetKeyword).WithTrailingEol))
+                End If
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, Me.IsModule, TokenContext.Member).ToList
-                If modifiers.Any Then
+                ' only the indexer of the type is the Default one, one that implements an interface member is not
+                If modifiers.Any AndAlso node.ExplicitInterfaceSpecifier Is Nothing Then
                     modifiers.Insert(0, DefaultKeyword.WithLeadingTrivia(modifiers(0).LeadingTrivia))
                     modifiers(1) = modifiers(1).WithLeadingTrivia(SpaceTrivia)
                 End If
@@ -880,6 +995,100 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                Factory.EndPropertyStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), PropertyKeyword).
                                                                                 WithConvertedTriviaFrom(node.AccessorList.GetBraces.Item2)).
                                                                                 WithConvertedLeadingTriviaFrom(node.Type)
+            End Function
+
+            ''' <summary>
+            ''' The statement that a local function that is written after its first use goes before, when it uses a local of the method: a lambda can't
+            ''' be above the declaration of what it uses. Nothing when it uses none, it goes to the top.
+            ''' </summary>
+            Private Function StatementToPutLocalFunctionBefore(localFunction As CSS.LocalFunctionStatementSyntax, method As CSS.BaseMethodDeclarationSyntax) As CSS.StatementSyntax
+                If Not Me.IsRewriterOn(RewriterOptions.LocalFunctionPlacement) Then
+                    Return Nothing
+                End If
+                Dim block As CSS.BlockSyntax = TryCast(localFunction.Parent, CSS.BlockSyntax)
+                If block Is Nothing OrElse Not block.Equals(method.Body) OrElse localFunction.TypeParameterList IsNot Nothing Then
+                    Return Nothing
+                End If
+                Dim symbol As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(localFunction), IMethodSymbol)
+                If symbol Is Nothing Then
+                    Return Nothing
+                End If
+                Dim statements As List(Of CSS.StatementSyntax) = block.Statements.ToList()
+                Dim firstUse As Integer = statements.TakeWhile(Function(s As CSS.StatementSyntax) Not MethodBodyVisitor.ContainsLocalFunctionReference(s, symbol, _semanticModel)).Count()
+                If firstUse >= statements.Count OrElse statements(firstUse) Is localFunction Then
+                    Return Nothing
+                End If
+                Dim names As New HashSet(Of String)(localFunction.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax)().Select(Function(n As CSS.IdentifierNameSyntax) n.Identifier.ValueText))
+                Try
+                    ' only what it takes from the method counts, not its own parameters and locals that have the name of one of the method
+                    Dim flow As DataFlowAnalysis = _semanticModel.AnalyzeDataFlow(localFunction)
+                    If flow IsNot Nothing AndAlso flow.Succeeded Then
+                        names = New HashSet(Of String)(flow.CapturedInside.Select(Function(c As ISymbol) c.Name))
+                    End If
+                Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
+                    ' the names that are used are the ones to look at
+                End Try
+                Dim lastDeclaration As Integer = -1
+                For index As Integer = 0 To statements.Count - 1
+                    Dim declaration As CSS.LocalDeclarationStatementSyntax = TryCast(statements(index), CSS.LocalDeclarationStatementSyntax)
+                    If declaration IsNot Nothing AndAlso declaration.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) names.Contains(v.Identifier.ValueText)) Then
+                        lastDeclaration = index
+                    End If
+                Next
+                If lastDeclaration < 0 OrElse lastDeclaration >= firstUse Then
+                    Return Nothing
+                End If
+                Return statements(firstUse)
+            End Function
+
+            ''' <summary>
+            ''' The local functions that are written at the top, a lambda can only use the ones above it: the one that another uses goes first.
+            ''' Functions that use each other stay in the order they were written.
+            ''' </summary>
+            Private Function OrderByDependencies(sources As List(Of CSS.LocalFunctionStatementSyntax), statements As List(Of VBS.StatementSyntax)) As List(Of VBS.StatementSyntax)
+                If sources.Count < 2 OrElse sources.Count <> statements.Count OrElse Not Me.IsRewriterOn(RewriterOptions.LocalFunctionPlacement) Then
+                    Return statements
+                End If
+                Dim symbols As New List(Of IMethodSymbol)
+                For Each source As CSS.LocalFunctionStatementSyntax In sources
+                    symbols.Add(TryCast(_semanticModel.GetDeclaredSymbol(source), IMethodSymbol))
+                Next
+                If symbols.Any(Function(m As IMethodSymbol) m Is Nothing) Then
+                    Return statements
+                End If
+                Dim result As New List(Of VBS.StatementSyntax)
+                Dim placed As New HashSet(Of Integer)
+                Do While placed.Count < sources.Count
+                    Dim progressed As Boolean = False
+                    For index As Integer = 0 To sources.Count - 1
+                        If placed.Contains(index) Then
+                            Continue For
+                        End If
+                        ' it can go when everything of the others that it uses is already written
+                        Dim waitsFor As Boolean = False
+                        For other As Integer = 0 To sources.Count - 1
+                            If other <> index AndAlso Not placed.Contains(other) AndAlso MethodBodyVisitor.ContainsLocalFunctionReference(sources(index), symbols(other), _semanticModel) Then
+                                waitsFor = True
+                                Exit For
+                            End If
+                        Next
+                        If Not waitsFor Then
+                            result.Add(statements(index))
+                            placed.Add(index)
+                            progressed = True
+                            Exit For
+                        End If
+                    Next
+                    If Not progressed Then
+                        ' they use each other, the rest stays as it was
+                        For index As Integer = 0 To sources.Count - 1
+                            If placed.Add(index) Then
+                                result.Add(statements(index))
+                            End If
+                        Next
+                    End If
+                Loop
+                Return result
             End Function
 
             Private Function IsDeclaredBeforeFirstUse(localFunction As CSS.LocalFunctionStatementSyntax, method As CSS.BaseMethodDeclarationSyntax) As Boolean
@@ -1121,7 +1330,44 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return wrapper
             End Function
 
+            ''' <summary>A method that takes a parameter with in where another method of the type takes it by value, with the same name and types. VB can't tell them apart.</summary>
+            Private Shared Function IsInOverloadOfByValueMethod(node As CSS.MethodDeclarationSyntax) As Boolean
+                Dim parentType As CSS.TypeDeclarationSyntax = TryCast(node.Parent, CSS.TypeDeclarationSyntax)
+                If parentType Is Nothing OrElse node.ExplicitInterfaceSpecifier IsNot Nothing Then
+                    Return False
+                End If
+                Dim parameters As SeparatedSyntaxList(Of CSS.ParameterSyntax) = node.ParameterList.Parameters
+                If Not parameters.Any(Function(p As CSS.ParameterSyntax) p.Modifiers.Any(CS.SyntaxKind.InKeyword)) Then
+                    Return False
+                End If
+                Return parentType.Members.OfType(Of CSS.MethodDeclarationSyntax).Any(
+                    Function(other As CSS.MethodDeclarationSyntax)
+                        If other Is node OrElse other.Identifier.ValueText <> node.Identifier.ValueText OrElse other.ExplicitInterfaceSpecifier IsNot Nothing Then
+                            Return False
+                        End If
+                        If (other.TypeParameterList?.Parameters.Count).GetValueOrDefault <> (node.TypeParameterList?.Parameters.Count).GetValueOrDefault OrElse other.ParameterList.Parameters.Count <> parameters.Count Then
+                            Return False
+                        End If
+                        For index As Integer = 0 To parameters.Count - 1
+                            Dim mine As CSS.ParameterSyntax = parameters(index)
+                            Dim theirs As CSS.ParameterSyntax = other.ParameterList.Parameters(index)
+                            If mine.Type?.ToString <> theirs.Type?.ToString Then
+                                Return False
+                            End If
+                            If theirs.Modifiers.Any(CS.SyntaxKind.InKeyword) OrElse theirs.Modifiers.Any(CS.SyntaxKind.RefKeyword) OrElse theirs.Modifiers.Any(CS.SyntaxKind.OutKeyword) Then
+                                Return False
+                            End If
+                        Next
+                        Return True
+                    End Function)
+            End Function
+
             Public Overrides Function VisitMethodDeclaration(node As CSS.MethodDeclarationSyntax) As VB.VisualBasicSyntaxNode
+                ' VB has no in parameters, so this overload would have the signature of the one that takes the value: calls reach that one
+                If IsInOverloadOfByValueMethod(node) Then
+                    Dim note As SyntaxTriviaList = Factory.TriviaList(Factory.CommentTrivia("' Check: omitted, in VB it would have the same signature as the overload that takes the value: " & node.Identifier.ValueText), VbEolTrivia)
+                    Return Factory.EmptyStatement.WithConvertedTriviaFrom(node).WithPrependedLeadingTrivia(note)
+                End If
                 Dim savedChannel As String = _asyncIteratorChannel
                 Dim channelName As String = If(Me.IsAsyncStreamIterator(node), Me.GetUniqueVariableNameInScope(node, "channel", _usedIdentifiers), Nothing)
                 _asyncIteratorChannel = channelName
@@ -1226,9 +1472,6 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return FlagUnsupportedStatements(node, "static abstract and static virtual interface members", commentOutOriginalStatements:=True)
                 End If
 
-                If node.ReturnType IsNot Nothing AndAlso TypeOf node.ReturnType Is CSS.RefTypeSyntax AndAlso GetRefReturnTarget(node) Is Nothing Then
-                    Return FlagUnsupportedStatements(node, "ref return Functions", commentOutOriginalStatements:=True)
-                End If
                 If _asyncIteratorChannel Is Nothing AndAlso node.Modifiers.Any(CS.SyntaxKind.AsyncKeyword) AndAlso node.DescendantNodes(Function(n As Microsoft.CodeAnalysis.SyntaxNode) Not TypeOf n Is CSS.LocalFunctionStatementSyntax AndAlso Not TypeOf n Is CSS.AnonymousFunctionExpressionSyntax).OfType(Of CSS.YieldStatementSyntax).Any Then
                     ' VB can't combine Async and Iterator
                     Return FlagUnsupportedStatements(node, "async iterators (async methods that yield)", commentOutOriginalStatements:=True)
@@ -1248,13 +1491,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim functionStmtLeadingTrivia As SyntaxTriviaList
                 Dim inPlaceLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, VBS.StatementSyntax)
+                ' a local function that uses a local of the method goes just before its first use, below the declaration of what it uses
+                Dim beforeStatement As New Dictionary(Of CSS.StatementSyntax, List(Of VBS.StatementSyntax))
                 Dim vbStatements As New List(Of VBS.StatementSyntax)
+                Dim vbSources As New List(Of CSS.LocalFunctionStatementSyntax)
                 Dim finalLeadingTrivia As New SyntaxTriviaList
                 If node.Body IsNot Nothing Then
                     finalLeadingTrivia = node.Body.CloseBraceToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=False)
                 End If
                 Dim methodBodyVisitor As New MethodBodyVisitor(_semanticModel, Me)
-                For Each e As IndexClass(Of CSS.LocalFunctionStatementSyntax) In node.DescendantNodes().OfType(Of CSS.LocalFunctionStatementSyntax).WithIndex
+                For Each e As IndexClass(Of CSS.LocalFunctionStatementSyntax) In node.DescendantNodes().OfType(Of CSS.LocalFunctionStatementSyntax).Where(Function(lf As CSS.LocalFunctionStatementSyntax) Not lf.Ancestors().OfType(Of CSS.LocalFunctionStatementSyntax).Any).WithIndex
                     Dim localFunction As CSS.LocalFunctionStatementSyntax = e.Value
                     Dim replacementStatement As VBS.StatementSyntax = localFunction.Accept(methodBodyVisitor)(0)
                     If e.IsLast And finalLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
@@ -1265,21 +1511,36 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ' one in a block inside the method is written where it is by the statement that has it, a copy here would declare it twice
                             If localFunction.TypeParameterList IsNot Nothing Then
                                 vbStatements.Add(replacementStatement)
+                                vbSources.Add(localFunction)
                             End If
                         ElseIf IsDeclaredBeforeFirstUse(localFunction, node) Then
                             ' a lambda can only use the locals declared before it, so it stays where it was written
                             inPlaceLocalFunctions(localFunction) = replacementStatement
                         Else
-                            vbStatements.Add(replacementStatement)
+                            Dim firstUseStatement As CSS.StatementSyntax = Me.StatementToPutLocalFunctionBefore(localFunction, node)
+                            If firstUseStatement Is Nothing Then
+                                vbStatements.Add(replacementStatement)
+                                vbSources.Add(localFunction)
+                            Else
+                                If Not beforeStatement.ContainsKey(firstUseStatement) Then
+                                    beforeStatement(firstUseStatement) = New List(Of VBS.StatementSyntax)
+                                End If
+                                beforeStatement(firstUseStatement).Add(replacementStatement)
+                            End If
                         End If
                     End If
                 Next
 
+                vbStatements = Me.OrderByDependencies(vbSources, vbStatements)
                 Dim body As SyntaxList(Of VBS.StatementSyntax)? = Nothing
                 If node.Body IsNot Nothing Then
                     Dim vbStatementCollection As SyntaxList(Of VBS.StatementSyntax)
                     For Each e As IndexClass(Of CSS.StatementSyntax) In node.Body.Statements.WithIndex
                         Dim inPlace As VBS.StatementSyntax = Nothing
+                        Dim movedUp As List(Of VBS.StatementSyntax) = Nothing
+                        If beforeStatement.TryGetValue(e.Value, movedUp) Then
+                            vbStatements.AddRange(movedUp)
+                        End If
                         If e.Value.IsKind(CS.SyntaxKind.LocalFunctionStatement) AndAlso inPlaceLocalFunctions.TryGetValue(DirectCast(e.Value, CSS.LocalFunctionStatementSyntax), inPlace) Then
                             vbStatementCollection = Factory.SingletonList(inPlace)
                         ElseIf e.Value.IsKind(CS.SyntaxKind.LocalFunctionStatement) Then
@@ -1356,7 +1617,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim baseType As INamedTypeSymbol = declared?.ContainingType?.BaseType
                     While baseType IsNot Nothing AndAlso declared IsNot Nothing
                         If baseType.GetMembers(declared.Name).OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.MethodKind = MethodKind.Ordinary AndAlso m.DeclaredAccessibility <> Accessibility.Private) Then
-                            modifiers.Add(OverloadsKeyword)
+                            ' VB wants Shadows on all the methods of a name when one has it
+                            Dim siblingShadows As Boolean = containingTypeDeclaration.Members.OfType(Of CSS.MethodDeclarationSyntax).Any(
+                                Function(m As CSS.MethodDeclarationSyntax) m IsNot node AndAlso m.Identifier.ValueText = node.Identifier.ValueText AndAlso m.Modifiers.Any(CS.SyntaxKind.NewKeyword))
+                            modifiers.Add(If(siblingShadows, ShadowsKeyword, OverloadsKeyword))
                             Exit While
                         End If
                         baseType = baseType.BaseType
@@ -1521,7 +1785,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                         Return subOrFunctionStatement
                     End If
-                    blockStatements = Me.AdjustUsingIfNeeded(body.Value)
+                    blockStatements = Me.CopyByRefParametersUsedInLambdas(subOrFunctionStatement, Me.AdjustUsingIfNeeded(body.Value))
                     Return Factory.SubBlock(subOrFunctionStatement,
                                             blockStatements,
                                             endSubOrFunction.WithPrependedLeadingTrivia(finalLeadingTrivia).RemoveExtraLeadingEol.WithTrailingEol)
@@ -1560,6 +1824,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             type = Factory.ParseTypeName(type.ToString().RemoveBrackets)
                         End If
                     End If
+                End If
+                If IsRefHandleDeclaration(node) Then
+                    ' VB has no ref returns: the method hands out what reads and writes the variable
+                    type = Factory.ParseTypeName($"RefCompat(Of {type.WithoutTrivia.ToString})").WithLeadingTrivia(SpaceTrivia)
                 End If
 
                 Dim asClause As VBS.SimpleAsClauseSyntax = Factory.SimpleAsClause(returnAttributes, type.WithLeadingTrivia(SpaceTrivia))
@@ -1646,7 +1914,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If blockValue.Any AndAlso movedModifierLeadingTrivia.Any Then
                     blockValue(0) = blockValue(0).WithPrependedLeadingTrivia(movedModifierLeadingTrivia)
                 End If
-                blockStatements = Me.AdjustUsingIfNeeded(body.Value)
+                blockStatements = Me.CopyByRefParametersUsedInLambdas(subOrFunctionStatement, Me.AdjustUsingIfNeeded(body.Value))
                 Return Factory.FunctionBlock(subOrFunctionStatement,
                                              blockStatements,
                                              endSubOrFunction.RemoveExtraLeadingEol.WithTrailingEol)
@@ -1724,8 +1992,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return convertedProperty
             End Function
 
-            Private Shared Function IsAssignableRefProperty(node As CSS.PropertyDeclarationSyntax) As Boolean
+            Private Function IsAssignableRefProperty(node As CSS.PropertyDeclarationSyntax) As Boolean
                 Dim refExpression As CSS.RefExpressionSyntax = TryCast(node.ExpressionBody?.Expression, CSS.RefExpressionSyntax)
+                If refExpression IsNot Nothing AndAlso TypeOf node.Type Is CSS.RefTypeSyntax Then
+                    ' a ref readonly property, or one of a readonly field, can't be assigned through
+                    If DirectCast(node.Type, CSS.RefTypeSyntax).ReadOnlyKeyword.IsKind(CS.SyntaxKind.ReadOnlyKeyword) Then
+                        Return False
+                    End If
+                    Dim target As ISymbol = _semanticModel.GetSymbolInfo(refExpression.Expression).Symbol
+                    If TypeOf target Is IFieldSymbol AndAlso DirectCast(target, IFieldSymbol).IsReadOnly Then
+                        Return False
+                    End If
+                End If
                 Return refExpression IsNot Nothing AndAlso TypeOf node.Type Is CSS.RefTypeSyntax AndAlso
                        (TypeOf refExpression.Expression Is CSS.IdentifierNameSyntax OrElse TypeOf refExpression.Expression Is CSS.MemberAccessExpressionSyntax OrElse TypeOf refExpression.Expression Is CSS.ElementAccessExpressionSyntax)
             End Function

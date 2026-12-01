@@ -4,7 +4,7 @@
 
 Public Class DefaultVbOptions
 
-    Public Sub New(optionCompare As String, optionCompareInclude As Boolean, optionExplicit As String, optionExplicitInclude As Boolean, optionInfer As String, optionInferInclude As Boolean, optionStrict As String, optionStrictInclude As Boolean, Optional wrapOverflow As Boolean = False)
+    Public Sub New(optionCompare As String, optionCompareInclude As Boolean, optionExplicit As String, optionExplicitInclude As Boolean, optionInfer As String, optionInferInclude As Boolean, optionStrict As String, optionStrictInclude As Boolean, Optional wrapOverflow As Boolean = False, Optional rewriters As RewriterOptions = Nothing)
         Me.OptionCompare = optionCompare
         Me.OptionCompareInclude = optionCompareInclude
         Me.OptionExplicit = optionExplicit
@@ -14,6 +14,7 @@ Public Class DefaultVbOptions
         Me.OptionStrict = optionStrict
         Me.OptionStrictInclude = optionStrictInclude
         Me.WrapOverflow = wrapOverflow
+        Me.Rewriters = If(rewriters, New RewriterOptions)
     End Sub
 
     Public Sub New()
@@ -34,4 +35,7 @@ Public Class DefaultVbOptions
     ''' is written out so that it wraps around, the way it already is inside unchecked(...). It makes the code longer.
     ''' </summary>
     Public ReadOnly Property WrapOverflow As Boolean
+
+    ''' <summary>Which of the rewriters that go beyond a straight translation are on. All are on unless they are switched off.</summary>
+    Public ReadOnly Property Rewriters As RewriterOptions = New RewriterOptions
 End Class

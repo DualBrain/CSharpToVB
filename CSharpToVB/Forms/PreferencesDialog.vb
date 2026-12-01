@@ -1,4 +1,4 @@
-' Licensed to the .NET Foundation under one or more agreements.
+﻿' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -65,6 +65,8 @@ Friend NotInheritable Class PreferencesDialog
 
         Dim ignoreListButton As New Button With {.Text = "Ignore List...", .AutoSize = True, .MinimumSize = New Size(120, 28)}
         AddHandler ignoreListButton.Click, AddressOf Me.IgnoreListButton_Click
+        Dim rewritersButton As New Button With {.Text = "Rewriters...", .AutoSize = True, .MinimumSize = New Size(120, 28)}
+        AddHandler rewritersButton.Click, AddressOf Me.RewritersButton_Click
         Dim advancedButton As New Button With {.Text = "Advanced...", .AutoSize = True, .MinimumSize = New Size(120, 28)}
         AddHandler advancedButton.Click, AddressOf Me.AdvancedButton_Click
 
@@ -74,6 +76,7 @@ Friend NotInheritable Class PreferencesDialog
 
         Dim moreButtons As New FlowLayoutPanel With {.FlowDirection = FlowDirection.LeftToRight, .AutoSize = True}
         moreButtons.Controls.Add(ignoreListButton)
+        moreButtons.Controls.Add(rewritersButton)
         moreButtons.Controls.Add(advancedButton)
 
         Dim layout As New FlowLayoutPanel With {
@@ -176,6 +179,12 @@ Friend NotInheritable Class PreferencesDialog
                 Me.DialogResult = DialogResult.OK
                 Me.Close()
             End If
+        End Using
+    End Sub
+
+    Private Sub RewritersButton_Click(sender As Object, e As EventArgs)
+        Using dialog As New RewritersDialog()
+            dialog.ShowDialog(Me)
         End Using
     End Sub
 

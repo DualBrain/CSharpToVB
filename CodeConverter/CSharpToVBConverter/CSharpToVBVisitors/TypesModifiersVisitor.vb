@@ -19,9 +19,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Private Shared Function FindClauseForParameter(node As CSS.TypeParameterSyntax) As CSS.TypeParameterConstraintClauseSyntax
                 Dim clauses As SyntaxList(Of CSS.TypeParameterConstraintClauseSyntax)
                 Dim parentBlock As SyntaxNode = node.Parent.Parent
-                If TypeOf parentBlock Is CSS.StructDeclarationSyntax Then
-                    Dim s As CSS.StructDeclarationSyntax = DirectCast(parentBlock, CSS.StructDeclarationSyntax)
-                    Return CS.SyntaxFactory.TypeParameterConstraintClause(CS.SyntaxFactory.IdentifierName(s.TypeParameterList.Parameters(0).Identifier.Text), Nothing)
+                If TypeOf parentBlock Is CSS.StructDeclarationSyntax OrElse TypeOf parentBlock Is CSS.RecordDeclarationSyntax Then
+                    clauses = DirectCast(parentBlock, CSS.TypeDeclarationSyntax).ConstraintClauses
+                    Return clauses.FirstOrDefault(Function(c As CSS.TypeParameterConstraintClauseSyntax) c.Name.ToString() = node.Identifier.ValueText)
                 Else
                     clauses = parentBlock.TypeSwitch(
                     Function(m As CSS.MethodDeclarationSyntax) m.ConstraintClauses,
@@ -182,6 +182,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return constraint IsNot Nothing AndAlso {"Delegate", "System.Delegate", "Enum", "System.Enum"}.Contains(constraint.Type.ToString)
             End Function
 
+            ''' <summary>True if the type parameter of an override has no class (or struct) constraint on the method that it overrides.</summary>
+            Private Function OverriddenParameterLacks(clause As CSS.TypeParameterConstraintClauseSyntax, isClass As Boolean) As Boolean
+                If Not Me.IsRewriterOn(RewriterOptions.InheritedDefaults) Then
+                    Return False
+                End If
+                Dim methodDeclaration As CSS.MethodDeclarationSyntax = TryCast(clause.Parent, CSS.MethodDeclarationSyntax)
+                If methodDeclaration Is Nothing OrElse Not methodDeclaration.Modifiers.Any(CS.SyntaxKind.OverrideKeyword) OrElse methodDeclaration.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(methodDeclaration), IMethodSymbol)
+                Dim overridden As IMethodSymbol = method?.OverriddenMethod
+                If overridden Is Nothing Then
+                    Return False
+                End If
+                Dim parameter As ITypeParameterSymbol = method.TypeParameters.FirstOrDefault(Function(t As ITypeParameterSymbol) t.Name = clause.Name.Identifier.ValueText)
+                If parameter Is Nothing OrElse parameter.Ordinal >= overridden.TypeParameters.Length Then
+                    Return False
+                End If
+                Dim base As ITypeParameterSymbol = overridden.TypeParameters(parameter.Ordinal)
+                Return If(isClass, Not base.HasReferenceTypeConstraint, Not base.HasValueTypeConstraint)
+            End Function
+
             Public Overrides Function VisitTypeParameterConstraintClause(node As CSS.TypeParameterConstraintClauseSyntax) As VB.VisualBasicSyntaxNode
                 Dim braces As (openBrace As SyntaxToken, closeBrace As SyntaxToken) = node.GetBraces
                 Dim constraints As New List(Of VBS.ConstraintSyntax)
@@ -197,6 +219,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Continue For
                     ElseIf IsDelegateOrEnumConstraint(typeConstraint) Then
                         ' VB doesn't accept System.Delegate or System.Enum as a constraint
+                        Continue For
+                    ElseIf (constraint.IsKind(CS.SyntaxKind.ClassConstraint) OrElse constraint.IsKind(CS.SyntaxKind.StructConstraint)) AndAlso Me.OverriddenParameterLacks(node, constraint.IsKind(CS.SyntaxKind.ClassConstraint)) Then
+                        ' the override says class where the method it overrides has Delegate, which VB leaves out, and the constraints of both must be the same
                         Continue For
                     Else
                         constraints.Add(DirectCast(constraint.Accept(Me), VBS.ConstraintSyntax))

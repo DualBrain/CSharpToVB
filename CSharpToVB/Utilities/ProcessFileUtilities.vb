@@ -15,6 +15,11 @@ Imports ProgressReportLibrary
 
 Friend Module ProcessFileUtilities
 
+    ''' <summary>The rewriters that the user left on: all of them, unless some were switched off in the options.</summary>
+    Friend Function CurrentRewriters() As RewriterOptions
+        Return RewriterOptions.FromSetting(My.Settings.DisabledRewriters)
+    End Function
+
     Private Function CreateDefaultVbOptions() As DefaultVbOptions
         With My.Settings
             Return New DefaultVbOptions(.OptionCompare,
@@ -25,7 +30,8 @@ Friend Module ProcessFileUtilities
                                         .OptionInferIncludeInCode,
                                         .OptionStrict,
                                         .OptionStrictIncludeInCode,
-                                        .WrapOverflow)
+                                        .WrapOverflow,
+                                        CurrentRewriters())
         End With
     End Function
 

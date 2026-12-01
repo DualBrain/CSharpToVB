@@ -258,7 +258,8 @@ Friend Module SyntaxTriviaListExtensions
             Return False
         End If
         Dim token As SyntaxToken = trivia.Token
-        Dim insideStatement As Boolean = StatementOf(token) IsNot Nothing
+        ' the braces of a block are between its statements: a directive before the closing brace of a method is not in the middle of a statement
+        Dim insideStatement As Boolean = StatementOf(token) IsNot Nothing AndAlso Not (TypeOf token.Parent Is CSS.BlockSyntax AndAlso (token.IsKind(CS.SyntaxKind.CloseBraceToken) OrElse token.IsKind(CS.SyntaxKind.OpenBraceToken)))
         If Not insideStatement AndAlso Not IsModifierOrTypeOfMember(token) Then
             Return False
         End If

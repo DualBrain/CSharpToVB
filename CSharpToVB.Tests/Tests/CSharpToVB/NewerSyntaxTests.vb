@@ -362,7 +362,7 @@ End Class")
         <Fact>
         Public Shared Sub CSharpToVbReadonlyStruct()
             TestConversionCSharpToVisualBasic("public readonly struct S { public int X { get; } }",
-"Public ReadOnly Structure S
+"Public Structure S
 
     Public ReadOnly Property X As Integer
 
@@ -1878,7 +1878,7 @@ End Class")
         Dim q = a \ b
         q \= 2
         Dim r = d / b
-        Return q + CInt(Fix(r)) + a \ 2
+        Return q + CInt(Math.Truncate(r)) + a \ 2
     End Function
 End Class")
         End Sub
@@ -2299,7 +2299,7 @@ End Module")
     public static bool operator !(Small a) => a.V == 0;
     public static Small operator ~(Small a) => new Small(~a.V);
 }",
-"Public ReadOnly Structure Small
+"Public Structure Small
 
     Public ReadOnly Property V As Integer
     Public Sub New(v1 As Integer)
@@ -3010,17 +3010,26 @@ End Module")
         Dim largeArray As Integer() = {10, 20, 30, 40, 50}
 
         Dim index = 7
-        ' TODO: Visual Basic does not support Ref local.
-        ' Original statement:
-        ' ref int refValue = ref ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]);
+        Dim refHandle As RefCompat(Of Integer)
+        If (index < 5) Then
+            Dim refIndex = index
+            refHandle = New RefCompat(Of Integer)(Function() smallArray(refIndex), Sub(refValue) smallArray(refIndex) = refValue)
+        Else
+            Dim refIndex1 = index - 5
+            refHandle = New RefCompat(Of Integer)(Function() largeArray(refIndex1), Sub(refValue) largeArray(refIndex1) = refValue)
+        End If
 
-        refValue = 0
+        Dim refValueRef As RefCompat(Of Integer) = refHandle
+        ' refValue is the Value of refValueRef, Visual Basic has no ref locals
+
+        refValueRef.Value = 0
 
         index = 2
-        ' TODO: Visual Basic does not support Ref conditional.
-        ' Original statement:
-        ' ((index < 5) ? ref smallArray[index] : ref largeArray[index - 5]) = 100;
-
+        If (index < 5) Then
+            smallArray(index) = 100
+        Else
+            largeArray(index - 5) = 100
+        End If
 
         Console.WriteLine(String.Join("" "", smallArray))
         Console.WriteLine(String.Join("" "", largeArray))
@@ -6378,7 +6387,7 @@ Class C
         Dim c1 = CInt(q)
         Dim e As Integer = CInt(s) + CInt(b)
         Dim f = CInt(((l And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
-        Dim g = CInt(Fix(d))
+        Dim g = CInt(Math.Truncate(d))
     End Sub
 End Class")
         End Sub
@@ -6706,10 +6715,10 @@ class C
 "Class C
 
     Private Sub M(d As Double, f As Single, m1 As Decimal, l As Long)
-        Dim a = CInt(Fix(d))
-        Dim b = CInt(Fix(Math.Round(d)))
-        Dim c1 = CInt(Fix((f * 2)))
-        Dim e = CInt(Fix(m1))
+        Dim a = CInt(Math.Truncate(d))
+        Dim b = CInt(Math.Truncate(Math.Round(d)))
+        Dim c1 = CInt(Math.Truncate((f * 2)))
+        Dim e = CInt(Math.Truncate(m1))
         Dim g = CInt(((l And &HFFFFFFFFL) Xor &H80000000L) - &H80000000L)
     End Sub
 End Class")
@@ -6801,7 +6810,7 @@ class C
 
     Private Shared Function Range(a As Integer, b As Integer) As (min As Integer, max As Integer)
         Dim min = a, max1 = b
-        Return (min, max1)
+        Return (min, max:=max1)
     End Function
 
     Private Sub Use()
@@ -7596,7 +7605,7 @@ End Class")
 "Class C
 
     Private Sub F(a As Integer, x As Single)
-        Dim f1 As Long = If(a > 0, CLng(Fix(1)), a)
+        Dim f1 As Long = If(a > 0, CLng(1), a)
         Dim g As Single = If(a > 0, x, 2F)
     End Sub
 End Class")
@@ -7876,11 +7885,11 @@ public class C
     End Sub
 
     Public Shared Function B(d As Double) As Byte
-        Return CByte(Fix((d * 2)))
+        Return CByte(Math.Truncate((d * 2)))
     End Function
 
     Public Shared Function U(d As Double) As UInteger
-        Return CUInt(Fix(d))
+        Return CUInt(Math.Truncate(d))
     End Function
 End Class")
         End Sub
@@ -8125,7 +8134,7 @@ Public Module Sieve
             End If
 
             Yield i
-            Dim j As Long = CLng(Fix(i)) * i
+            Dim j As Long = CLng(i) * i
             While j <= max
                 sieve1(CInt(j)) = True
                 j += i
@@ -8236,7 +8245,7 @@ Public Class Account
 
     Public Sub Deposit(amt As Decimal, Optional memo1 As String = ""deposit"")
         balance += amt
-        _log.Add((DateTime.Now, amt, memo1))
+        _log.Add((DateTime.Now, amt, memo:=memo1))
     End Sub
 
     Public Sub Other(amt As Decimal)
@@ -9495,7 +9504,7 @@ public class T
 "' C# record: its Equals, GetHashCode, ToString and Clone are written out
 Imports System.Runtime.InteropServices
 
-Public ReadOnly Structure Pt
+Public Structure Pt
 
     Public Property X As Integer
     Public Property Y As Integer
@@ -12750,7 +12759,7 @@ public class Program
         us = CUShort(us \ (4))
         Dim n = 3
         b = CByte(b + (CByte((CLng(n) And &HFFL))))
-        s = CShort(s - (CShort(Fix(n))))
+        s = CShort(s - (CShort(n)))
         Console.WriteLine(b & "" "" & sb & "" "" & s & "" "" & us)
         Dim p As New Program
         p.field = CByte(p.field - (50))
@@ -17562,7 +17571,7 @@ Public Class Program
         big += 1
         Console.WriteLine(big)
         Console.WriteLine((5 \ 2) * 2.0)
-        Console.WriteLine(CInt(Fix(3.7)) & "" "" & CInt(Fix(-3.7)) & "" "" & Math.Round(2.5) & "" "" & CInt(Fix(Math.Round(3.5))))
+        Console.WriteLine(CInt(Math.Truncate(3.7)) & "" "" & CInt(Math.Truncate(-3.7)) & "" "" & Math.Round(2.5) & "" "" & CInt(Math.Truncate(Math.Round(3.5))))
     End Sub
 End Class")
         End Sub
@@ -18426,7 +18435,7 @@ public class Program
 "Imports System.Collections.Generic
 Imports System.Runtime.InteropServices
 
-Public ReadOnly Structure Money
+Public Structure Money
 
     Public ReadOnly Amount As Decimal
     Public Sub New(a As Decimal)
@@ -20026,7 +20035,7 @@ Public Interface IMoney
 End Interface
 
 ' C# record: its Equals, GetHashCode, ToString and Clone are written out
-Public ReadOnly Structure Money
+Public Structure Money
     Implements IMoney
 
     Public Shared Operator +(a As Money, b As Money) As Money
@@ -20670,7 +20679,7 @@ Public Class Walker
     Private ReadOnly _data As New WalkData
 
     Public Function Visit(use As Integer) As Boolean
-        Return _data.Visitor(use, _data)
+        Return _data.Visitor.Invoke(use, _data)
     End Function
 
     Public Function VisitPlain(use As Integer) As Boolean
@@ -20707,7 +20716,7 @@ End Class
 Public Class IntPile
     Inherits Pile(Of Integer)
 
-    Public Overloads Sub Push(kind As String, _value As Integer)
+    Public Shadows Sub Push(kind As String, _value As Integer)
         Push(_value)
     End Sub
 

@@ -123,6 +123,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' the value of an accessor is always called value, whatever a parameter called value elsewhere was named
                     Return (Factory.Identifier("value"), False)
                 End If
+                If Not isField AndAlso Me.IsTypeReference(csIdentifier) AndAlso Not _usedIdentifiers.ContainsKey(baseVbIdent) Then
+                    ' the use of a type keeps its name, whatever the case of a variable that was seen before
+                    Return (Factory.Identifier(baseVbIdent), False)
+                End If
                 If _usedIdentifiers.ContainsKey(baseVbIdent) Then
                     ' the name was seen in another type, where it did not clash with a member
                     Dim memberClash As String = Me.GetNameClashingWithMember(csIdentifier)
@@ -130,6 +134,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return (Factory.Identifier(memberClash).WithConvertedTriviaFrom(csIdentifier), False)
                     End If
                     Dim symbolTableEntry As SymbolTableEntry = _usedIdentifiers(baseVbIdent)
+                    If Not symbolTableEntry.Name.Equals(baseVbIdent, StringComparison.Ordinal) AndAlso Me.IsSourceMemberIdentifier(csIdentifier) AndAlso
+                       Not _globalSymbols.Contains(baseVbIdent, compareTypeOnly:=True, StringComparison.OrdinalIgnoreCase) AndAlso Not Me.IsNamedLikeBackingFieldOfAutoProperty(csIdentifier) Then
+                        ' the name was changed for a variable that has it in another case, a member does not clash with variables
+                        Return (Factory.Identifier(baseVbIdent).WithConvertedTriviaFrom(csIdentifier), False)
+                    End If
                     Return (Factory.Identifier(symbolTableEntry.Name).WithConvertedTriviaFrom(csIdentifier), symbolTableEntry.IsProperty)
                 End If
 
@@ -153,9 +162,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             ' We have an exact match stop looking
                             Return (Factory.Identifier(ident.Key), ident.Value.IsProperty)
                         End If
-                        If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not (Not ident.Value.IsType AndAlso Me.IsMemberOfSourceType(csIdentifier)) AndAlso
+                        If String.Compare(ident.Key, baseVbIdent, ignoreCase:=True, Globalization.CultureInfo.InvariantCulture) = 0 AndAlso Not ((Not ident.Value.IsType OrElse Me.IsMethodIdentifier(csIdentifier)) AndAlso Me.IsMemberOfSourceType(csIdentifier)) AndAlso
                            Not (ident.Value.IsType AndAlso Me.IsFieldOfTypeWithoutTypeNamed(csIdentifier)) Then
-                            If Not ident.Value.IsType AndAlso Me.IsTypeNameInSource(csIdentifier) Then
+                            If Not ident.Value.IsType AndAlso (Me.IsTypeNameInSource(csIdentifier) OrElse Me.IsTypeReference(csIdentifier)) Then
                                 ' a variable with the name in another case is the one that is renamed, the type keeps its name
                                 Return (Factory.Identifier(baseVbIdent).WithConvertedTriviaFrom(csIdentifier), False)
                             End If
@@ -199,6 +208,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             Private Function WrapTypedNameIfNecessary(name As VBS.ExpressionSyntax, originalName As CSS.ExpressionSyntax) As VB.VisualBasicSyntaxNode
+                If _localFunctionNames.Count > 0 AndAlso TypeOf name Is VBS.IdentifierNameSyntax AndAlso originalName.SyntaxTree Is _semanticModel.SyntaxTree Then
+                    ' the variable that a local function became has the name that was made for it, whatever the symbol table says of the name
+                    Dim lambdaName As String = Nothing
+                    Dim functionSymbol As ISymbol = _semanticModel.GetSymbolInfo(originalName).Symbol
+                    If functionSymbol IsNot Nothing AndAlso functionSymbol.Kind = SymbolKind.Method AndAlso _localFunctionNames.TryGetValue(functionSymbol, lambdaName) Then
+                        name = Factory.IdentifierName(Factory.Identifier(lambdaName)).WithTriviaFrom(name)
+                    End If
+                End If
                 Dim originalNameParent As SyntaxNode = originalName.Parent
 
                 If TypeOf originalNameParent Is CSS.AttributeSyntax OrElse
@@ -335,6 +352,49 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Not field.ContainingType.GetMembers().Any(Function(m As ISymbol) m.Kind = SymbolKind.NamedType AndAlso String.Equals(m.Name, field.Name, StringComparison.OrdinalIgnoreCase))
             End Function
 
+            ''' <summary>The name of a method of the source, where it is declared or called. A method that another type has in another case (Clear) is not renamed.</summary>
+            Private Function IsMethodIdentifier(id As SyntaxToken) As Boolean
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                If TypeOf idParent Is CSS.MethodDeclarationSyntax Then
+                    Return True
+                End If
+                If Not TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    Return False
+                End If
+                Dim called As ISymbol = _semanticModel.GetSymbolInfo(idParent).Symbol
+                ' a local function is a variable of the method, not a member that is left as it is
+                Return called IsNot Nothing AndAlso called.Kind = SymbolKind.Method AndAlso DirectCast(called, IMethodSymbol).MethodKind <> MethodKind.LocalFunction
+            End Function
+
+            Private Function IsSourceMemberIdentifier(id As SyntaxToken) As Boolean
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim member As ISymbol = Nothing
+                If TypeOf idParent Is CSS.MethodDeclarationSyntax OrElse TypeOf idParent Is CSS.PropertyDeclarationSyntax Then
+                    member = _semanticModel.GetDeclaredSymbol(idParent)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    member = _semanticModel.GetSymbolInfo(idParent).Symbol
+                End If
+                If member Is Nothing OrElse member.ContainingType Is Nothing OrElse Not member.DeclaringSyntaxReferences.Any() Then
+                    Return False
+                End If
+                Dim method As IMethodSymbol = TryCast(member, IMethodSymbol)
+                If method IsNot Nothing Then
+                    If method.MethodKind <> MethodKind.Ordinary Then
+                        Return False
+                    End If
+                ElseIf member.Kind <> SymbolKind.Property Then
+                    Return False
+                End If
+                ' a member that has the name in another case is a clash that is solved by renaming
+                Return Not member.ContainingType.GetMembers().Any(Function(m As ISymbol) Not m.IsImplicitlyDeclared AndAlso String.Equals(m.Name, member.Name, StringComparison.OrdinalIgnoreCase) AndAlso Not String.Equals(m.Name, member.Name, StringComparison.Ordinal))
+            End Function
+
             Private Function IsMemberOfSourceType(id As SyntaxToken) As Boolean
                 Dim idParent As SyntaxNode = id.Parent
                 If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
@@ -347,6 +407,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     symbol = _semanticModel.GetSymbolInfo(idParent).Symbol
                 End If
                 If symbol Is Nothing OrElse Not IsFieldPropertyOrMethod(symbol) OrElse symbol.IsImplicitlyDeclared OrElse Not symbol.DeclaringSyntaxReferences.Any Then
+                    Return False
+                End If
+                If TypeOf symbol Is IMethodSymbol AndAlso DirectCast(symbol, IMethodSymbol).MethodKind = MethodKind.LocalFunction Then
                     Return False
                 End If
                 If symbol.Kind = SymbolKind.Method Then
@@ -394,12 +457,29 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim parameter As IParameterSymbol = TryCast(_semanticModel.GetSymbolInfo(nameColon.Name).Symbol, IParameterSymbol)
                 Dim declaration As CSS.ParameterSyntax = TryCast(parameter?.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault?.GetSyntax, CSS.ParameterSyntax)
-                If declaration Is Nothing OrElse Not _semanticModel.Compilation.ContainsSyntaxTree(declaration.SyntaxTree) Then
-                    ' the parameter of a method of a library is not renamed, whatever a variable of this name was called here
+                If declaration Is Nothing OrElse Not _semanticModel.Compilation.ContainsSyntaxTree(declaration.SyntaxTree) OrElse declaration.SyntaxTree IsNot nameColon.SyntaxTree Then
+                    ' the parameter of a method of a library, or of another file, is not renamed, whatever a variable of this name was called here
+                    If declaration IsNot Nothing AndAlso _semanticModel.Compilation.ContainsSyntaxTree(declaration.SyntaxTree) Then
+                        ' unless it has the name of a member of its own type, where it is renamed
+                        Dim otherFileModel As SemanticModel = _semanticModel
+                        Try
+                            _semanticModel = otherFileModel.Compilation.GetSemanticModel(declaration.SyntaxTree)
+                            Dim clash As String = Me.GetNameClashingWithMember(declaration.Identifier)
+                            If clash IsNot Nothing Then
+                                Return DirectCast(Factory.IdentifierName(clash).WithTriviaFrom(converted), VBS.IdentifierNameSyntax)
+                            End If
+                        Finally
+                            _semanticModel = otherFileModel
+                        End Try
+                    End If
                     If parameter IsNot Nothing Then
                         Return DirectCast(Factory.IdentifierName(MakeVbSafeName(parameter.Name)).WithTriviaFrom(converted), VBS.IdentifierNameSyntax)
                     End If
                     Return converted
+                End If
+                Dim declaredName As String = Nothing
+                If _declaredParameterNames.TryGetValue(declaration, declaredName) Then
+                    Return DirectCast(Factory.IdentifierName(declaredName).WithTriviaFrom(converted), VBS.IdentifierNameSyntax)
                 End If
                 Dim callerModel As SemanticModel = _semanticModel
                 Try
@@ -415,6 +495,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return False
                 End If
                 Return TypeOf _semanticModel.GetSymbolInfo(id.Parent).Symbol Is INamedTypeSymbol
+            End Function
+
+            ''' <summary>True if the name is the use of a type, also in an attribute where it is the constructor that the name binds to. A type keeps its name.</summary>
+            Private Function IsTypeReference(id As SyntaxToken) As Boolean
+                If id.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse Not TypeOf id.Parent Is CSS.IdentifierNameSyntax Then
+                    Return False
+                End If
+                Dim info As SymbolInfo = _semanticModel.GetSymbolInfo(id.Parent)
+                Dim candidates As IEnumerable(Of ISymbol) = If(info.Symbol IsNot Nothing, {info.Symbol}, info.CandidateSymbols.AsEnumerable())
+                Return candidates.Any(Function(c As ISymbol) TypeOf c Is INamedTypeSymbol OrElse (TypeOf c Is IMethodSymbol AndAlso DirectCast(c, IMethodSymbol).MethodKind = MethodKind.Constructor AndAlso TypeOf id.Parent.Parent Is CSS.AttributeSyntax))
             End Function
 
             ''' <summary>
@@ -641,6 +731,34 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' VB names are case insensitive, so a property, method or event that only differs by case from a type nested in its type is declared twice.
+            ''' </summary>
+            ''' <returns>The new name, or Nothing if the name is fine</returns>
+            Private Function GetMemberNameWithoutNestedTypeClash(id As SyntaxToken) As String
+                If Not Me.IsRewriterOn(RewriterOptions.NestedTypeNameClash) Then
+                    Return Nothing
+                End If
+                Dim idParent As SyntaxNode = id.Parent
+                If idParent Is Nothing OrElse idParent.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim member As ISymbol = Nothing
+                If TypeOf idParent Is CSS.PropertyDeclarationSyntax OrElse TypeOf idParent Is CSS.MethodDeclarationSyntax OrElse TypeOf idParent Is CSS.EventDeclarationSyntax Then
+                    member = _semanticModel.GetDeclaredSymbol(idParent)
+                ElseIf TypeOf idParent Is CSS.IdentifierNameSyntax Then
+                    member = _semanticModel.GetSymbolInfo(idParent).Symbol
+                End If
+                If member Is Nothing OrElse member.IsImplicitlyDeclared OrElse member.ContainingType Is Nothing OrElse member.IsOverride OrElse
+                   Not (TypeOf member Is IPropertySymbol OrElse TypeOf member Is IEventSymbol OrElse (TypeOf member Is IMethodSymbol AndAlso DirectCast(member, IMethodSymbol).MethodKind = MethodKind.Ordinary)) Then
+                    Return Nothing
+                End If
+                If member.ContainingType.GetTypeMembers().Any(Function(t As INamedTypeSymbol) String.Equals(t.Name, member.Name, StringComparison.OrdinalIgnoreCase) AndAlso Not String.Equals(t.Name, member.Name, StringComparison.Ordinal)) Then
+                    Return member.Name & "1"
+                End If
+                Return Nothing
+            End Function
+
+            ''' <summary>
             ''' Returns Safe VB Name
             ''' </summary>
             ''' <param name="id">Original Variable Name</param>
@@ -651,6 +769,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Function GenerateSafeVbToken(id As SyntaxToken, node As CS.CSharpSyntaxNode, isQualifiedName As Boolean, isTypeName As Boolean) As SyntaxToken
                 If node Is Nothing Then
                     Throw New ArgumentNullException(NameOf(node))
+                End If
+                Dim nestedTypeClashFreeName As String = Me.GetMemberNameWithoutNestedTypeClash(id)
+                If nestedTypeClashFreeName IsNot Nothing Then
+                    Return Factory.Identifier(nestedTypeClashFreeName).WithConvertedTriviaFrom(id)
                 End If
                 If Not isTypeName Then
                     Dim clashFreeName As String = Me.GetFieldNameWithoutCaseClash(id)
@@ -965,6 +1087,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' Parameters of an async iterator that are copied into locals of each enumeration, so enumerations don't share what the body changes.
             ''' </summary>
+            ''' <summary>The name that a parameter was declared with, a name argument that comes after it must use the same.</summary>
+            Friend ReadOnly _declaredParameterNames As New Dictionary(Of CSS.ParameterSyntax, String)
+            ''' <summary>The name of the variable that a local function became, its calls use it whatever the symbol table says of the name.</summary>
+            Friend ReadOnly _localFunctionNames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
             Friend ReadOnly _parameterRenames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
 
             Public Overrides Function VisitIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
@@ -973,6 +1099,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim renamedSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
                     If renamedSymbol IsNot Nothing AndAlso _parameterRenames.TryGetValue(renamedSymbol, renamed) Then
                         Return Factory.IdentifierName(Factory.Identifier(renamed).WithConvertedTriviaFrom(node.Identifier))
+                    End If
+                End If
+                If _refLocalTexts.Count > 0 Then
+                    Dim aliasText As String = Nothing
+                    Dim textSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                    If textSymbol IsNot Nothing AndAlso _refLocalTexts.TryGetValue(textSymbol, aliasText) Then
+                        Return Factory.ParseExpression(aliasText).WithConvertedTriviaFrom(node)
                     End If
                 End If
                 If _refLocalAliases.Count > 0 Then

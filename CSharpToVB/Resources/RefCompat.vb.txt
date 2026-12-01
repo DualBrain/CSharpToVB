@@ -1,0 +1,26 @@
+' Visual Basic has no ref returns. A method that returned a ref in C# returns one of these: it reads and writes the variable it stood for.
+Imports System
+
+Public NotInheritable Class RefCompat(Of T)
+
+    Private ReadOnly _getter As Func(Of T)
+    Private ReadOnly _setter As Action(Of T)
+
+    Public Sub New(getter As Func(Of T), Optional setter As Action(Of T) = Nothing)
+        _getter = getter
+        _setter = setter
+    End Sub
+
+    Public Property Value As T
+        Get
+            Return _getter()
+        End Get
+        Set(newValue As T)
+            If _setter Is Nothing Then
+                Throw New InvalidOperationException("This ref was read only.")
+            End If
+            _setter(newValue)
+        End Set
+    End Property
+
+End Class
