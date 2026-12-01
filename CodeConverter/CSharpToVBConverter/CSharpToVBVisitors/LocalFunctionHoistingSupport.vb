@@ -36,6 +36,39 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                        node.ParameterList.Parameters.Any(Function(p As CSS.ParameterSyntax) p.Default IsNot Nothing OrElse p.Modifiers.Any(CS.SyntaxKind.RefKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.OutKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.InKeyword))
             End Function
 
+            Private ReadOnly _usedByHoisted As New Dictionary(Of CSS.LocalFunctionStatementSyntax, Boolean)
+
+            ''' <summary>
+            ''' A local function that is a method, or one that needs no variables of the method around it and is called by one that is a method:
+            ''' a method can't call a lambda of the method that it came from.
+            ''' </summary>
+            Friend Function MustBeHoisted(node As CSS.LocalFunctionStatementSyntax) As Boolean
+                If CanBeHoisted(node) Then
+                    Return True
+                End If
+                Dim known As Boolean = False
+                If _usedByHoisted.TryGetValue(node, known) Then
+                    Return known
+                End If
+                _usedByHoisted(node) = False
+                Dim result As Boolean = False
+                Dim ownSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node)
+                Dim member As CSS.MemberDeclarationSyntax = node.GetAncestor(Of CSS.MemberDeclarationSyntax)()
+                Dim captures As List(Of HoistedCapture) = Nothing
+                If ownSymbol IsNot Nothing AndAlso member IsNot Nothing AndAlso Me.IsRewriterOn(RewriterOptions.LocalFunctionHoisting) Then
+                    For Each other As CSS.LocalFunctionStatementSyntax In member.DescendantNodes().OfType(Of CSS.LocalFunctionStatementSyntax)
+                        If other IsNot node AndAlso CanBeHoisted(other) AndAlso
+                           other.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Any(Function(i As CSS.IdentifierNameSyntax) SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(i).Symbol?.OriginalDefinition, ownSymbol)) Then
+                            result = True
+                            Exit For
+                        End If
+                    Next
+                    result = result AndAlso Me.TryGetHoistedLocalFunction(node, captures)
+                End If
+                _usedByHoisted(node) = result
+                Return result
+            End Function
+
             Private ReadOnly _hoistedLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, List(Of HoistedCapture))
 
             ''' <summary>
@@ -81,7 +114,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim declaration As CSS.LocalFunctionStatementSyntax = TryCast(symbol.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
                 Dim captures As List(Of HoistedCapture) = Nothing
-                If declaration Is Nothing OrElse Not CanBeHoisted(declaration) OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
+                If declaration Is Nothing OrElse Not Me.MustBeHoisted(declaration) OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
                     Return Nothing
                 End If
                 Dim outer As List(Of ITypeParameterSymbol) = Me.GetHoistedOuterTypeParameters(declaration)
@@ -178,7 +211,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim declaration As CSS.LocalFunctionStatementSyntax = TryCast(symbol.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
                 Dim captures As List(Of HoistedCapture) = Nothing
-                If declaration Is Nothing OrElse Not CanBeHoisted(declaration) OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
+                If declaration Is Nothing OrElse Not Me.MustBeHoisted(declaration) OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
                     Return Nothing
                 End If
                 Return Me.GetHoistedName(declaration)
@@ -193,7 +226,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim declaration As CSS.LocalFunctionStatementSyntax = TryCast(symbol.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
                 Dim captures As List(Of HoistedCapture) = Nothing
-                If declaration Is Nothing OrElse Not CanBeHoisted(declaration) OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
+                If declaration Is Nothing OrElse Not Me.MustBeHoisted(declaration) OrElse Not Me.TryGetHoistedLocalFunction(declaration, captures) Then
                     Return Nothing
                 End If
                 Return captures
@@ -210,14 +243,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
 
                 ' a type parameter or another local function of the method around it
-                For Each name As CSS.IdentifierNameSyntax In node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax)
+                Dim scanned As New List(Of CSS.LocalFunctionStatementSyntax) From {node}
+                Dim scanIndex As Integer = 0
+                Do While scanIndex < scanned.Count
+                For Each name As CSS.IdentifierNameSyntax In scanned(scanIndex).DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax)
                     Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
                     CollectMethodTypeParameters(TryCast(used, ITypeParameterSymbol), ownSymbol, outerTypeParameters)
                     Dim usedMethod As IMethodSymbol = TryCast(used, IMethodSymbol)
                     If usedMethod IsNot Nothing AndAlso usedMethod.MethodKind = MethodKind.LocalFunction AndAlso Not SymbolEqualityComparer.Default.Equals(usedMethod.OriginalDefinition, ownSymbol) Then
-                        Return Nothing
+                        ' another local function is fine when it is a method too and needs nothing of the method around it
+                        Dim usedDeclaration As CSS.LocalFunctionStatementSyntax = TryCast(usedMethod.OriginalDefinition.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(), CSS.LocalFunctionStatementSyntax)
+                        Dim usedCaptures As List(Of HoistedCapture) = Nothing
+                        If usedDeclaration Is Nothing OrElse Not Me.MustBeHoisted(usedDeclaration) OrElse Not Me.TryGetHoistedLocalFunction(usedDeclaration, usedCaptures) Then
+                            Return Nothing
+                        End If
+                        ' what it needs, this one needs too to pass it on
+                        If Not scanned.Contains(usedDeclaration) Then
+                            scanned.Add(usedDeclaration)
+                        End If
                     End If
                 Next
+                scanIndex += 1
+                Loop
 
                 ' it can only be called, a method group or a delegate would have to carry the captured values
                 For Each simpleName As CSS.SimpleNameSyntax In member.DescendantNodes().OfType(Of CSS.SimpleNameSyntax)
@@ -233,12 +280,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim captures As New List(Of HoistedCapture)
                 ' the variables and parameters of the method around it that the function uses, in the order it uses them
                 Dim capturedSymbols As New List(Of ISymbol)
-                For Each name As CSS.IdentifierNameSyntax In node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax)
-                    Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
-                    If (TypeOf used Is ILocalSymbol OrElse TypeOf used Is IParameterSymbol) AndAlso Not capturedSymbols.Contains(used, SymbolEqualityComparer.Default) AndAlso
-                       Not used.Locations.Any(Function(l As Location) l.IsInSource AndAlso l.SourceTree Is node.SyntaxTree AndAlso node.Span.Contains(l.SourceSpan)) Then
-                        capturedSymbols.Add(used)
-                    End If
+                For Each scannedFunction As CSS.LocalFunctionStatementSyntax In scanned
+                    For Each name As CSS.IdentifierNameSyntax In scannedFunction.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax)
+                        Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
+                        If (TypeOf used Is ILocalSymbol OrElse TypeOf used Is IParameterSymbol) AndAlso Not capturedSymbols.Contains(used, SymbolEqualityComparer.Default) AndAlso
+                           Not used.Locations.Any(Function(l As Location) l.IsInSource AndAlso l.SourceTree Is scannedFunction.SyntaxTree AndAlso scannedFunction.Span.Contains(l.SourceSpan)) Then
+                            capturedSymbols.Add(used)
+                        End If
+                    Next
                 Next
                 For Each captured As ISymbol In capturedSymbols
                     Dim parameter As IParameterSymbol = TryCast(captured, IParameterSymbol)
@@ -263,7 +312,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     If Me.IsAssignedIn(member, captured, node) Then
                         Return Nothing
                     End If
-                    Dim use As CSS.IdentifierNameSyntax = node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax).FirstOrDefault(
+                    Dim use As CSS.IdentifierNameSyntax = scanned.SelectMany(Function(f As CSS.LocalFunctionStatementSyntax) f.DescendantNodes()).OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax).FirstOrDefault(
                         Function(i As CSS.IdentifierNameSyntax) SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(i).Symbol, captured))
                     If use Is Nothing Then
                         Return Nothing

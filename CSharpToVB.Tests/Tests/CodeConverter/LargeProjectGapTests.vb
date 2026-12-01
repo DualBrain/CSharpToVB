@@ -1087,6 +1087,48 @@ class T {
         End Sub
 
         <Fact>
+        Public Shared Sub LocalFunctionWithRefCallingAnotherLocalFunctionIsAMethod()
+            Dim converted As String = Convert("class T {
+    long M(int[] data, int n) {
+        int e = 3;
+        return Round(data, n, ref e);
+        long Round(int[] sp, int size, ref int exp) {
+            return IsSet(sp, size) ? exp++ : exp;
+        }
+        bool IsSet(int[] sp, int index) => (sp[index] & 1) != 0;
+    }
+}")
+            Assert.DoesNotContain("Local function was replaced with Lambda", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalFunctionWithRefCallingAnotherThatReadsTheMethodPassesItsVariables()
+            Dim converted As String = Convert("class T {
+    int M(int[] data, int k) {
+        int e = 3;
+        return Round(data, ref e);
+        int Round(int[] sp, ref int exp) {
+            return Mark(sp, 0) ? exp++ : exp;
+        }
+        bool Mark(int[] sp, int index) => (sp[index] & k) != 0;
+    }
+}")
+            Assert.DoesNotContain("Local function was replaced with Lambda", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub PatternToAnotherInstanceOfAGenericTypeGoesThroughObject()
+            Dim converted As String = Convert("class V<T> { }
+class U<T> {
+    V<T> M<X>(V<X> v) {
+        if (v is V<T> same) { return same; }
+        return null;
+    }
+}")
+            Assert.Contains("TryCast(CObj(v1), V(Of T))", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub NamedDelegateOfALambdaKeepsTheSpacesOfItsBody()
             Dim converted As String = Convert("using System;
 class U {

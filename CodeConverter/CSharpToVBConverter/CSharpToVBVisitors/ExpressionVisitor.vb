@@ -2901,6 +2901,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return converted
             End Function
 
+            ''' <summary>C# lets a generic type be tested against another instance of itself where an argument is a type parameter, VB sees them as unrelated</summary>
+            Friend Function ThroughObjectWhenAnotherInstance(csExpression As CSS.ExpressionSyntax, vbExpression As ExpressionSyntax, target As ITypeSymbol) As ExpressionSyntax
+                Dim source As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).Type
+                If TypeOf source Is INamedTypeSymbol AndAlso TypeOf target Is INamedTypeSymbol AndAlso source.TypeKind <> TypeKind.Interface AndAlso target.TypeKind <> TypeKind.Interface AndAlso
+                   Me.IsOtherInstanceOfGenericWithTypeParameter(DirectCast(source, INamedTypeSymbol), DirectCast(target, INamedTypeSymbol)) Then
+                    Return Factory.ParseExpression($"CObj({vbExpression.WithoutTrivia})").WithTriviaFrom(vbExpression)
+                End If
+                Return vbExpression
+            End Function
+
             Private Function IsOtherInstanceOfGenericWithTypeParameter(source As INamedTypeSymbol, target As INamedTypeSymbol) As Boolean
                 If Not source.IsGenericType OrElse Not target.IsGenericType OrElse Not String.Equals(source.OriginalDefinition.ToDisplayString(), target.OriginalDefinition.ToDisplayString(), StringComparison.Ordinal) OrElse source.ToDisplayString() = target.ToDisplayString() Then
                     Return False

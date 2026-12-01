@@ -2563,7 +2563,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Generic local function", commentOutOriginalStatements:=True))
                     End If
                     hoistGeneric = True
-                ElseIf NodesVisitor.CanBeHoisted(node) AndAlso _nodesVisitor.TryGetHoistedLocalFunction(node, hoistedCaptures) Then
+                ElseIf _nodesVisitor.MustBeHoisted(node) AndAlso _nodesVisitor.TryGetHoistedLocalFunction(node, hoistedCaptures) Then
                     ' an Action or a Func can't have a ByRef parameter, a method can
                     hoistGeneric = True
                 End If

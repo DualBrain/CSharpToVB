@@ -721,7 +721,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If patternType IsNot Nothing AndAlso patternType.IsReferenceType Then
                             ' TryCast only works on reference types
                             expr = Factory.IdentifierName(designationNameToken).WithoutTrivia
-                            initializer = Factory.TryCastExpression(vbExpr, varType)
+                            initializer = Factory.TryCastExpression(Me.ThroughObjectWhenAnotherInstance(node.Expression, vbExpr, patternType), varType)
                             Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Factory.IsNotExpression(expr, NothingExpression))
                         End If
                         ' Value types (and unconstrained generics) can't be TryCast: test first, then convert.
@@ -776,7 +776,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                     Dim notName As SyntaxToken = Me.GenerateSafeVbToken(notDesignation.Identifier, node)
                                     Dim notPatternType As ITypeSymbol = _semanticModel.GetTypeInfo(notDeclaration.Type).Type
                                     If notPatternType IsNot Nothing AndAlso notPatternType.IsReferenceType Then
-                                        Return AddPatternVariable(statementWithIssue, notName, notType, Factory.TryCastExpression(vbExpr, notType), Factory.IsExpression(Factory.IdentifierName(notName).WithoutTrivia, NothingExpression))
+                                        Return AddPatternVariable(statementWithIssue, notName, notType, Factory.TryCastExpression(Me.ThroughObjectWhenAnotherInstance(node.Expression, vbExpr, notPatternType), notType), Factory.IsExpression(Factory.IdentifierName(notName).WithoutTrivia, NothingExpression))
                                     End If
                                     Dim notInitializer As VBS.ExpressionSyntax = Factory.ParseExpression($"If(TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}, DirectCast({vbExpr.WithoutTrivia}, {notType.WithoutTrivia}), Nothing)")
                                     Return AddPatternVariable(statementWithIssue, notName, notType, notInitializer, Factory.ParseExpression($"Not TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}"))
