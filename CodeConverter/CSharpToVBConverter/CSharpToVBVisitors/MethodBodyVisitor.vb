@@ -1600,6 +1600,20 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     t.GetMembers().Any(Function(m As ISymbol) (m.Kind = SymbolKind.Field OrElse m.Kind = SymbolKind.Property) AndAlso m.IsStatic AndAlso String.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))))
             End Function
 
+            Private Shared ReadOnly VisualBasicRuntimeFunctionNames As HashSet(Of String) = CreateVisualBasicRuntimeFunctionNames()
+
+            Private Shared Function CreateVisualBasicRuntimeFunctionNames() As HashSet(Of String)
+                Dim names As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                For Each t As Type In GetType(Microsoft.VisualBasic.Strings).Assembly.GetExportedTypes()
+                    If t.Namespace = "Microsoft.VisualBasic" AndAlso t.IsDefined(GetType(Microsoft.VisualBasic.CompilerServices.StandardModuleAttribute), False) Then
+                        For Each m As Reflection.MethodInfo In t.GetMethods(Reflection.BindingFlags.Public Or Reflection.BindingFlags.Static)
+                            names.Add(m.Name)
+                        Next
+                    End If
+                Next
+                Return names
+            End Function
+
             Public Overrides Function VisitForEachStatement(node As CSS.ForEachStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Dim variableDeclarator As VariableDeclaratorSyntax
                 Dim asClause As SimpleAsClauseSyntax = Nothing
@@ -1665,6 +1679,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso
                            _semanticModel.LookupSymbols(node.SpanStart).Any(Function(m As ISymbol) (m.Kind = SymbolKind.Field OrElse m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Local OrElse m.Kind = SymbolKind.Parameter) AndAlso String.Equals(m.Name, forEachVariableToken.ValueText, StringComparison.OrdinalIgnoreCase)) Then
                         ' a field that is imported (using static) or inherited and has the name apart from its case would be the loop variable of VB
+                        asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
+                    ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso VisualBasicRuntimeFunctionNames.Contains(forEachVariableToken.ValueText) Then
+                        ' a function of the Visual Basic runtime (Space, Len, Left...) is found by its simple name, so VB would use it as the loop variable
                         asClause = Factory.SimpleAsClause(loopElementType.ConvertToType)
                     ElseIf loopLocal IsNot Nothing AndAlso loopElementType IsNot Nothing AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Me.IsNameOfModuleMemberInScope(node, forEachVariableToken.ValueText) Then
                         ' the members of a module (a static class) of a namespace that is in use are found by their simple name in VB
@@ -2731,8 +2748,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' the variables it reads are passed by every call
                     For Each capture As NodesVisitor.HoistedCapture In hoistedCaptures
                         Dim captureParameter As ParameterSyntax = Factory.Parameter(Factory.ModifiedIdentifier(capture.Name)).WithAsClause(Factory.SimpleAsClause(Factory.ParseTypeName(capture.VbType).WithLeadingTrivia(SpaceTrivia)))
-                        ' optional parameters come last
-                        Dim firstOptional As Integer = parameterList.Parameters.ToList().FindIndex(Function(p As ParameterSyntax) p.Modifiers.Any(VB.SyntaxKind.OptionalKeyword))
+                        ' optional parameters come last, and the ParamArray one after them
+                        Dim firstOptional As Integer = parameterList.Parameters.ToList().FindIndex(Function(p As ParameterSyntax) p.Modifiers.Any(VB.SyntaxKind.OptionalKeyword) OrElse p.Modifiers.Any(VB.SyntaxKind.ParamArrayKeyword))
                         parameterList = If(firstOptional < 0, parameterList.AddParameters(captureParameter), parameterList.WithParameters(parameterList.Parameters.Insert(firstOptional, captureParameter)))
                     Next
                     Dim hoistedBody As SyntaxList(Of StatementSyntax) = Factory.List(body.Where(Function(st As StatementSyntax) Not (TypeOf st Is EmptyStatementSyntax AndAlso Not st.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia AndAlso Not st.GetTrailingTrivia.ContainsCommentOrDirectiveTrivia)))

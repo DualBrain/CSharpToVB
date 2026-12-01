@@ -38,6 +38,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                              )
             End Function
 
+            ''' <summary>True when another overload of the same count takes a type at the place of the null that the type of the null does not convert to (VB takes Nothing for any of them).</summary>
+            Private Function NullFitsOverloadsThatAreNotBases(index As Integer, called As IMethodSymbol, target As ITypeSymbol) As Boolean
+                Return called.ContainingType.GetMembers(called.Name).OfType(Of IMethodSymbol).Any(Function(o As IMethodSymbol) o.Parameters.Length = called.Parameters.Length AndAlso index < o.Parameters.Length AndAlso
+                    Not SymbolEqualityComparer.Default.Equals(o.Parameters(index).Type, target) AndAlso Not CType(_semanticModel.Compilation, CS.CSharpCompilation).ClassifyConversion(target, o.Parameters(index).Type).IsImplicit)
+            End Function
+
             Public Overrides Function VisitArgument(node As CSS.ArgumentSyntax) As VB.VisualBasicSyntaxNode
                 Dim name As VBS.NameColonEqualsSyntax = Nothing
                 Dim csExpression As CSS.ExpressionSyntax = node?.Expression
@@ -108,12 +114,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Else
                             argumentWithTrivia = DirectCast(visualBasicSyntaxNode.AdjustNodeTrivia(separatorFollows:=True), VBS.ExpressionSyntax)
                         End If
-                        If argumentWithTrivia.IsKind(VB.SyntaxKind.AddressOfExpression) AndAlso TypeOf node.Parent IsNot CSS.ArgumentListSyntax Then
+                        Dim tupleElementType As ITypeSymbol = If(TypeOf node.Parent Is CSS.TupleExpressionSyntax AndAlso argumentWithTrivia.IsKind(VB.SyntaxKind.AddressOfExpression), _semanticModel.GetTypeInfo(csExpression).ConvertedType, Nothing)
+                        If tupleElementType IsNot Nothing AndAlso tupleElementType.TypeKind = TypeKind.Delegate Then
+                            ' a method in a tuple that is given where a tuple of delegates is expected is the delegate, a tuple has no AddressOf
+                            argumentWithTrivia = Factory.ParseExpression($"New {tupleElementType.ConvertToType.WithoutTrivia}(AddressOf {CType(argumentWithTrivia, VBS.UnaryExpressionSyntax).Operand.WithoutTrivia})").WithTriviaFrom(argumentWithTrivia)
+                        ElseIf argumentWithTrivia.IsKind(VB.SyntaxKind.AddressOfExpression) AndAlso TypeOf node.Parent IsNot CSS.ArgumentListSyntax Then
                             argumentWithTrivia = CType(argumentWithTrivia, VBS.UnaryExpressionSyntax).Operand.WithTriviaFrom(argumentWithTrivia)
                         End If
                     End If
 
                     If TypeOf node.Parent Is CSS.ArgumentListSyntax AndAlso node.RefKindKeyword.IsKind(CS.SyntaxKind.None) AndAlso Not TypeOf argumentWithTrivia Is VBS.LambdaExpressionSyntax Then
+                        ' null given where overloads of the same count take other types is the one of the parameter, VB finds the overloads equally specific
+                        If csExpression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
+                            Dim nullTarget As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).ConvertedType
+                            Dim nullCalled As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node.Parent.Parent).Symbol, IMethodSymbol)
+                            If nullTarget IsNot Nothing AndAlso nullTarget.SpecialType <> SpecialType.System_Object AndAlso nullCalled IsNot Nothing AndAlso nullCalled.ContainingType IsNot Nothing AndAlso
+                               Me.NullFitsOverloadsThatAreNotBases(DirectCast(node.Parent, CSS.ArgumentListSyntax).Arguments.IndexOf(node), nullCalled, nullTarget) Then
+                                argumentWithTrivia = Factory.ParseExpression($"CType(Nothing, {nullTarget.ConvertToType.WithoutTrivia})").WithTriviaFrom(argumentWithTrivia)
+                            End If
+                        End If
                         ' an enum given to an object parameter is boxed as the enum in C#, VB would pick an overload that takes its number, so the choice is made explicit
                         Dim enumInfo As TypeInfo = _semanticModel.GetTypeInfo(csExpression)
                         If enumInfo.Type?.TypeKind = TypeKind.Enum AndAlso enumInfo.ConvertedType?.SpecialType = SpecialType.System_Object Then

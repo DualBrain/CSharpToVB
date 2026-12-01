@@ -33,7 +33,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' </summary>
             Friend Shared Function CanBeHoisted(node As CSS.LocalFunctionStatementSyntax) As Boolean
                 Return node.TypeParameterList IsNot Nothing OrElse
-                       node.ParameterList.Parameters.Any(Function(p As CSS.ParameterSyntax) p.Default IsNot Nothing OrElse p.Modifiers.Any(CS.SyntaxKind.RefKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.OutKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.InKeyword))
+                       node.ParameterList.Parameters.Any(Function(p As CSS.ParameterSyntax) p.Default IsNot Nothing OrElse p.Modifiers.Any(CS.SyntaxKind.RefKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.OutKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.InKeyword) OrElse p.Modifiers.Any(CS.SyntaxKind.ParamsKeyword)) OrElse IsCalledWithNamedArguments(node)
+            End Function
+
+            ''' <summary>A call of a delegate (a lambda) can't name its arguments, a method can.</summary>
+            Private Shared Function IsCalledWithNamedArguments(node As CSS.LocalFunctionStatementSyntax) As Boolean
+                Dim member As CSS.MemberDeclarationSyntax = node.GetAncestor(Of CSS.MemberDeclarationSyntax)()
+                If member Is Nothing Then
+                    Return False
+                End If
+                Return member.DescendantNodes().OfType(Of CSS.InvocationExpressionSyntax)().Any(Function(i As CSS.InvocationExpressionSyntax)
+                                                                                                  Dim called As CSS.IdentifierNameSyntax = TryCast(i.Expression, CSS.IdentifierNameSyntax)
+                                                                                                  Return called IsNot Nothing AndAlso called.Identifier.ValueText = node.Identifier.ValueText AndAlso i.ArgumentList.Arguments.Any(Function(a As CSS.ArgumentSyntax) a.NameColon IsNot Nothing)
+                                                                                              End Function)
             End Function
 
             Private ReadOnly _usedByHoisted As New Dictionary(Of CSS.LocalFunctionStatementSyntax, Boolean)
@@ -186,6 +198,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Loop
                 Dim name As String = baseName
                 Dim suffix As Integer = 0
+                If typeSymbol.DeclaringSyntaxReferences.Length > 1 Then
+                    ' the files of a partial type are converted one by one, each local function has the name that only its place among the ones of that name in all the files gives
+                    Dim siblings As List(Of CSS.LocalFunctionStatementSyntax) = typeSymbol.DeclaringSyntaxReferences.SelectMany(Function(r As SyntaxReference) r.GetSyntax().DescendantNodes().OfType(Of CSS.LocalFunctionStatementSyntax)).
+                        Where(Function(f As CSS.LocalFunctionStatementSyntax) String.Equals(f.Identifier.ValueText, baseName, StringComparison.OrdinalIgnoreCase)).
+                        OrderBy(Function(f As CSS.LocalFunctionStatementSyntax) f.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(Function(f As CSS.LocalFunctionStatementSyntax) f.SpanStart).ToList()
+                    Dim position As Integer = Math.Max(0, siblings.FindIndex(Function(f As CSS.LocalFunctionStatementSyntax) f Is node OrElse (f.SpanStart = node.SpanStart AndAlso String.Equals(f.SyntaxTree.FilePath, node.SyntaxTree.FilePath, StringComparison.OrdinalIgnoreCase))))
+                    Dim taken As Integer = -1
+                    suffix = -1
+                    Do
+                        suffix += 1
+                        name = If(suffix = 0, baseName, baseName & suffix.ToString(Globalization.CultureInfo.InvariantCulture))
+                        If Not memberNames.Contains(name) Then
+                            taken += 1
+                        End If
+                    Loop While taken < position
+                End If
                 Do While memberNames.Contains(name) OrElse used.Contains(name)
                     suffix += 1
                     name = baseName & suffix.ToString(Globalization.CultureInfo.InvariantCulture)
@@ -284,7 +312,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     For Each name As CSS.IdentifierNameSyntax In scannedFunction.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax)
                         Dim used As ISymbol = _semanticModel.GetSymbolInfo(name).Symbol
                         If (TypeOf used Is ILocalSymbol OrElse TypeOf used Is IParameterSymbol) AndAlso Not capturedSymbols.Contains(used, SymbolEqualityComparer.Default) AndAlso
-                           Not used.Locations.Any(Function(l As Location) l.IsInSource AndAlso l.SourceTree Is scannedFunction.SyntaxTree AndAlso scannedFunction.Span.Contains(l.SourceSpan)) Then
+                           Not used.Locations.Any(Function(l As Location) l.IsInSource AndAlso l.SourceTree Is scannedFunction.SyntaxTree AndAlso (scannedFunction.Span.Contains(l.SourceSpan) OrElse node.Span.Contains(l.SourceSpan))) Then
                             capturedSymbols.Add(used)
                         End If
                     Next

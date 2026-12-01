@@ -36,7 +36,7 @@ Public Module DoConversion
         End If
         Dim tree As SyntaxTree = If(requestToConvert.PeerTrees Is Nothing,
                                     ParseCSharpSource(ExpandDirectivesInExpressions(requestToConvert.SourceCode, csPreprocessorSymbols), csPreprocessorSymbols, requestToConvert.WrapTopLevelStatements),
-                                    ParseCSharpFileOfProject(ExpandDirectivesInExpressions(requestToConvert.SourceCode, csPreprocessorSymbols), csPreprocessorSymbols))
+                                    ParseCSharpFileOfProject(ExpandDirectivesInExpressions(requestToConvert.SourceCode, csPreprocessorSymbols), csPreprocessorSymbols, requestToConvert.SourcePath))
         Dim csOptions As New CS.CSharpCompilationOptions(
                             outputKind:=Nothing,
                             reportSuppressedDiagnostics:=False,

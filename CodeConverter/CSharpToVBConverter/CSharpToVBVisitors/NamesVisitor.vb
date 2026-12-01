@@ -555,7 +555,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             ''' <summary>True if the name is the use of a type, also in an attribute where it is the constructor that the name binds to. A type keeps its name.</summary>
             Private Function IsTypeReference(id As SyntaxToken) As Boolean
-                If id.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse Not TypeOf id.Parent Is CSS.IdentifierNameSyntax Then
+                If id.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse Not (TypeOf id.Parent Is CSS.IdentifierNameSyntax OrElse (TypeOf id.Parent Is CSS.GenericNameSyntax AndAlso TypeOf id.Parent.Parent Is CSS.TupleElementSyntax)) Then
                     Return False
                 End If
                 Dim info As SymbolInfo = _semanticModel.GetSymbolInfo(id.Parent)

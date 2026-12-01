@@ -543,7 +543,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod(values As Integer())
-        For Each val In values
+        For Each val As Integer In values
             If val = 2 Then
                 Continue For
             End If
@@ -595,7 +595,7 @@ End Class")
 }", "Class TestClass
 
     Private Sub TestMethod(values As Integer())
-        For Each val In values
+        For Each val As Integer In values
             If val = 2 Then
                 Continue For
             End If

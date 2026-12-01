@@ -1904,11 +1904,59 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.InvocationExpression(Factory.ParseExpression("Math.Truncate"), Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(expr))))
             End Function
 
+            '''<summary>
+            '''unchecked((Kind)(-1)): VB does not take a constant that the enum can't hold, the value that C# makes of it is written.
+            '''</summary>
+            Private Function WrappedEnumConstant(node As CSS.CastExpressionSyntax, type As ITypeSymbol) As ExpressionSyntax
+                Dim underlying As ITypeSymbol = TryCast(type, INamedTypeSymbol)?.EnumUnderlyingType
+                If underlying Is Nothing OrElse Not Me.IsRewriterOn(RewriterOptions.UncheckedWrapping) Then
+                    Return Nothing
+                End If
+                Dim constant As Microsoft.CodeAnalysis.Optional(Of Object) = _semanticModel.GetConstantValue(node.Expression)
+                If Not constant.HasValue OrElse constant.Value Is Nothing Then
+                    Return Nothing
+                End If
+                Dim bits As Integer
+                Dim isSigned As Boolean
+                Select Case underlying.SpecialType
+                    Case SpecialType.System_SByte : bits = 8 : isSigned = True
+                    Case SpecialType.System_Byte : bits = 8
+                    Case SpecialType.System_Int16 : bits = 16 : isSigned = True
+                    Case SpecialType.System_UInt16 : bits = 16
+                    Case SpecialType.System_Int32 : bits = 32 : isSigned = True
+                    Case SpecialType.System_UInt32 : bits = 32
+                    Case SpecialType.System_Int64 : bits = 64 : isSigned = True
+                    Case SpecialType.System_UInt64 : bits = 64
+                    Case Else
+                        Return Nothing
+                End Select
+                Dim original As System.Numerics.BigInteger
+                Select Case constant.Value.GetType()
+                    Case GetType(SByte), GetType(Byte), GetType(Short), GetType(UShort), GetType(Integer), GetType(UInteger), GetType(Long), GetType(ULong)
+                        original = System.Numerics.BigInteger.Parse(System.Convert.ToString(constant.Value, Globalization.CultureInfo.InvariantCulture), Globalization.CultureInfo.InvariantCulture)
+                    Case Else
+                        Return Nothing
+                End Select
+                Dim modulus As System.Numerics.BigInteger = System.Numerics.BigInteger.Pow(2, bits)
+                Dim wrapped As System.Numerics.BigInteger = ((original Mod modulus) + modulus) Mod modulus
+                If isSigned AndAlso wrapped >= modulus / 2 Then
+                    wrapped -= modulus
+                End If
+                If wrapped = original Then
+                    Return Nothing
+                End If
+                Return Factory.ParseExpression(wrapped.ToString(Globalization.CultureInfo.InvariantCulture))
+            End Function
+
             Private Function ConvertCastExpression(node As CSS.CastExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim cTypeExpression As VB.VisualBasicSyntaxNode
                 Dim newTrailingTrivia As SyntaxTriviaList
                 Try
                     Dim type As ITypeSymbol = _semanticModel.GetTypeInfo(node.Type).Type
+                    Dim wrappedEnumValue As ExpressionSyntax = Me.WrappedEnumConstant(node, type)
+                    If wrappedEnumValue IsNot Nothing Then
+                        Return Factory.CTypeExpression(wrappedEnumValue, DirectCast(node.Type.Accept(Me), TypeSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
+                    End If
                     Dim expr As ExpressionSyntax = DirectCast(node.Expression.Accept(Me), ExpressionSyntax)
                     newTrailingTrivia = newTrailingTrivia.AddRange(expr.GetTrailingTrivia)
                     newTrailingTrivia = newTrailingTrivia.AddRange(node.GetTrailingTrivia.ConvertTriviaList())
@@ -3043,9 +3091,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Next
                         argList = argList.WithArguments(Factory.SeparatedList(renamed))
                     End If
-                    argList = argList.AddArguments(hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(If(capturesByName,
+                    Dim captureArguments As ArgumentSyntax() = hoistedCaptures.Select(Function(c As HoistedCapture) DirectCast(If(capturesByName,
                                                                                                                       Factory.SimpleArgument(Factory.NameColonEquals(Factory.IdentifierName(c.Name)), Factory.IdentifierName(c.Name)),
-                                                                                                                      Factory.SimpleArgument(Factory.IdentifierName(c.Name))).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray)
+                                                                                                                      Factory.SimpleArgument(Factory.IdentifierName(c.Name))).WithLeadingTrivia(If(argList.Arguments.Any, SpaceTrivia, Factory.Whitespace(""))), ArgumentSyntax)).ToArray
+                    Dim paramsIndex As Integer = If(calledSymbol Is Nothing OrElse capturesByName OrElse Not calledSymbol.Parameters.Any(Function(p As IParameterSymbol) p.IsParams), -1, calledSymbol.Parameters.Length - 1)
+                    If paramsIndex >= 0 AndAlso argList.Arguments.Count >= paramsIndex Then
+                        ' the variables are before the ParamArray parameter, so they go before the arguments that are collected into it
+                        Dim withCaptures As New List(Of ArgumentSyntax)(argList.Arguments)
+                        withCaptures.InsertRange(paramsIndex, captureArguments)
+                        argList = argList.WithArguments(Factory.SeparatedList(withCaptures))
+                    Else
+                        argList = argList.AddArguments(captureArguments)
+                    End If
                 End If
                 Dim invocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(vbEventExpression.AdjustExpressionTrivia(adjustLeading:=False, directiveNotAllowed:=False), argList)
                 Dim hiddenExtension As InvocationExpressionSyntax = Me.CallExtensionMethodHiddenByProperty(node, vbEventExpression, argList)
@@ -3451,6 +3508,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim convertedToDelegate As Boolean = usedType Is Nothing OrElse usedType.TypeKind = TypeKind.Delegate OrElse usedType.TypeKind = TypeKind.Error
                 Dim usedAsDelegate As Boolean = convertedToDelegate AndAlso (TypeOf node.Parent Is CSS.ArgumentSyntax OrElse TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse
                                                                               TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax OrElse TypeOf node.Parent Is CSS.ConditionalExpressionSyntax)
+                ' an element of a tuple that is given where a tuple of delegates is expected is converted to its delegate
+                If Not usedAsDelegate AndAlso TypeOf node.Parent Is CSS.ArgumentSyntax AndAlso TypeOf node.Parent.Parent Is CSS.TupleExpressionSyntax AndAlso IsMethodGroupSymbol(_semanticModel.GetSymbolInfo(node)) Then
+                    usedAsDelegate = True
+                End If
                 ' x => x.Method: the body of a lambda that returns a delegate
                 Dim isLambdaBody As Boolean = convertedToDelegate AndAlso usedType IsNot Nothing AndAlso usedType.TypeKind = TypeKind.Delegate AndAlso TypeOf node.Parent Is CSS.AnonymousFunctionExpressionSyntax AndAlso DirectCast(node.Parent, CSS.AnonymousFunctionExpressionSyntax).Body Is node
                 If isLambdaBody AndAlso TypeOf converted Is ExpressionSyntax AndAlso IsMethodGroupSymbol(_semanticModel.GetSymbolInfo(node)) Then

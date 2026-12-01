@@ -372,6 +372,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim inPlaceLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, VBS.StatementSyntax)
                 Dim beforeStatement As New Dictionary(Of CSS.StatementSyntax, List(Of VBS.StatementSyntax))
+                Dim beforeSources As New Dictionary(Of CSS.StatementSyntax, List(Of CSS.LocalFunctionStatementSyntax))
                 Dim leadingLocalFunctions As New List(Of VBS.StatementSyntax)
                 Dim leadingSources As New List(Of CSS.LocalFunctionStatementSyntax)
                 Dim methodBodyVisitor As New MethodBodyVisitor(_semanticModel, Me)
@@ -394,8 +395,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Else
                                 If Not beforeStatement.ContainsKey(firstUseStatement) Then
                                     beforeStatement(firstUseStatement) = New List(Of VBS.StatementSyntax)
+                                    beforeSources(firstUseStatement) = New List(Of CSS.LocalFunctionStatementSyntax)
                                 End If
                                 beforeStatement(firstUseStatement).Add(replacementStatement)
+                                beforeSources(firstUseStatement).Add(localFunction)
                             End If
                         End If
                     End If
@@ -424,6 +427,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     For Each e As IndexClass(Of CSS.StatementSyntax) In node.Body.Statements.WithIndex
                         Dim movedUp As List(Of VBS.StatementSyntax) = Nothing
                         If beforeStatement.TryGetValue(e.Value, movedUp) Then
+                            movedUp = Me.OrderByDependencies(beforeSources(e.Value), movedUp)
                             statements = statements.AddRange(movedUp)
                         End If
                         Dim inPlace As VBS.StatementSyntax = Nothing
@@ -1014,7 +1018,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Dim statements As List(Of CSS.StatementSyntax) = block.Statements.ToList()
-                Dim firstUse As Integer = statements.TakeWhile(Function(s As CSS.StatementSyntax) Not MethodBodyVisitor.ContainsLocalFunctionReference(s, symbol, _semanticModel)).Count()
+                ' a local function that another one uses is used where that one is, so the statements that are local functions are not the first use
+                Dim users As List(Of IMethodSymbol) = Me.LocalFunctionsThatUse(block, symbol)
+                Dim firstUse As Integer = statements.TakeWhile(Function(s As CSS.StatementSyntax) TypeOf s Is CSS.LocalFunctionStatementSyntax OrElse
+                                                                   Not (MethodBodyVisitor.ContainsLocalFunctionReference(s, symbol, _semanticModel) OrElse users.Any(Function(u As IMethodSymbol) MethodBodyVisitor.ContainsLocalFunctionReference(s, u, _semanticModel)))).Count()
                 If firstUse >= statements.Count OrElse statements(firstUse) Is localFunction Then
                     Return Nothing
                 End If
@@ -1039,6 +1046,27 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 Return statements(firstUse)
+            End Function
+
+            ''' <summary>The local functions of the block that use the one of the symbol, directly or through others that use it.</summary>
+            Private Function LocalFunctionsThatUse(block As CSS.BlockSyntax, symbol As IMethodSymbol) As List(Of IMethodSymbol)
+                Dim users As New List(Of IMethodSymbol)
+                Dim functions As List(Of CSS.LocalFunctionStatementSyntax) = block.Statements.OfType(Of CSS.LocalFunctionStatementSyntax).ToList()
+                Dim changed As Boolean = True
+                Do While changed
+                    changed = False
+                    For Each f As CSS.LocalFunctionStatementSyntax In functions
+                        Dim fSymbol As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(f), IMethodSymbol)
+                        If fSymbol Is Nothing OrElse SymbolEqualityComparer.Default.Equals(fSymbol, symbol) OrElse users.Any(Function(u As IMethodSymbol) SymbolEqualityComparer.Default.Equals(u, fSymbol)) Then
+                            Continue For
+                        End If
+                        If MethodBodyVisitor.ContainsLocalFunctionReference(f, symbol, _semanticModel) OrElse users.Any(Function(u As IMethodSymbol) MethodBodyVisitor.ContainsLocalFunctionReference(f, u, _semanticModel)) Then
+                            users.Add(fSymbol)
+                            changed = True
+                        End If
+                    Next
+                Loop
+                Return users
             End Function
 
             ''' <summary>
@@ -1493,6 +1521,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim inPlaceLocalFunctions As New Dictionary(Of CSS.LocalFunctionStatementSyntax, VBS.StatementSyntax)
                 ' a local function that uses a local of the method goes just before its first use, below the declaration of what it uses
                 Dim beforeStatement As New Dictionary(Of CSS.StatementSyntax, List(Of VBS.StatementSyntax))
+                Dim beforeSources As New Dictionary(Of CSS.StatementSyntax, List(Of CSS.LocalFunctionStatementSyntax))
                 Dim vbStatements As New List(Of VBS.StatementSyntax)
                 Dim vbSources As New List(Of CSS.LocalFunctionStatementSyntax)
                 Dim finalLeadingTrivia As New SyntaxTriviaList
@@ -1524,8 +1553,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Else
                                 If Not beforeStatement.ContainsKey(firstUseStatement) Then
                                     beforeStatement(firstUseStatement) = New List(Of VBS.StatementSyntax)
+                                    beforeSources(firstUseStatement) = New List(Of CSS.LocalFunctionStatementSyntax)
                                 End If
                                 beforeStatement(firstUseStatement).Add(replacementStatement)
+                                beforeSources(firstUseStatement).Add(localFunction)
                             End If
                         End If
                     End If
@@ -1539,6 +1570,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim inPlace As VBS.StatementSyntax = Nothing
                         Dim movedUp As List(Of VBS.StatementSyntax) = Nothing
                         If beforeStatement.TryGetValue(e.Value, movedUp) Then
+                            movedUp = Me.OrderByDependencies(beforeSources(e.Value), movedUp)
                             vbStatements.AddRange(movedUp)
                         End If
                         If e.Value.IsKind(CS.SyntaxKind.LocalFunctionStatement) AndAlso inPlaceLocalFunctions.TryGetValue(DirectCast(e.Value, CSS.LocalFunctionStatementSyntax), inPlace) Then

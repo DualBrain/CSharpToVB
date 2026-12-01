@@ -458,6 +458,170 @@ namespace Other {
         End Sub
 
         <Fact>
+        Public Shared Sub HoistedLocalFunctionsOfTheSameNameKeepTheirOwnParameters()
+            Dim converted As String = Convert("using System;
+public class C {
+    void M(int n) {
+        {
+            void check(Func<int, bool> f, Func<int, int> g, int expected = 1) { Console.WriteLine(g(n) + expected); f(n); }
+            check(x => true, x => x);
+        }
+        {
+            void check(Func<int, int, int> set, Func<int, bool> del, int expected = 3) {
+                void inner(int b) { Console.WriteLine(set(b, n) + expected); del(b); }
+                inner(1);
+            }
+            check((a, b) => a, a => true);
+        }
+    }
+}")
+            Assert.Contains("Sub check1([set] As Func(Of Integer, Integer, Integer), del As Func(Of Integer, Boolean), n As Integer, Optional expected As Integer = 3)", converted, StringComparison.Ordinal)
+            Assert.Contains("inner(1, [set], n, expected, del)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub HoistedLocalFunctionsOfAPartialTypeAreNamedByTheirPlace()
+            Dim converted As String = Convert("using System;
+public partial class C {
+    void A(int n) { void add(int x, int y = 1) { Console.WriteLine(x + y); } add(n); }
+}
+public partial class C {
+    void B(int n) { void add(int x, int y = 2) { Console.WriteLine(x - y); } add(n); }
+}")
+            Assert.Contains("Private Sub add(x As Integer, Optional y As Integer = 1)", converted, StringComparison.Ordinal)
+            Assert.Contains("Private Sub add1(x As Integer, Optional y As Integer = 2)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub HoistedLocalFunctionsOfAPartialTypeInTwoFilesAreNamedByTheirFile()
+            Dim peerFirst As SyntaxTree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("using System;
+public partial class C { void A(int n) { void add(int x, int y = 1) { Console.WriteLine(x + y); } add(n); } }", path:="A.cs")
+            Dim request As New ConvertRequest(True, True, Nothing, Threading.CancellationToken.None) With {
+                .SourceCode = "using System;
+public partial class C { void B(int n) { void add(int x, int y = 2) { Console.WriteLine(x - y); } add(n); } }",
+                .SourcePath = "B.cs",
+                .PeerTrees = {peerFirst}}
+            Dim references() As MetadataReference = {MetadataReference.CreateFromFile(GetType(Object).Assembly.Location), MetadataReference.CreateFromFile(GetType(Console).Assembly.Location)}
+            Dim result As ConversionResult = ConvertInputRequest(request, New DefaultVbOptions, New List(Of String), New List(Of KeyValuePair(Of String, Object)), references, Nothing, Nothing)
+            Assert.Contains("Sub add1(", result.ConvertedCode, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalFunctionWithParamsIsAMethod()
+            Dim converted As String = Convert("using System;
+public class C {
+    static int Sum(params int[] v) => v.Length;
+    void M() {
+        int Count(int first, params int[] rest) => rest.Length + first;
+        Console.WriteLine(Count(1, 2, 3));
+    }
+}")
+            Assert.Contains("ParamArray", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Function(first", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub HoistedLocalFunctionWithParamsTakesWhatItReadsBeforeTheParams()
+            Dim converted As String = Convert("using System;
+public class C {
+    void M(int k) {
+        int Count(int first, params int[] rest) => rest.Length + first + k;
+        Console.WriteLine(Count(1, 2, 3));
+        Console.WriteLine(Count(1));
+    }
+}")
+            Assert.Contains("Count(first As Integer, k As Integer, ParamArray rest As Integer())", converted, StringComparison.Ordinal)
+            Assert.Contains("Count(1, k, 2, 3)", converted, StringComparison.Ordinal)
+            Assert.Contains("Count(1, k)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalFunctionUsedByAnotherLocalFunctionIsWrittenBeforeIt()
+            Dim converted As String = Convert("using System;
+public class C {
+    void M(int k) {
+        Run();
+        void Outer(int a) { Inner(a); Console.WriteLine(k); }
+        void Inner(int b) { Console.WriteLine(b + k); }
+        void Run() { Outer(1); }
+    }
+}")
+            Dim inner As Integer = converted.IndexOf("Inner As", StringComparison.Ordinal)
+            Dim outer As Integer = converted.IndexOf("Outer As", StringComparison.Ordinal)
+            Assert.True(inner >= 0 AndAlso outer > inner, converted)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodGroupInATupleElementIsADelegate()
+            Dim converted As String = Convert("using System;
+using System.Collections.Generic;
+public static class Helper { public static void method1() { } }
+public class C {
+    public static IEnumerable<object[]> Data(params (Action, string)[] items) => null;
+    public static IEnumerable<object[]> d = Data(
+        (Helper.method1, ""a""),
+        (() => { }, ""b""));
+}")
+            Assert.Contains("(AddressOf Helper.method1)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LoopVariableNamedLikeAVisualBasicRuntimeFunctionHasAType()
+            Dim converted As String = Convert("using System.Collections.Generic;
+public class C {
+    public static IEnumerable<object> M(int[] spaces) {
+        foreach (var space in spaces) yield return space;
+    }
+}")
+            Assert.Contains("For Each space As Integer In", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalFunctionCalledWithNamedArgumentsIsAMethod()
+            Dim converted As String = Convert("using System;
+public class C {
+    void M(int k) {
+        void Add(int data, string name) { Console.WriteLine(data + k + name); }
+        Add(name: ""a"", data: 1);
+    }
+}")
+            Assert.Contains("Sub Add(", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Action(Of", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub NullGivenToOneOfOverloadsOfTheSameCountHasItsType()
+            Dim converted As String = Convert("public struct R { }
+public class C {
+    public C(string a, string b, string c) { }
+    public C(string a, string b, R c) { }
+    public static C Make() => new C(""x"", ""y"", null);
+}")
+            Assert.Contains("CType(Nothing, String)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub TupleElementNamedLikeATypeDoesNotRenameTheType()
+            Dim converted As String = Convert("using System;
+public class C {
+    static void Add((int a, Func<int[], int> func, int argCount)[] items, int x) { }
+    static void M() {
+        Add(new (int a, Func<int[], int> func, int argCount)[] { (1, v => v[0], 1) }, 0);
+    }
+}")
+            Assert.True(Not converted.Contains("Func1", StringComparison.Ordinal), converted)
+        End Sub
+
+        <Fact>
+        Public Shared Sub UncheckedCastOfANegativeConstantToAByteEnumIsTheWrappedValue()
+            Dim converted As String = Convert("public enum Kind : byte { A, B }
+public class C {
+    public Kind k = unchecked((Kind)(-1));
+}")
+            Assert.Contains("CType(255, Kind)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub HoistedLocalFunctionInAModuleIsNotShared()
             Dim converted As String = Convert("static class U
 {
