@@ -115,6 +115,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return $"[{uniqueId}]"
             End Function
 
+            ''' <summary>A variable can't have the name that the method around it was given, VB reads it as the function value</summary>
+            Private Function AvoidNameOfEnclosingMember(name As String, node As CS.CSharpSyntaxNode) As String
+                Dim method As CSS.MethodDeclarationSyntax = node.GetAncestor(Of CSS.MethodDeclarationSyntax)()
+                If method Is Nothing Then
+                    Return name
+                End If
+                Dim memberName As String = Me.GetMemberNameWithoutNestedTypeClash(method.Identifier)
+                If memberName IsNot Nothing AndAlso String.Equals(memberName, name, StringComparison.OrdinalIgnoreCase) Then
+                    Return name & "_1"
+                End If
+                Return name
+            End Function
+
+            ''' <summary>The declaration or the use of a local variable</summary>
+            Private Function IsLocalVariableToken(id As SyntaxToken) As Boolean
+                If id.Parent Is Nothing OrElse id.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return False
+                End If
+                Dim symbol As ISymbol = If(TypeOf id.Parent Is CSS.IdentifierNameSyntax, _semanticModel.GetSymbolInfo(DirectCast(id.Parent, CSS.IdentifierNameSyntax)).Symbol, _semanticModel.GetDeclaredSymbol(id.Parent))
+                Return TypeOf symbol Is ILocalSymbol
+            End Function
+
             Private Function GetSymbolTableEntry(csIdentifier As SyntaxToken, baseVbIdent As String, node As CS.CSharpSyntaxNode, isQualifiedNameOrTypeName As Boolean, isField As Boolean) As (IdentToken As SyntaxToken, MeNeeded As Boolean)
                 If _globalSymbols.Contains(csIdentifier.ToString(), compareTypeOnly:=True, StringComparison.Ordinal) Then
                     Return (Factory.Identifier(csIdentifier.ToString()), False)
@@ -131,6 +153,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     ' the name was seen in another type, where it did not clash with a member
                     Dim memberClash As String = Me.GetNameClashingWithMember(csIdentifier)
                     If memberClash IsNot Nothing Then
+                        If Me.IsLocalVariableToken(csIdentifier) Then
+                            memberClash = Me.AvoidNameOfEnclosingMember(memberClash, node)
+                        End If
                         Return (Factory.Identifier(memberClash).WithConvertedTriviaFrom(csIdentifier), False)
                     End If
                     Dim symbolTableEntry As SymbolTableEntry = _usedIdentifiers(baseVbIdent)
@@ -139,7 +164,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         ' the name was changed for a variable that has it in another case, a member does not clash with variables
                         Return (Factory.Identifier(baseVbIdent).WithConvertedTriviaFrom(csIdentifier), False)
                     End If
-                    Return (Factory.Identifier(symbolTableEntry.Name).WithConvertedTriviaFrom(csIdentifier), symbolTableEntry.IsProperty)
+                    Dim cachedName As String = symbolTableEntry.Name
+                    If Me.IsLocalVariableToken(csIdentifier) Then
+                        cachedName = Me.AvoidNameOfEnclosingMember(cachedName, node)
+                    End If
+                    Return (Factory.Identifier(cachedName).WithConvertedTriviaFrom(csIdentifier), symbolTableEntry.IsProperty)
                 End If
 
                 If isField AndAlso baseVbIdent.Equals("value", StringComparison.InvariantCulture) Then
@@ -154,6 +183,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         _usedIdentifiers.Add(globalSymbol, New SymbolTableEntry(globalSymbol, isType:=True, isProperty:=False))
                     End If
                     Dim uniqueName As String = Me.GetNewUniqueName(baseVbIdent, _usedIdentifiers, isQualifiedNameOrTypeName, GetScopingBlock(node))
+                            uniqueName = Me.AvoidNameOfEnclosingMember(uniqueName, node)
                     _usedIdentifiers.Add(baseVbIdent, New SymbolTableEntry(uniqueName, isType:=True, isProperty:=False))
                     Return (Factory.Identifier(uniqueName).WithConvertedTriviaFrom(csIdentifier), MeNeeded:=False)
                 Else
@@ -170,6 +200,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             End If
                             ' If we are here we have seen the variable in a different case so fix it
                             Dim uniqueName As String = Me.GetNewUniqueName(baseVbIdent, _usedIdentifiers, isQualifiedNameOrTypeName, GetScopingBlock(node))
+                            uniqueName = Me.AvoidNameOfEnclosingMember(uniqueName, node)
                             If _usedIdentifiers(ident.Key).IsType Then
                                 _usedIdentifiers.Add(baseVbIdent, New SymbolTableEntry(uniqueName, isType:=False, isField))
                             Else
@@ -1095,6 +1126,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>The name that a parameter was declared with, a name argument that comes after it must use the same.</summary>
             Friend ReadOnly _declaredParameterNames As New Dictionary(Of CSS.ParameterSyntax, String)
             ''' <summary>The name of the variable that a local function became, its calls use it whatever the symbol table says of the name.</summary>
+            Friend ReadOnly _declaredLocalNames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
+
+            ''' <summary>The name a variable of a pattern was declared with, its uses have the same</summary>
+            Friend Sub RecordDeclaredLocalName(designation As CSS.SingleVariableDesignationSyntax, token As SyntaxToken)
+                Dim declared As ISymbol = _semanticModel.GetDeclaredSymbol(designation)
+                If declared IsNot Nothing Then
+                    _declaredLocalNames(declared) = token.ValueText
+                End If
+            End Sub
+
             Friend ReadOnly _localFunctionNames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
             Friend ReadOnly _parameterRenames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
 
@@ -1260,6 +1301,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return PredefinedTypeObject.WithConvertedTriviaFrom(node)
                 End If
 
+                If _declaredLocalNames.Count > 0 AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree Then
+                    Dim declaredLocalName As String = Nothing
+                    Dim usedLocal As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
+                    If TypeOf usedLocal Is ILocalSymbol AndAlso _declaredLocalNames.TryGetValue(usedLocal, declaredLocalName) Then
+                        Return Factory.IdentifierName(Factory.Identifier(declaredLocalName).WithConvertedTriviaFrom(node.Identifier))
+                    End If
+                End If
                 ' A discard (_) has no VB equivalent, a variable that is never used takes its place
                 If node.Identifier.Text = "_" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IDiscardSymbol Then
                     Dim discardType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type

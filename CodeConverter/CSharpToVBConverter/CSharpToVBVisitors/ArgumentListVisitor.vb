@@ -46,7 +46,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim newTrailingTrivia As New SyntaxTriviaList
                 Try
                     If (Not node.RefKindKeyword.IsKind(CS.SyntaxKind.None)) AndAlso node.RefKindKeyword.Text = "ref" Then
-                        argumentWithTrivia = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)
+                        If Me.IsHandleArgument(node) Then
+                            ' the parameter is a handle, the variable is handed over as one
+                            Dim handleType As ITypeSymbol = _semanticModel.GetTypeInfo(node.Expression).Type
+                            argumentWithTrivia = Me.CreateRefHandle(node.Expression, handleType, False).WithConvertedTriviaFrom(node.Expression)
+                        Else
+                            argumentWithTrivia = DirectCast(node.Expression.Accept(Me), VBS.ExpressionSyntax)
+                        End If
                     ElseIf csExpression.IsKind(CS.SyntaxKind.CoalesceExpression) Then
                         Dim csBinaryExpression As CSS.BinaryExpressionSyntax = DirectCast(csExpression, CSS.BinaryExpressionSyntax)
                         If csBinaryExpression.Right.IsKind(CS.SyntaxKind.ThrowExpression) Then

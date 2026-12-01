@@ -2395,7 +2395,31 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         End If
                     End If
                 End If
-                Dim handle As String = _nodesVisitor.CreateRefHandle(target, valueType, isReadOnly).WithoutTrivia.ToString
+                Dim hoistedCall As ExpressionSyntax = Nothing
+                Dim callTarget As CSS.InvocationExpressionSyntax = TryCast(target, CSS.InvocationExpressionSyntax)
+                If callTarget IsNot Nothing AndAlso Not _nodesVisitor.IsRefHandleMethod(TryCast(_semanticModel.GetSymbolInfo(callTarget).Symbol, IMethodSymbol)) Then
+                    ' the arguments of the call are worked out once, where the ref is made, as C# does (the handle reads and writes later)
+                    Dim vbCall As InvocationExpressionSyntax = TryCast(callTarget.Accept(_nodesVisitor), InvocationExpressionSyntax)
+                    If vbCall IsNot Nothing AndAlso vbCall.ArgumentList IsNot Nothing AndAlso vbCall.ArgumentList.Arguments.Count = callTarget.ArgumentList.Arguments.Count Then
+                        Dim newArguments As New List(Of ArgumentSyntax)
+                        Dim hoisted As Boolean = False
+                        For Each argument As ArgumentSyntax In vbCall.ArgumentList.Arguments
+                            Dim simple As SimpleArgumentSyntax = TryCast(argument, SimpleArgumentSyntax)
+                            If simple IsNot Nothing AndAlso simple.NameColonEquals Is Nothing AndAlso TypeOf simple.Expression Is MemberAccessExpressionSyntax AndAlso simple.Expression.DescendantNodesAndSelf().OfType(Of IdentifierNameSyntax).Any(Function(i As IdentifierNameSyntax) _nodesVisitor._refLocalHandles.Values.Contains(i.Identifier.ValueText)) Then
+                                Dim argumentName As String = _nodesVisitor.GetUniqueVariableNameInScope(owner, "refArg", _nodesVisitor._usedIdentifiers)
+                                prelude.Add(Factory.ParseExecutableStatement($"Dim {argumentName} = {simple.Expression.WithoutTrivia}{vbCrLf}").WithTrailingEol)
+                                newArguments.Add(simple.WithExpression(Factory.IdentifierName(argumentName)))
+                                hoisted = True
+                            Else
+                                newArguments.Add(argument)
+                            End If
+                        Next
+                        If hoisted Then
+                            hoistedCall = vbCall.WithArgumentList(Factory.ArgumentList(Factory.SeparatedList(newArguments)))
+                        End If
+                    End If
+                End If
+                Dim handle As String = _nodesVisitor.CreateRefHandle(target, valueType, isReadOnly, hoistedCall).WithoutTrivia.ToString
                 If TypeOf target Is CSS.InvocationExpressionSyntax AndAlso handle.EndsWith(".Value", StringComparison.Ordinal) Then
                     handle = handle.Substring(0, handle.Length - ".Value".Length)
                 End If
@@ -2445,7 +2469,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim result As New List(Of StatementSyntax)
                 Dim local As ILocalSymbol = TryCast(localSymbol, ILocalSymbol)
-                Dim handleText As String = Me.RefHandleText(assignment.Right, DirectCast(localSymbol, ILocalSymbol).Type, local.RefKind = RefKind.RefReadOnly, node, result)
+                Dim handleType As ITypeSymbol = If(local IsNot Nothing, local.Type, TryCast(localSymbol, IParameterSymbol)?.Type)
+                If handleType Is Nothing Then
+                    Return Nothing
+                End If
+                Dim handleText As String = Me.RefHandleText(assignment.Right, handleType, If(local IsNot Nothing, local.RefKind = RefKind.RefReadOnly, False), node, result)
                 result.Add(Factory.ParseExecutableStatement($"{handleName} = {handleText}{vbCrLf}").WithTrailingEol)
                 result(0) = result(0).WithConvertedLeadingTriviaFrom(node)
                 result(result.Count - 1) = result(result.Count - 1).WithConvertedTrailingTriviaFrom(node).WithTrailingEol

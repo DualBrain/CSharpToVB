@@ -350,6 +350,63 @@ public class H {
         End Sub
 
         <Fact>
+        Public Shared Sub RefParameterThatIsHandedOutIsAHandle()
+            Dim converted As String = Convert("public struct Node { public int flags; public int next; }
+public class W {
+    Node[] nodes = new Node[8];
+    ref Node Get(int i) { return ref nodes[i]; }
+    ref Node Walk(ref Node node) {
+        while (true) {
+            if ((node.flags & 1) != 0) break;
+            node.flags |= 1;
+            node = ref Get(node.next);
+        }
+        return ref node;
+    }
+    void Use() {
+        ref Node local = ref Get(0);
+        local = ref Walk(ref local);
+        local.flags = 2;
+    }
+}")
+            Assert.True(converted.Contains("Function Walk(node1 As RefCompat(Of Node)) As RefCompat(Of Node)", StringComparison.Ordinal) AndAlso
+                        converted.Contains("Return node1", StringComparison.Ordinal) AndAlso
+                        converted.Contains("Dim refArg = node1.Value.[next]", StringComparison.Ordinal) AndAlso
+                        converted.Contains("node1.Value = refTemp", StringComparison.Ordinal) AndAlso
+                        converted.Contains("Walk(localRef)", StringComparison.Ordinal), converted)
+        End Sub
+
+        <Fact>
+        Public Shared Sub RefToAMemberOfAStructureInASpanStoresTheElement()
+            Dim converted As String = Convert("using System;
+public struct Data { public int token; public int other; }
+public struct Instr { public int op; public Data data; }
+public class C {
+    void M(Span<Instr> instrs, int i) {
+        ref Instr instr = ref instrs[i];
+        ref int t = ref (instr.op == 1 ? ref instr.data.token : ref instr.data.other);
+        t = 5;
+    }
+}")
+            Assert.True(converted.Contains("Dim refElement = instrs(i)", StringComparison.Ordinal) AndAlso
+                        converted.Contains("refElement.data.token = refValue", StringComparison.Ordinal) AndAlso
+                        converted.Contains("instrs(i) = refElement", StringComparison.Ordinal), converted)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ExpressionTreeOfAnActionIsOneLine()
+            Dim converted As String = Convert("using System;
+using System.Linq.Expressions;
+public class C {
+    public void Set(string k, int v) { }
+    void M() {
+        Expression<Action<C, string, int>> e = (x, k, v) => { x.Set(k, v); };
+    }
+}")
+            Assert.Contains("= Sub(x, k, v) x.[Set](k, v)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub HoistedLocalFunctionInAModuleIsNotShared()
             Dim converted As String = Convert("static class U
 {
@@ -1126,6 +1183,40 @@ class U<T> {
     }
 }")
             Assert.Contains("TryCast(CObj(v1), V(Of T))", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub PatternVariableNamedLikeItsClassHasOneNameInAndOutsideOfTheTest()
+            Dim converted As String = ConvertAsProject("class ASQName { public string uri; public string localName; }
+struct QName {
+    public QName(string a, string b) { }
+    public override bool Equals(object o) => o is QName qname && this.Equals(qname);
+    public bool Equals(QName other) => true;
+    public static QName FromASQName(ASQName qname) => qname == null ? default : new QName(qname.uri, qname.localName);
+    public static QName FromObject(object obj) {
+        if (obj is ASQName qName)
+            return new QName(qName.uri, qName.localName);
+        return default(QName);
+    }
+}")
+            Assert.Contains("qName2.uri", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalNamedLikeItsRenamedMethodGetsAnotherName()
+            Dim converted As String = ConvertAsProject("class X {
+    class Settings { public bool a; }
+    public static Settings Current => null;
+    public static void Other() {
+        var settings = Current;
+    }
+    public static object settings() {
+        var settings = Current;
+        return settings.a;
+    }
+}")
+            Assert.True(converted.Contains("Dim settings1_1 = Current"), converted)
+            Assert.True(converted.Contains("Return settings1_1.a"), converted)
         End Sub
 
         <Fact>

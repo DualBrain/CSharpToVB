@@ -704,6 +704,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If TypeOf declarationPattern.Designation Is CSS.SingleVariableDesignationSyntax Then
                             Dim designation As CSS.SingleVariableDesignationSyntax = DirectCast(declarationPattern.Designation, CSS.SingleVariableDesignationSyntax)
                             designationNameToken = Me.GenerateSafeVbToken(designation.Identifier, node)
+                            Me.RecordDeclaredLocalName(designation, designationNameToken)
                         ElseIf TypeOf declarationPattern.Designation Is CSS.DiscardDesignationSyntax Then
                             designationNameToken = Factory.Identifier(Me.GetUniqueVariableNameInScope(node, "_1", _usedIdentifiers))
                         End If
@@ -774,6 +775,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                         Return Factory.ParseExpression($"Not TypeOf {vbExpr.WithoutTrivia} Is {notType.WithoutTrivia}")
                                     End If
                                     Dim notName As SyntaxToken = Me.GenerateSafeVbToken(notDesignation.Identifier, node)
+                                    Me.RecordDeclaredLocalName(notDesignation, notName)
                                     Dim notPatternType As ITypeSymbol = _semanticModel.GetTypeInfo(notDeclaration.Type).Type
                                     If notPatternType IsNot Nothing AndAlso notPatternType.IsReferenceType Then
                                         Return AddPatternVariable(statementWithIssue, notName, notType, Factory.TryCastExpression(Me.ThroughObjectWhenAnotherInstance(node.Expression, vbExpr, notPatternType), notType), Factory.IsExpression(Factory.IdentifierName(notName).WithoutTrivia, NothingExpression))

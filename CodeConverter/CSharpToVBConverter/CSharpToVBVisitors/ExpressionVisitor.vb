@@ -326,6 +326,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             )
                     End If
 
+                    If Not isFunction AndAlso statements.Count = 1 AndAlso (TypeOf statements(0) Is ExpressionStatementSyntax OrElse TypeOf statements(0) Is CallStatementSyntax) AndAlso Me.IsExpressionTreeLambda(node) AndAlso Not statements(0).WithoutTrivia.ToString.Contains(vbCrLf, StringComparison.Ordinal) Then
+                        ' an expression tree is made from a lambda of one line, a Sub that calls a method is one
+                        Return Factory.SingleLineLambdaExpression(VB.SyntaxKind.SingleLineSubLambdaExpression, lambdaHeader.WithAsClause(Nothing), statements(0).WithoutTrivia).WithConvertedTriviaFrom(node)
+                    End If
+
                     Dim expressionKind As VB.SyntaxKind
                     If isFunction Then
                         endBlock = Factory.EndFunctionStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), FunctionKeyword).WithConvertedTriviaFrom(csBraces.RightBrace)

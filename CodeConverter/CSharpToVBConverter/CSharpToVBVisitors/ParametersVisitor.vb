@@ -231,6 +231,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     newAttributes = Array.Empty(Of VBS.AttributeListSyntax)
                 End If
 
+                Dim isHandleParameter As Boolean = node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso returnType IsNot Nothing AndAlso Me.IsHandleParameter(node)
+                If isHandleParameter Then
+                    ' a handle is passed by value
+                    modifiers = Factory.TokenList(ByValKeyword).ToList
+                    newAttributes = Array.Empty(Of VBS.AttributeListSyntax)
+                    returnType = Factory.ParseTypeName($"RefCompat(Of {returnType.WithoutTrivia})").WithTriviaFrom(returnType)
+                End If
+
                 Dim parameterTrailingTrivia As New SyntaxTriviaList
 
                 Dim id As SyntaxToken = Me.GenerateSafeVbToken(node.Identifier, node).
@@ -240,6 +248,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     id = Factory.Identifier(shadowedName).WithTrailingTrivia(SpaceTrivia)
                 End If
                 _declaredParameterNames(node) = id.ValueText
+                If isHandleParameter Then
+                    Dim parameterSymbol As ISymbol = _semanticModel.GetDeclaredSymbol(node)
+                    If parameterSymbol IsNot Nothing Then
+                        _refLocalHandles(parameterSymbol) = id.ToString.Trim
+                        _refLocalTexts(parameterSymbol) = id.ToString.Trim & ".Value"
+                    End If
+                End If
 
                 Dim typeLeadingTrivia As New SyntaxTriviaList
                 If node.Type IsNot Nothing Then

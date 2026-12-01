@@ -37,6 +37,7 @@ Public NotInheritable Class RewriterOptions
     Public Const NestedTypeNameClash As String = "NestedTypeNameClash"
     Public Const LocalFunctionPlacement As String = "LocalFunctionPlacement"
     Public Const ByRefParameterCopy As String = "ByRefParameterCopy"
+    Public Const RefHandleParameters As String = "RefHandleParameters"
     Public Const SourceGenerators As String = "SourceGenerators"
     Public Const ReferencedProjectSources As String = "ReferencedProjectSources"
 
@@ -70,6 +71,8 @@ Public NotInheritable Class RewriterOptions
                          "A local function that is written below the code that uses it is written before its first use, after the variables that it captures."),
         New RewriterInfo(ByRefParameterCopy, "ByRef parameters used in lambdas",
                          "A VB lambda can't use a ByRef parameter of its method. The parameter is copied to a variable of the same name at the start of the method and stored back when the method ends."),
+        New RewriterInfo(RefHandleParameters, "Ref parameters that a method hands out",
+                         "A method that returns a ref to one of its own ref parameters takes that parameter as a RefCompat(Of T) handle, and the callers pass a handle of the variable (a VB lambda can't use a ByRef parameter)."),
         New RewriterInfo(SourceGenerators, "Run source generators (projects)",
                          "The source generators of a project are run and what they write is converted to VB."),
         New RewriterInfo(ReferencedProjectSources, "Sources of referenced projects (projects)",
