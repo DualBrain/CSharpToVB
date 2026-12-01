@@ -38,6 +38,11 @@ Public NotInheritable Class RewriterOptions
     Public Const LocalFunctionPlacement As String = "LocalFunctionPlacement"
     Public Const ByRefParameterCopy As String = "ByRefParameterCopy"
     Public Const RefHandleParameters As String = "RefHandleParameters"
+    Public Const VolatileAccess As String = "VolatileAccess"
+    Public Const RefStructAsStructure As String = "RefStructAsStructure"
+    Public Const UnassignedLocalInitialization As String = "UnassignedLocalInitialization"
+    Public Const LoopVariableCopy As String = "LoopVariableCopy"
+    Public Const InfiniteLoopAsDo As String = "InfiniteLoopAsDo"
     Public Const SourceGenerators As String = "SourceGenerators"
     Public Const ReferencedProjectSources As String = "ReferencedProjectSources"
 
@@ -73,6 +78,16 @@ Public NotInheritable Class RewriterOptions
                          "A VB lambda can't use a ByRef parameter of its method. The parameter is copied to a variable of the same name at the start of the method and stored back when the method ends."),
         New RewriterInfo(RefHandleParameters, "Ref parameters that a method hands out",
                          "A method that returns a ref to one of its own ref parameters takes that parameter as a RefCompat(Of T) handle, and the callers pass a handle of the variable (a VB lambda can't use a ByRef parameter)."),
+        New RewriterInfo(VolatileAccess, "Volatile fields",
+                         "VB has no volatile modifier. A read of a volatile field is written as Volatile.Read of it and an assignment as Volatile.Write (an enumeration or structure goes through methods that put a barrier around the access)."),
+        New RewriterInfo(RefStructAsStructure, "ref and unsafe structures without a remark",
+                         "A ref struct or unsafe struct is written as a plain Structure (pointers and spans are written by other rewriters). When off, a TODO remark is left above it."),
+        New RewriterInfo(UnassignedLocalInitialization, "Locals that a call assigns",
+                         "A local of a reference type or a structure whose first use is as an argument of a call (an out argument in C#) is declared with Nothing, so VB does not warn that it is used before it has a value."),
+        New RewriterInfo(LoopVariableCopy, "Loop variables that a lambda uses",
+                         "A lambda that uses the variable of a for loop that VB writes as For uses a copy of it that is made in each iteration, as VB warns that the variable is shared by the iterations."),
+        New RewriterInfo(InfiniteLoopAsDo, "while (true) as Do ... Loop",
+                         "A while (true) loop without a break is written as Do ... Loop, which VB knows never ends, so a function that has no return after it is not warned about."),
         New RewriterInfo(SourceGenerators, "Run source generators (projects)",
                          "The source generators of a project are run and what they write is converted to VB."),
         New RewriterInfo(ReferencedProjectSources, "Sources of referenced projects (projects)",

@@ -254,7 +254,7 @@ End Property")
 
     Public Sub Method()
         Dim vbLf = Microsoft.VisualBasic.vbLf
-        Dim vbCrLf = Microsoft.VisualBasic.vbNewLine
+        Dim vbCrLf = Microsoft.VisualBasic.vbCrLf
     End Sub
 End Class")
         End Sub

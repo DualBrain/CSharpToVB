@@ -1413,7 +1413,7 @@ End Function
 
                 ' These errors are handled elsewhere just ignore
                 ReplaceOneStatementWithMarkedStatements(node, structureBlock)
-                If errorModifiers.Any Then
+                If errorModifiers.Any AndAlso (Not Me.IsRewriterOn(RewriterOptions.RefStructAsStructure) OrElse HasRefOrFixedFields(node)) Then
                     structureBlock = structureBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO TASK: VB has no direct equivalent to C# {String.Join(" or ", errorModifiers)} Structure"))
                 End If
                 _isModuleStack.Pop()

@@ -191,7 +191,7 @@ Public Module ConvertLiteralSupport
                     End If
                     Select Case strValue
                         Case vbCrLf
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbNewLine")
+                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbCrLf")
                         Case vbCr
                             Return Factory.ParseExpression("Microsoft.VisualBasic.vbCr")
                         Case vbLf

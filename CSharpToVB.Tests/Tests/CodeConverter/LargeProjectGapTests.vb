@@ -601,6 +601,80 @@ public class C {
         End Sub
 
         <Fact>
+        Public Shared Sub VolatileFieldIsReadAndWrittenThroughVolatile()
+            Dim converted As String = Convert("public class Klass { }
+public class C {
+    private volatile Klass m_class;
+    private volatile int m_count;
+    public Klass Get() { if (m_class == null) m_class = new Klass(); return m_class; }
+    public int Next() { m_count = 5; return m_count; }
+}")
+            Assert.Contains("System.Threading.Volatile.Write(m_class, New Klass)", converted, StringComparison.Ordinal)
+            Assert.Contains("System.Threading.Volatile.Read(m_class)", converted, StringComparison.Ordinal)
+            Assert.Contains("System.Threading.Volatile.Write(m_count, 5)", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("volatile modifier", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub VolatileEnumFieldGoesThroughMethodsWithABarrier()
+            Dim converted As String = Convert("public enum St { A, B }
+public struct C {
+    private volatile St m_state;
+    public St Current => m_state;
+    public void Set() { m_state = St.B; }
+}")
+            Assert.Contains("VolatileRead(m_state)", converted, StringComparison.Ordinal)
+            Assert.Contains("VolatileWrite(m_state, St.B)", converted, StringComparison.Ordinal)
+            Assert.Contains("MemoryBarrier", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub VolatileFieldPassedByReferenceStaysAField()
+            Dim converted As String = Convert("using System.Threading;
+public class C {
+    private volatile int m_n;
+    public void Bump() { Interlocked.Increment(ref m_n); m_n++; }
+}")
+            Assert.Contains("Interlocked.Increment(m_n)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ForEachWithANestedDeconstructionTakesTheParts()
+            Dim converted As String = Convert("using System;
+using System.Collections.Generic;
+public class C {
+    void M(Dictionary<string, (int, bool)> d) {
+        foreach (var (key, (val, flag)) in d)
+            Console.WriteLine(key + val + flag);
+    }
+}")
+            Assert.DoesNotContain("For Each Variable", converted, StringComparison.Ordinal)
+            Assert.Contains("Deconstruct(", converted, StringComparison.Ordinal)
+            Assert.Contains("As Integer", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub UncheckedConstantIsWrittenAsItsValue()
+            Dim converted As String = Convert("public class C {
+    const long signMask = unchecked(1L << 63);
+    const int top = unchecked((int)0x80000000);
+    const uint wrapped = unchecked(0u - 1);
+}")
+            Assert.Contains("Long.MinValue", converted, StringComparison.Ordinal)
+            Assert.Contains("Integer.MinValue", converted, StringComparison.Ordinal)
+            Assert.Contains("4294967295UI", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("TODO", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub RefStructWithoutRefFieldsHasNoRemark()
+            Dim converted As String = Convert("public readonly ref struct R { private readonly int m; public R(int a) { m = a; } }")
+            Assert.DoesNotContain("TODO", converted, StringComparison.Ordinal)
+            Assert.Contains("Structure R", converted, StringComparison.Ordinal)
+            Assert.Contains("TODO", Convert("public readonly ref struct R { private readonly int m; public R(int a) { m = a; } }", RewriterOptions.RefStructAsStructure), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub TupleElementNamedLikeATypeDoesNotRenameTheType()
             Dim converted As String = Convert("using System;
 public class C {
@@ -1619,6 +1693,119 @@ class C {
     }
 }")
             Assert.Contains("op:=", converted, StringComparison.OrdinalIgnoreCase)
+        End Sub
+
+        <Fact>
+        Public Shared Sub TupleReturnedAsAnUnnamedTupleHasNoElementNames()
+            Dim converted As String = Convert("enum Op { A }
+class C {
+    (int, Op) M(Op op) {
+        int value = 1;
+        return (value, op);
+    }
+}")
+            Assert.DoesNotContain(":=", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub NamedTupleGivenToAnUnnamedTupleTypeHasNoElementNames()
+            Dim converted As String = Convert("class C {
+    static void F(params (int, int)[] items) { }
+    static void M() { F((x: 1, y: 2), (x: 3, y: 4)); }
+}")
+            Assert.DoesNotContain(":=", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LoopVariableUsedByALambdaIsCopiedInTheIteration()
+            Dim converted As String = Convert("using System;
+class C {
+    static void Run(Func<int> f) { }
+    static void M(int n) {
+        for (int i = 0; i < n; i++) { Run(() => i + 1); }
+    }
+}")
+            Assert.Contains("As Integer = i", converted, StringComparison.Ordinal)
+            Assert.Contains("Function() iCopy + 1", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("iCopy", Convert("using System;
+class C {
+    static void Run(Func<int> f) { }
+    static void M(int n) {
+        for (int i = 0; i < n; i++) { Run(() => i + 1); }
+    }
+}", RewriterOptions.LoopVariableCopy), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub AssignmentChainInAnEmbeddedStatementIsTwoStatements()
+            Dim converted As String = Convert("using System.Text;
+class C {
+    StringBuilder m_sb;
+    void M(StringBuilder sb, bool c) {
+        if (c)
+            sb = m_sb = new StringBuilder();
+    }
+}")
+            Assert.DoesNotContain("__InlineAssignHelper", converted, StringComparison.Ordinal)
+            Assert.Contains("sb = m_sb", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalThatACallAssignsIsDeclaredWithNothing()
+            Dim converted As String = Convert("class C {
+    static bool Look(string n, out string o) { o = null; return true; }
+    static string M() {
+        string found;
+        Look(""a"", out found);
+        return found;
+    }
+}")
+            Assert.Contains("Dim found As String = Nothing", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub PropertyGivenAsAnArgumentIsNotRenamedForAParameterOfAnotherMethod()
+            Dim converted As String = Convert("using System;
+class C {
+    int m_length;
+    public int length => m_length;
+    public Span<int> AsSpan(int start, int length) => default;
+    Span<int> Add(int[] arr, int count) { return arr.AsSpan(length, count); }
+}")
+            Assert.DoesNotContain("AsSpan(length1", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub WhileTrueWithoutABreakIsADoLoop()
+            Dim converted As String = Convert("class C {
+    static int M(int n) {
+        while (true) {
+            if (n > 3) { return n; }
+            n++;
+            if (n == 1) continue;
+        }
+    }
+}")
+            Assert.Contains("Do", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("While True", converted, StringComparison.Ordinal)
+            Assert.Contains("Continue Do", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub SpanEqualsWithAComparisonIsTheExtensionNotObjectEquals()
+            Dim converted As String = Convert("using System;
+class C {
+    static bool M(ReadOnlySpan<char> span, string s) { return span.Equals(s, StringComparison.Ordinal); }
+}")
+            Assert.Contains("MemoryExtensions.Equals(span", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodNamedLikeAnObjectMethodInAnotherCaseIsOverloads()
+            Dim converted As String = Convert("class C {
+    public static string toString(int x) { return x.ToString(); }
+}")
+            Assert.Contains("Overloads", converted, StringComparison.Ordinal)
         End Sub
 
         <Fact>

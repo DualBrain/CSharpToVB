@@ -385,6 +385,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         blocks = blocks.Add(Factory.CaseBlock(caseStatement.WithTrailingEol, statements))
                     End If
                 Next
+                If blocks.Count > 0 AndAlso Not blocks.Last().IsKind(VB.SyntaxKind.CaseElseBlock) Then
+                    ' C# throws when no arm matches, and the result is not left without a value
+                    blocks = blocks.Add(Factory.CaseElseBlock(Factory.CaseElseStatement(Factory.ElseCaseClause).WithTrailingEol,
+                                                              Factory.SingletonList(Factory.ParseExecutableStatement("Throw New System.InvalidOperationException()").WithTrailingEol)))
+                End If
                 Dim selectCaseStatement As VBS.SelectStatementSyntax = Factory.SelectStatement(SelectKeyword, CaseKeyword.WithTrailingTrivia(SpaceTrivia), Factory.TrueLiteralExpression(TrueKeyword))
                 Dim endSelectStmt As VBS.EndBlockStatementSyntax = Factory.EndBlockStatement(VB.SyntaxKind.EndSelectStatement, EndKeyword, SelectKeyword).WithConvertedTriviaFrom(node.CloseBraceToken)
                 If subjectName IsNot Nothing Then

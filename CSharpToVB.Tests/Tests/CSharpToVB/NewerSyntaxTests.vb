@@ -2178,7 +2178,7 @@ Public Class C
     Public Function Pairs(d As Dictionary(Of String, Integer)) As Integer
         Dim t = 0
         For Each tempTuple In d
-            Dim k As String
+            Dim k As String = Nothing
             Dim v As Integer
             Call tempTuple.Deconstruct(k, v)
             t += v + k.Length
@@ -3612,6 +3612,8 @@ Public Class ListPat21
                 Dim first As Integer = a(0)
                 Dim last As Integer = a(a.Length - 1)
                 tempVar = $""{first}..{last}""
+            Case Else
+                Throw New System.InvalidOperationException()
         End Select
 
         Return tempVar
@@ -6164,15 +6166,13 @@ End Class")
 }",
 "Class C
 
-    ' TODO TASK: VB has no equivalent to the C# volatile modifier, use System.Threading.Volatile.Read and Write to access this field.
     Private flag As Integer
 
-    ' TODO TASK: VB has no equivalent to the C# volatile modifier, use System.Threading.Volatile.Read and Write to access this field.
     ' keep
     Public Shared Done As Boolean
 
     Private Sub M()
-        flag = 1
+        System.Threading.Volatile.Write(flag, 1)
     End Sub
 End Class")
         End Sub
@@ -8800,7 +8800,7 @@ Public Class A
         Return New __AsyncStream(Of String)(Function(channel1Token As System.Threading.CancellationToken) As System.Collections.Generic.IAsyncEnumerator(Of String)
                                                 Dim channel1 As New __AsyncStreamEnumerator(Of String)()
                                                 channel1.Start(Async Function() As Task
-                                                                   While True
+                                                                   Do
                                                                        Dim line As String
                                                                        Try
                                                                            line = Await [next]()
@@ -8813,7 +8813,7 @@ Public Class A
                                                                        End If
 
                                                                        Await channel1.YieldAsync(line.Trim())
-                                                                   End While
+                                                                   Loop
                                                                End Function)
                                                 Return channel1
                                             End Function)
@@ -10448,6 +10448,8 @@ Public Class Program
             Case a IsNot Nothing AndAlso a.Count >= 0
                 Dim all As Collections.Generic.List(Of Integer) = a.Slice(0, a.Count - 0)
                 tempVar = ""all "" & all.Count
+            Case Else
+                Throw New System.InvalidOperationException()
         End Select
 
         Return tempVar
@@ -16999,7 +17001,7 @@ Public Class Program
 
         For Each tempTuple In New Dictionary(Of String, Integer) From {{""a"", 4}
         }
-            Dim key As String
+            Dim key As String = Nothing
             Dim total1 As Integer
             Call tempTuple.Deconstruct(key, total1)
             sum += total1
@@ -18536,7 +18538,7 @@ Public Class Program
         Dim idx As New Dictionary(Of String, Integer) From {{""a"", 1}, {""b"", 2}
         }
         For Each tempTuple In idx
-            Dim k As String
+            Dim k As String = Nothing
             Dim v As Integer
             Call tempTuple.Deconstruct(k, v)
             Console.Write(k & v)
@@ -20629,7 +20631,7 @@ Public Class Finder
     End Function
 
     Public Sub Use()
-        Dim discard As Holder(Of String)
+        Dim discard As Holder(Of String) = Nothing
         Dim p = GetParent(discard)
         Console.WriteLine(p)
     End Sub

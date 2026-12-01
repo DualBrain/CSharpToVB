@@ -955,7 +955,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 ' These errors are handled elsewhere just ignore
                 ReplaceOneStatementWithMarkedStatements(node, classBlock)
-                If errorModifiers.Any Then
+                If errorModifiers.Any AndAlso (Not Me.IsRewriterOn(RewriterOptions.RefStructAsStructure) OrElse HasRefOrFixedFields(node)) Then
                     classBlock = classBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' TODO TASK: VB has no direct equivalent to C# {String.Join(" or ", errorModifiers)} Structure"))
                 End If
                 classBlock = classBlock.WithPrependedLeadingTrivia(Factory.CommentTrivia($"' C# record: its Equals, GetHashCode, ToString and Clone are written out"))

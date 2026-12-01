@@ -274,6 +274,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.CatchBlock(catchStatement, vbStatements)
             End Function
 
+            ''' <summary>True when a lambda or local function in the statement reads the variable and nothing in it assigns the variable or passes it by reference.</summary>
+            Private Function LambdaUsesButDoesNotChange(body As CSS.StatementSyntax, variable As ILocalSymbol) As Boolean
+                Dim isVariable As Func(Of SyntaxNode, Boolean) = Function(n As SyntaxNode) TypeOf n Is CSS.IdentifierNameSyntax AndAlso SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(n).Symbol, variable)
+                Dim uses As List(Of SyntaxNode) = body.DescendantNodes().Where(isVariable).ToList()
+                If uses.Count = 0 Then
+                    Return False
+                End If
+                For Each use As SyntaxNode In uses
+                    Dim parent As SyntaxNode = use.Parent
+                    If (TypeOf parent Is CSS.AssignmentExpressionSyntax AndAlso DirectCast(parent, CSS.AssignmentExpressionSyntax).Left Is use) OrElse
+                       (TypeOf parent Is CSS.ArgumentSyntax AndAlso Not DirectCast(parent, CSS.ArgumentSyntax).RefKindKeyword.IsKind(CS.SyntaxKind.None)) OrElse
+                       TypeOf parent Is CSS.PostfixUnaryExpressionSyntax OrElse TypeOf parent Is CSS.RefExpressionSyntax OrElse
+                       (TypeOf parent Is CSS.PrefixUnaryExpressionSyntax AndAlso parent.IsKind(CS.SyntaxKind.PreIncrementExpression, CS.SyntaxKind.PreDecrementExpression, CS.SyntaxKind.AddressOfExpression)) Then
+                        Return False
+                    End If
+                Next
+                Return uses.Any(Function(use As SyntaxNode) use.Ancestors().TakeWhile(Function(a As SyntaxNode) a IsNot body).Any(Function(a As SyntaxNode) TypeOf a Is CSS.AnonymousFunctionExpressionSyntax OrElse TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse (TypeOf a Is CSS.ConditionalExpressionSyntax AndAlso TypeOf DirectCast(a, CSS.ConditionalExpressionSyntax).WhenTrue Is CSS.RefExpressionSyntax)))
+            End Function
+
             Private Function ConvertForToSimpleForNext(node As CSS.ForStatementSyntax, <Out> ByRef block As StatementSyntax, ByRef hasVariable As Boolean) As Boolean
                 block = Nothing
                 hasVariable = node.Declaration IsNot Nothing AndAlso node.Declaration.Variables.Count = 1
@@ -368,7 +387,24 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim openBraceLeadingTrivia As New SyntaxTriviaList
                 Dim closingBraceTrailingTrivia As New SyntaxTriviaList
 
+                ' a lambda that uses the variable of a VB For gets the warning that the variable is shared by all the iterations, it uses a copy that the iteration has
+                Dim loopCopy As ILocalSymbol = Nothing
+                Dim loopCopyName As String = Nothing
+                If hasVariable AndAlso _nodesVisitor.IsRewriterOn(RewriterOptions.LoopVariableCopy) AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree Then
+                    loopCopy = TryCast(_semanticModel.GetDeclaredSymbol(node.Declaration.Variables(0)), ILocalSymbol)
+                    If loopCopy IsNot Nothing AndAlso LambdaUsesButDoesNotChange(node.Statement, loopCopy) Then
+                        loopCopyName = _nodesVisitor.GetUniqueVariableNameInScope(node, node.Declaration.Variables(0).Identifier.ValueText & "Copy", _nodesVisitor._usedIdentifiers)
+                        _nodesVisitor._declaredLocalNames(loopCopy) = loopCopyName
+                    Else
+                        loopCopy = Nothing
+                    End If
+                End If
                 Dim statements As SyntaxList(Of StatementSyntax) = Me.ConvertBlock(node.Statement, openBraceLeadingTrivia, closingBraceTrailingTrivia)
+                If loopCopy IsNot Nothing Then
+                    _nodesVisitor._declaredLocalNames.Remove(loopCopy)
+                    statements = statements.Insert(0, FactoryDimStatement(loopCopyName, Factory.SimpleAsClause(loopCopy.Type.ConvertToType().WithLeadingTrivia(SpaceTrivia)),
+                                                                          Factory.EqualsValue(Factory.IdentifierName(_nodesVisitor.GenerateSafeVbToken(node.Declaration.Variables(0).Identifier, node)))).WithTrailingEol)
+                End If
 
                 Dim forStatementTrailingTrivia As SyntaxTriviaList = node.CloseParenToken.CollectConvertedTokenTrivia(getLeading:=True, getTrailing:=True)
                 If stmtFirstToken.IsKind(CS.SyntaxKind.OpenBraceToken) Then
@@ -1498,6 +1534,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return result
             End Function
 
+            Private Shared Function IsSimpleAssignmentTarget(target As CSS.ExpressionSyntax) As Boolean
+                Return TypeOf target Is CSS.IdentifierNameSyntax OrElse (TypeOf target Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(target, CSS.MemberAccessExpressionSyntax).Expression Is CSS.ThisExpressionSyntax)
+            End Function
+
             Public Overrides Function VisitExpressionStatement(node As CSS.ExpressionStatementSyntax) As SyntaxList(Of StatementSyntax)
                 ' this.button1.Click += new EventHandler(this.button1_Click) in InitializeComponent: the method has a Handles clause instead
                 If _nodesVisitor.Wirings IsNot Nothing AndAlso _nodesVisitor.Wirings.IsHandledWiring(node) Then
@@ -1525,6 +1565,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "null-conditional assignment", commentOutOriginalStatements:=True))
                     End If
                     Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(guardedStatement.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
+                End If
+                ' if (c) a = b = x; has no place before it for the first assignment, both are written one after the other
+                Dim chainOuter As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
+                Dim chainInner As CSS.AssignmentExpressionSyntax = TryCast(chainOuter?.Right, CSS.AssignmentExpressionSyntax)
+                If chainInner IsNot Nothing AndAlso chainOuter.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso chainInner.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso
+                   Not (TypeOf node.Parent Is CSS.BlockSyntax OrElse TypeOf node.Parent Is CSS.SwitchSectionSyntax OrElse TypeOf node.Parent Is CSS.GlobalStatementSyntax) AndAlso
+                   IsSimpleAssignmentTarget(chainOuter.Left) AndAlso IsSimpleAssignmentTarget(chainInner.Left) AndAlso Not TypeOf chainInner.Right Is CSS.AssignmentExpressionSyntax Then
+                    Dim innerLeft As String = chainInner.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    Dim innerRight As String = chainInner.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    Dim outerLeft As String = chainOuter.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
+                    Dim first As StatementSyntax = Factory.ParseExecutableStatement($"{innerLeft} = {innerRight}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol
+                    Dim second As StatementSyntax = Factory.ParseExecutableStatement($"{outerLeft} = {innerLeft}").WithTrailingEol
+                    Return ReplaceStatementsWithMarkedStatements(node, Factory.List(New StatementSyntax() {first, second}))
+                End If
+                Dim volatileAssignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
+                If volatileAssignment IsNot Nothing Then
+                    Dim volatileWrite As StatementSyntax = _nodesVisitor.TryConvertVolatileWrite(volatileAssignment)
+                    If volatileWrite IsNot Nothing Then
+                        Return ReplaceOneStatementWithMarkedStatements(node, volatileWrite.WithConvertedLeadingTriviaFrom(node).WithTrailingEol)
+                    End If
                 End If
                 Dim refAssignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
                 If refAssignment IsNot Nothing AndAlso refAssignment.IsKind(CS.SyntaxKind.AddAssignmentExpression, CS.SyntaxKind.SubtractAssignmentExpression) Then
@@ -1868,7 +1928,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                 Dim declaration As CSS.DeclarationExpressionSyntax = TryCast(node.Variable, CSS.DeclarationExpressionSyntax)
                 Dim designation As CSS.ParenthesizedVariableDesignationSyntax = TryCast(declaration?.Designation, CSS.ParenthesizedVariableDesignationSyntax)
-                If designation IsNot Nothing AndAlso designation.Variables.All(Function(v As CSS.VariableDesignationSyntax) TypeOf v Is CSS.SingleVariableDesignationSyntax OrElse TypeOf v Is CSS.DiscardDesignationSyntax) Then
+                If designation IsNot Nothing AndAlso designation.Variables.All(Function(v As CSS.VariableDesignationSyntax) TypeOf v Is CSS.SingleVariableDesignationSyntax OrElse TypeOf v Is CSS.DiscardDesignationSyntax OrElse
+                       (TypeOf v Is CSS.ParenthesizedVariableDesignationSyntax AndAlso CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType IsNot Nothing)) Then
                     ' foreach (var (a, b) in items): the element is deconstructed at the start of every iteration
                     Dim elementType As ITypeSymbol = CS.CSharpExtensions.GetForEachStatementInfo(_semanticModel, node).ElementType
                     ' a type that could not be resolved (a reference is missing) is taken as a tuple, which is what the code usually has
@@ -1877,14 +1938,30 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim tempIdentifier As IdentifierNameSyntax = Factory.IdentifierName(tempName)
                     Dim deconstruction As New List(Of StatementSyntax)
                     Dim deconstructArguments As New List(Of ArgumentSyntax)
+                    ' a part that is deconstructed again, (key, (a, b)): its variables are taken from a variable that holds the part
+                    Dim nestedParts As New List(Of (Designation As CSS.VariableDesignationSyntax, Name As String, PartType As ITypeSymbol))
                     For Each e As IndexClass(Of CSS.VariableDesignationSyntax) In designation.Variables.WithIndex
                         Dim singleVariable As CSS.SingleVariableDesignationSyntax = TryCast(e.Value, CSS.SingleVariableDesignationSyntax)
-                        If singleVariable Is Nothing AndAlso isTuple Then
+                        Dim nestedDesignation As CSS.ParenthesizedVariableDesignationSyntax = TryCast(e.Value, CSS.ParenthesizedVariableDesignationSyntax)
+                        If singleVariable Is Nothing AndAlso nestedDesignation Is Nothing AndAlso isTuple Then
                             Continue For
                         End If
                         Dim variableName As SyntaxToken
                         Dim variableType As TypeSyntax
-                        If singleVariable IsNot Nothing Then
+                        If nestedDesignation IsNot Nothing Then
+                            Dim partType As ITypeSymbol = Nothing
+                            If isTuple Then
+                                If elementType.IsTupleType AndAlso e.Index < DirectCast(elementType, INamedTypeSymbol).TupleElements.Length Then
+                                    partType = DirectCast(elementType, INamedTypeSymbol).TupleElements(e.Index).Type
+                                End If
+                            Else
+                                Dim partMethod As IMethodSymbol = elementType.GetMembers("Deconstruct").OfType(Of IMethodSymbol).FirstOrDefault(Function(m As IMethodSymbol) m.Parameters.Length = designation.Variables.Count)
+                                partType = partMethod?.Parameters(e.Index).Type
+                            End If
+                            variableName = Factory.Identifier(_nodesVisitor.GetUniqueVariableNameInScope(node, "tempPart", _nodesVisitor._usedIdentifiers))
+                            variableType = If(partType Is Nothing, Nothing, partType.ConvertToType())
+                            nestedParts.Add((nestedDesignation, variableName.ValueText, partType))
+                        ElseIf singleVariable IsNot Nothing Then
                             variableName = _nodesVisitor.GenerateSafeVbToken(singleVariable.Identifier, node)
                             Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(singleVariable), ILocalSymbol)
                             variableType = If(local Is Nothing, Nothing, local.Type.ConvertToType())
@@ -1913,6 +1990,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         deconstruction.Add(Factory.CallStatement(Factory.InvocationExpression(Factory.SimpleMemberAccessExpression(tempIdentifier, DotToken, Factory.IdentifierName("Deconstruct")),
                                                                                               Factory.ArgumentList(Factory.SeparatedList(deconstructArguments)))).WithTrailingEol)
                     End If
+                    For Each nestedPart As (Designation As CSS.VariableDesignationSyntax, Name As String, PartType As ITypeSymbol) In nestedParts
+                        If nestedPart.PartType IsNot Nothing Then
+                            Dim nestedStatements As New SyntaxList(Of StatementSyntax)
+                            _nodesVisitor.AddDesignationItems(node, nestedPart.Designation, nestedPart.Name, nestedPart.PartType, nestedStatements)
+                            deconstruction.AddRange(nestedStatements)
+                        End If
+                    Next
                     Dim eachStatement As ForEachStatementSyntax = Factory.ForEachStatement(Factory.IdentifierName(tempName),
                                                                                            CType(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)).WithTrailingEol
                     Dim bodyLeadingTrivia As New SyntaxTriviaList
@@ -3636,6 +3720,32 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return _nodesVisitor.LoopConditionAssignment(node.Condition) IsNot Nothing
             End Function
 
+            ''' <summary>
+            ''' VB does not see that a While True with no Exit never ends, a function that has no Return after it is warned about, a Do loop without a condition is known to.
+            ''' </summary>
+            Private Shared Function TryWriteAsDoLoop(block As WhileBlockSyntax) As DoLoopBlockSyntax
+                Dim own As New List(Of ContinueStatementSyntax)
+                For Each jump As SyntaxNode In block.Statements.SelectMany(Function(st As StatementSyntax) st.DescendantNodesAndSelf())
+                    If Not jump.IsKind(VB.SyntaxKind.ExitWhileStatement, VB.SyntaxKind.ContinueWhileStatement) Then
+                        Continue For
+                    End If
+                    ' a jump of an inner While is that loop's
+                    If jump.Ancestors().First(Function(a As SyntaxNode) TypeOf a Is WhileBlockSyntax) IsNot block Then
+                        Continue For
+                    End If
+                    ' a Do loop between would be the loop that Continue Do means
+                    If jump.IsKind(VB.SyntaxKind.ExitWhileStatement) OrElse jump.Ancestors().TakeWhile(Function(a As SyntaxNode) a IsNot block).OfType(Of DoLoopBlockSyntax)().Any() Then
+                        Return Nothing
+                    End If
+                    own.Add(DirectCast(jump, ContinueStatementSyntax))
+                Next
+                Dim statements As SyntaxList(Of StatementSyntax) = block.ReplaceNodes(own, Function(original As ContinueStatementSyntax, rewritten As ContinueStatementSyntax) Factory.ContinueStatement(VB.SyntaxKind.ContinueDoStatement, DoKeyword.WithTrailingTrivia(original.BlockKeyword.TrailingTrivia)).WithTriviaFrom(original)).Statements
+                Return Factory.DoLoopBlock(VB.SyntaxKind.SimpleDoLoopBlock,
+                                           Factory.DoStatement(VB.SyntaxKind.SimpleDoStatement).WithLeadingTrivia(block.WhileStatement.GetLeadingTrivia).WithTrailingEol,
+                                           statements,
+                                           Factory.LoopStatement(VB.SyntaxKind.SimpleLoopStatement).WithLeadingTrivia(block.EndWhileStatement.GetLeadingTrivia).WithTrailingTrivia(block.EndWhileStatement.GetTrailingTrivia))
+            End Function
+
             Public Overrides Function VisitWhileStatement(node As CSS.WhileStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Dim loopAssignment As StatementSyntax = Nothing
                 Dim remainingCondition As ExpressionSyntax = Nothing
@@ -3651,6 +3761,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim endWhileStmt As EndBlockStatementSyntax = Factory.EndWhileStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), WhileKeyword).WithLeadingTrivia(closingBraceTrailingTrivia).WithTrailingEol
                 Dim block As WhileBlockSyntax = Factory.WhileBlock(Factory.WhileStatement(condition).WithConvertedLeadingTriviaFrom(node.WhileKeyword).WithTrailingEol, whileStatements, endWhileStmt)
+                If node.Condition.IsKind(CS.SyntaxKind.TrueLiteralExpression) AndAlso _nodesVisitor.IsRewriterOn(RewriterOptions.InfiniteLoopAsDo) Then
+                    Dim doBlock As DoLoopBlockSyntax = TryWriteAsDoLoop(block)
+                    If doBlock IsNot Nothing Then
+                        Return ReplaceOneStatementWithMarkedStatements(node, doBlock)
+                    End If
+                End If
                 Return ReplaceOneStatementWithMarkedStatements(node, block)
             End Function
 

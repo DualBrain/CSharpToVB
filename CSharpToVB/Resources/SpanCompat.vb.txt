@@ -448,6 +448,11 @@ Public Module SpanCompatExtensions
     End Function
 
     <Extension>
+    Public Function [Equals](span As ReadOnlySpan(Of Char), other As ReadOnlySpan(Of Char), comparisonType As StringComparison) As Boolean
+        Return String.Equals(New String(span.ToArray()), New String(other.ToArray()), comparisonType)
+    End Function
+
+    <Extension>
     Public Function SequenceEqual(Of T)(first As ReadOnlySpan(Of T), second As ReadOnlySpan(Of T)) As Boolean
         If first.Length <> second.Length Then
             Return False

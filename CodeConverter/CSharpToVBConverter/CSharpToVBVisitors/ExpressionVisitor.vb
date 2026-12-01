@@ -2114,8 +2114,37 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return cTypeExpression.WithConvertedLeadingTriviaFrom(node).WithTrailingTrivia(newTrailingTrivia)
             End Function
 
+            ''' <summary>The literal of the value of a constant unchecked expression of an integer type, Nothing when it is not one.</summary>
+            Private Function UncheckedConstantLiteral(node As CSS.CheckedExpressionSyntax) As String
+                Dim constant As [Optional](Of Object) = _semanticModel.GetConstantValue(node)
+                If Not constant.HasValue OrElse constant.Value Is Nothing Then
+                    Return Nothing
+                End If
+                Dim invariant As Globalization.CultureInfo = Globalization.CultureInfo.InvariantCulture
+                Select Case True
+                    Case TypeOf constant.Value Is Integer
+                        Dim intValue As Integer = DirectCast(constant.Value, Integer)
+                        Return If(intValue = Integer.MinValue, "Integer.MinValue", intValue.ToString(invariant))
+                    Case TypeOf constant.Value Is UInteger
+                        Return DirectCast(constant.Value, UInteger).ToString(invariant) & "UI"
+                    Case TypeOf constant.Value Is Long
+                        Dim longValue As Long = DirectCast(constant.Value, Long)
+                        Return If(longValue = Long.MinValue, "Long.MinValue", longValue.ToString(invariant) & "L")
+                    Case TypeOf constant.Value Is ULong
+                        Return DirectCast(constant.Value, ULong).ToString(invariant) & "UL"
+                End Select
+                Return Nothing
+            End Function
+
             Public Overrides Function VisitCheckedExpression(node As CSS.CheckedExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim unchecked As Boolean = node.Keyword.IsKind(CS.SyntaxKind.UncheckedKeyword)
+                ' a constant is folded by the compiler, the value that unchecked gives is written as it is
+                If unchecked AndAlso Me.IsRewriterOn(RewriterOptions.UncheckedWrapping) Then
+                    Dim constantLiteral As String = Me.UncheckedConstantLiteral(node)
+                    If constantLiteral IsNot Nothing Then
+                        Return Factory.ParseExpression(constantLiteral).WithConvertedTriviaFrom(node)
+                    End If
+                End If
                 Dim statementWithIssue As CS.CSharpSyntaxNode = GetStatementWithIssues(node)
                 Dim leadingTrivia As SyntaxTriviaList = statementWithIssue.CheckCorrectnessLeadingTrivia(attemptToPortMade:=True, "VB has no direct equivalent To C# unchecked")
                 ' Only notify once on one line TODO Merge the comments
@@ -2477,7 +2506,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Next
             End Sub
 
-            Private Sub AddDesignationItems(node As CS.CSharpSyntaxNode, designation As CSS.VariableDesignationSyntax, access As String, itemType As ITypeSymbol, ByRef statementList As SyntaxList(Of StatementSyntax))
+            Friend Sub AddDesignationItems(node As CS.CSharpSyntaxNode, designation As CSS.VariableDesignationSyntax, access As String, itemType As ITypeSymbol, ByRef statementList As SyntaxList(Of StatementSyntax))
                 Dim singleVariable As CSS.SingleVariableDesignationSyntax = TryCast(designation, CSS.SingleVariableDesignationSyntax)
                 If singleVariable IsNot Nothing Then
                     Dim local As ILocalSymbol = TryCast(_semanticModel.GetDeclaredSymbol(singleVariable), ILocalSymbol)
@@ -3183,10 +3212,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If receiverType.TypeKind = TypeKind.Interface Then
                     candidates = candidates.Concat(receiverType.AllInterfaces.SelectMany(Function(i As INamedTypeSymbol) i.GetMembers(method.Name)))
                 End If
-                If Not hasTypeArguments AndAlso Not candidates.Any(Function(m As ISymbol) m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Field) Then
+                If Not hasTypeArguments AndAlso Not candidates.Any(Function(m As ISymbol) m.Kind = SymbolKind.Property OrElse m.Kind = SymbolKind.Field OrElse
+                                                                                                    (m.Kind = SymbolKind.Method AndAlso m.IsStatic AndAlso DirectCast(m, IMethodSymbol).Parameters.Length = node.ArgumentList.Arguments.Count)) Then
                     Return Nothing
                 End If
-                Dim staticName As ExpressionSyntax = Factory.ParseExpression($"{method.ContainingType.ToDisplayString()}.{memberAccess.Name}")
+                Dim staticContainer As String = method.ContainingType.ToDisplayString()
+                ' the spans of the project are its own, and its extension module has the comparison
+                If staticContainer = "System.MemoryExtensions" AndAlso method.Name = "Equals" AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) Then
+                    staticContainer = "SpanCompatExtensions"
+                End If
+                Dim staticName As ExpressionSyntax = Factory.ParseExpression($"{staticContainer}.{memberAccess.Name}")
                 Dim arguments As SeparatedSyntaxList(Of ArgumentSyntax) = argList.Arguments.Insert(0, Factory.SimpleArgument(memberAccess.Expression.WithoutTrivia))
                 Return Factory.InvocationExpression(staticName, Factory.ArgumentList(arguments))
             End Function
@@ -3482,7 +3517,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If Me.TryQualifyInterfaceStatic(node, qualifiedStatic) Then
                     Return qualifiedStatic
                 End If
-                Return Me.WithNativeIntegerConversion(node, Me.ConvertMemberAccessAsValue(node))
+                Return Me.WrapVolatileRead(node, Me.WithNativeIntegerConversion(node, Me.ConvertMemberAccessAsValue(node)))
             End Function
 
             Private Shared Function IsMethodGroupSymbol(info As SymbolInfo) As Boolean
@@ -4650,9 +4685,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim vbName As IdentifierNameSyntax = TryCast(argument.Expression, IdentifierNameSyntax)
                         If Not isAssignmentTarget AndAlso e.Value.NameColon Is Nothing AndAlso csName IsNot Nothing AndAlso vbName IsNot Nothing AndAlso argument.NameColonEquals Is Nothing AndAlso
                            Not String.Equals(csName.Identifier.ValueText, vbName.Identifier.ValueText.TrimStart("["c).TrimEnd("]"c), StringComparison.Ordinal) AndAlso
-                           Not VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(csName.Identifier.ValueText)) Then
+                           Not VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(csName.Identifier.ValueText)) AndAlso
+                           TargetElementIsNamed(node, e.Index, csName.Identifier.ValueText) Then
                             ' C# names the element after the variable, and the variable was renamed
                             argument = Factory.SimpleArgument(Factory.NameColonEquals(Factory.IdentifierName(csName.Identifier.ValueText)), argument.Expression.WithoutLeadingTrivia.WithLeadingTrivia(SpaceTrivia)).WithLeadingTrivia(finalLeadingTrivia).WithTrailingTrivia(argument.GetTrailingTrivia)
+                        End If
+                        If Not isAssignmentTarget AndAlso e.Value.NameColon IsNot Nothing AndAlso argument.NameColonEquals IsNot Nothing AndAlso
+                           Not TargetElementIsNamed(node, e.Index, e.Value.NameColon.Name.Identifier.ValueText) Then
+                            ' the type the tuple converts to has other names, VB would warn that the name is ignored
+                            argument = Factory.SimpleArgument(argument.Expression.WithLeadingTrivia(argument.GetLeadingTrivia)).WithTrailingTrivia(argument.GetTrailingTrivia)
                         End If
                         lArgumentSyntax.Add(argument)
                     Next
@@ -4669,6 +4710,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     lArgumentSyntax.Add(Factory.SimpleArgument(identifier))
                 Next
                 Return Factory.TupleExpression(Factory.SeparatedList(lArgumentSyntax))
+            End Function
+
+            ''' <summary>False when the type the tuple converts to has no element of that name there, naming it would only draw the warning that the name is ignored.</summary>
+            Private Function TargetElementIsNamed(node As CSS.TupleExpressionSyntax, index As Integer, name As String) As Boolean
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return True
+                End If
+                Dim target As INamedTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node).ConvertedType, INamedTypeSymbol)
+                If target Is Nothing OrElse Not target.IsTupleType OrElse index >= target.TupleElements.Length Then
+                    Return True
+                End If
+                Return String.Equals(target.TupleElements(index).Name, name, StringComparison.OrdinalIgnoreCase)
             End Function
 
             Public Overrides Function VisitTupleType(node As CSS.TupleTypeSyntax) As VB.VisualBasicSyntaxNode

@@ -415,8 +415,8 @@ End Class")
         If True Then ' This is a Comment
         End If
 
-        While True
-        End While
+        Do
+        Loop
 
         While True
         End While

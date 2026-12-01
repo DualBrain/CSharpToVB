@@ -796,7 +796,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
                 Dim newLeadingTrivia As New SyntaxTriviaList
                 Dim attributes As New SyntaxList(Of VBS.AttributeListSyntax)
-                If node.Modifiers.Contains(CS.SyntaxKind.VolatileKeyword) Then
+                If node.Modifiers.Contains(CS.SyntaxKind.VolatileKeyword) AndAlso Not Me.IsRewriterOn(RewriterOptions.VolatileAccess) Then
                     ' There is no Volatile attribute in .NET to substitute, so the field is left as it is with a reminder
                     newLeadingTrivia = newLeadingTrivia.Add(Factory.CommentTrivia("' TODO TASK: VB has no equivalent to the C# volatile modifier, use System.Threading.Volatile.Read and Write to access this field.")).Add(VbEolTrivia)
                 End If
@@ -1648,7 +1648,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim declared As IMethodSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node), IMethodSymbol)
                     Dim baseType As INamedTypeSymbol = declared?.ContainingType?.BaseType
                     While baseType IsNot Nothing AndAlso declared IsNot Nothing
-                        If baseType.GetMembers(declared.Name).OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.MethodKind = MethodKind.Ordinary AndAlso m.DeclaredAccessibility <> Accessibility.Private) Then
+                        If baseType.GetMembers().OfType(Of IMethodSymbol).Any(Function(m As IMethodSymbol) m.MethodKind = MethodKind.Ordinary AndAlso m.DeclaredAccessibility <> Accessibility.Private AndAlso String.Equals(m.Name, declared.Name, StringComparison.OrdinalIgnoreCase)) Then
                             ' VB wants Shadows on all the methods of a name when one has it
                             Dim siblingShadows As Boolean = containingTypeDeclaration.Members.OfType(Of CSS.MethodDeclarationSyntax).Any(
                                 Function(m As CSS.MethodDeclarationSyntax) m IsNot node AndAlso m.Identifier.ValueText = node.Identifier.ValueText AndAlso m.Modifiers.Any(CS.SyntaxKind.NewKeyword))

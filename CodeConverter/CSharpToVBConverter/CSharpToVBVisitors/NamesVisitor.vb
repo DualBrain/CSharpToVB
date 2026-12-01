@@ -1165,7 +1165,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Friend ReadOnly _localFunctionNames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
             Friend ReadOnly _parameterRenames As New Dictionary(Of ISymbol, String)(SymbolEqualityComparer.Default)
 
+            Private ReadOnly _discardNames As New Dictionary(Of CSS.IdentifierNameSyntax, String)
+
             Public Overrides Function VisitIdentifierName(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
+                Return Me.WrapVolatileRead(node, Me.VisitIdentifierNameCore(node))
+            End Function
+
+            Private Function VisitIdentifierNameCore(node As CSS.IdentifierNameSyntax) As VB.VisualBasicSyntaxNode
                 If _parameterRenames.Count > 0 Then
                     Dim renamed As String = Nothing
                     Dim renamedSymbol As ISymbol = _semanticModel.GetSymbolInfo(node).Symbol
@@ -1337,7 +1343,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' A discard (_) has no VB equivalent, a variable that is never used takes its place
                 If node.Identifier.Text = "_" AndAlso TypeOf _semanticModel.GetSymbolInfo(node).Symbol Is IDiscardSymbol Then
                     Dim discardType As ITypeSymbol = _semanticModel.GetTypeInfo(node).Type
-                    Dim discardName As String = Me.GetUniqueVariableNameInScope(node, "discard", _usedIdentifiers)
+                    ' a node that is converted again keeps its variable, a second one would stay unused
+                    Dim discardName As String = Nothing
+                    If Not _discardNames.TryGetValue(node, discardName) Then
+                        discardName = Me.GetUniqueVariableNameInScope(node, "discard", _usedIdentifiers)
+                        _discardNames.Add(node, discardName)
+                    End If
                     Dim discardAsClause As VBS.SimpleAsClauseSyntax = Nothing
                     If discardType IsNot Nothing AndAlso Not discardType.IsErrorType Then
                         ' VB does not mark a reference type as one that may be missing
@@ -1427,7 +1438,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim identifierName As CSS.IdentifierNameSyntax = TryCast(argument.Expression, CSS.IdentifierNameSyntax)
                         If identifierName IsNot Nothing Then
                             If identifierName.Identifier.Span.Equals(node.Identifier.Span) Then
-                                Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=False, isTypeName:=False)), node)
+                                ' a property is not renamed for a parameter of another method that has its name
+                                Return Me.WrapTypedNameIfNecessary(Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node, isQualifiedName:=(argumentSymbolKind = SymbolKind.Property), isTypeName:=False)), node)
                             End If
                         End If
                     End If
