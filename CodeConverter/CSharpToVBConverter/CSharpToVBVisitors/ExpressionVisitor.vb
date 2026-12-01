@@ -1724,6 +1724,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                 Dim nullableTarget As NullableTypeSyntax = DirectCast(rightNode, NullableTypeSyntax)
                                 Return Factory.ParseExpression($"If(TypeOf {leftExp.WithoutTrivia} Is {nullableTarget.ElementType.WithoutTrivia}, DirectCast({leftExp.WithoutTrivia}, {nullableTarget.WithoutTrivia}), Nothing)")
                             End If
+                            Dim asSource As ITypeSymbol = _semanticModel.GetTypeInfo(node.Left).Type
+                            Dim asTarget As ITypeSymbol = _semanticModel.GetTypeInfo(node.Right).Type
+                            If TypeOf asSource Is INamedTypeSymbol AndAlso TypeOf asTarget Is INamedTypeSymbol AndAlso asSource.TypeKind <> TypeKind.Interface AndAlso asTarget.TypeKind <> TypeKind.Interface AndAlso
+                               Me.IsOtherInstanceOfGenericWithTypeParameter(DirectCast(asSource, INamedTypeSymbol), DirectCast(asTarget, INamedTypeSymbol)) Then
+                                ' C# lets a generic type be tested against another instance of itself where an argument is a type parameter, VB sees them as unrelated
+                                leftExp = Factory.ParseExpression($"CObj({leftExp.WithoutTrivia})").WithTriviaFrom(leftExp)
+                            End If
                             Dim commaTokenWithTrivia As SyntaxToken = CommaToken
                             If leftExp.ContainsEolTrivia Then
                                 leftExp = leftExp.WithRestructuredEolTrivia
@@ -2894,6 +2901,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return converted
             End Function
 
+            Private Function IsOtherInstanceOfGenericWithTypeParameter(source As INamedTypeSymbol, target As INamedTypeSymbol) As Boolean
+                If Not source.IsGenericType OrElse Not target.IsGenericType OrElse Not String.Equals(source.OriginalDefinition.ToDisplayString(), target.OriginalDefinition.ToDisplayString(), StringComparison.Ordinal) OrElse source.ToDisplayString() = target.ToDisplayString() Then
+                    Return False
+                End If
+                Return source.TypeArguments.Concat(target.TypeArguments).Any(Function(a As ITypeSymbol) a.TypeKind = TypeKind.TypeParameter)
+            End Function
+
             Private Function ConvertInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 If Me.IsNameOfExpression(node) Then
                     ' VB can't write nameof(List<>), but the compiler already knows the name
@@ -2961,6 +2975,19 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                    _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) Then
                     ' String.Create takes a SpanAction of the framework, the stand-in of the span file has its own
                     vbEventExpression = Factory.IdentifierName("CreateString").WithTriviaFrom(vbEventExpression)
+                End If
+                ' C# works out T of a ReadOnlySpan<T> parameter from an array, VB can't through the conversion of the stand-in, so the type arguments are written
+                If calledSymbol IsNot Nothing AndAlso calledSymbol.IsGenericMethod AndAlso Not calledSymbol.IsExtensionMethod AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso
+                   TypeOf node.Expression IsNot CSS.GenericNameSyntax AndAlso Not (TypeOf node.Expression Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(node.Expression, CSS.MemberAccessExpressionSyntax).Name Is CSS.GenericNameSyntax) AndAlso
+                   calledSymbol.OriginalDefinition.Parameters.Any(Function(p As IParameterSymbol) IsSpanType(TryCast(p.Type, INamedTypeSymbol)) AndAlso DirectCast(p.Type, INamedTypeSymbol).TypeArguments.Any(Function(ta As ITypeSymbol) ta.TypeKind = TypeKind.TypeParameter)) AndAlso
+                   calledSymbol.TypeArguments.All(Function(ta As ITypeSymbol) ta.TypeKind <> TypeKind.Error) Then
+                    Dim typeArguments As TypeArgumentListSyntax = FactoryTypeArgumentList(calledSymbol.TypeArguments.Select(Function(ta As ITypeSymbol) ta.ConvertToType.WithoutTrivia).ToList())
+                    Dim calledMemberAccess As MemberAccessExpressionSyntax = TryCast(vbEventExpression, MemberAccessExpressionSyntax)
+                    If calledMemberAccess IsNot Nothing AndAlso TypeOf calledMemberAccess.Name Is IdentifierNameSyntax Then
+                        vbEventExpression = calledMemberAccess.WithName(Factory.GenericName(DirectCast(calledMemberAccess.Name, IdentifierNameSyntax).Identifier, typeArguments))
+                    ElseIf TypeOf vbEventExpression Is IdentifierNameSyntax Then
+                        vbEventExpression = Factory.GenericName(DirectCast(vbEventExpression, IdentifierNameSyntax).Identifier, typeArguments).WithTriviaFrom(vbEventExpression)
+                    End If
                 End If
                 Dim hoistedName As String = Me.GetHoistedNameForCall(calledSymbol)
                 If hoistedName IsNot Nothing Then
@@ -3326,7 +3353,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             If leftNodeTypeInfo.Type Is Nothing OrElse leftNodeTypeInfo.Type.IsErrorType Then
                                 Return NothingExpression
                             End If
-                            Dim type As TypeSyntax = If(leftNodeTypeInfo.Type.IsTupleType, leftNodeTypeInfo.Type.ToString.ConvertCsStringToName, If(TypeOf leftNodeTypeInfo.Type Is INamedTypeSymbol AndAlso leftNodeTypeInfo.Type.ContainingType IsNot Nothing, leftNodeTypeInfo.Type.ConvertToType.WithoutTrivia, ConvertToType(leftNodeTypeInfo.Type.Name)))
+                            Dim type As TypeSyntax = If(leftNodeTypeInfo.Type.IsTupleType, leftNodeTypeInfo.Type.ToString.ConvertCsStringToName, If(TypeOf leftNodeTypeInfo.Type Is INamedTypeSymbol AndAlso (leftNodeTypeInfo.Type.ContainingType IsNot Nothing OrElse DirectCast(leftNodeTypeInfo.Type, INamedTypeSymbol).IsGenericType), leftNodeTypeInfo.Type.ConvertToType.WithoutTrivia, ConvertToType(leftNodeTypeInfo.Type.Name)))
                             Return Factory.CTypeExpression(
                                                       NothingExpression,
                                                       type
@@ -3405,7 +3432,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                               TypeOf node.Parent Is CSS.ArrowExpressionClauseSyntax OrElse TypeOf node.Parent Is CSS.ConditionalExpressionSyntax)
                 If (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse assignedMethodGroup OrElse usedAsDelegate) AndAlso TypeOf converted Is ExpressionSyntax AndAlso
                    IsMethodGroupSymbol(_semanticModel.GetSymbolInfo(node)) Then
-                    Return Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
+                    Dim addressOfMethod As ExpressionSyntax = Factory.AddressOfExpression(DirectCast(converted, ExpressionSyntax).WithoutTrivia).WithConvertedTriviaFrom(node)
+                    ' overloads that take delegates of other kinds (a Comparison and a comparer with in parameters) are both fine to VB, the delegate that C# chose is named
+                    Dim argumentOf As CSS.ArgumentSyntax = TryCast(node.Parent, CSS.ArgumentSyntax)
+                    Dim calledOverload As IMethodSymbol = If(TypeOf argumentOf?.Parent?.Parent Is CSS.InvocationExpressionSyntax, TryCast(_semanticModel.GetSymbolInfo(argumentOf.Parent.Parent).Symbol, IMethodSymbol), Nothing)
+                    ' a generic method can't work out its type arguments from the address of a method
+                    Dim inferredFromGroup As Boolean = calledOverload IsNot Nothing AndAlso calledOverload.IsGenericMethod AndAlso calledOverload.ContainingNamespace IsNot Nothing AndAlso Not calledOverload.ContainingNamespace.ToDisplayString().StartsWith("System", StringComparison.Ordinal) AndAlso usedType IsNot Nothing AndAlso usedType.TypeKind = TypeKind.Delegate AndAlso
+                                                       calledOverload.OriginalDefinition.Parameters.Any(Function(p As IParameterSymbol) p.Type.TypeKind = TypeKind.Delegate AndAlso DirectCast(p.Type, INamedTypeSymbol).TypeArguments.Any(Function(ta As ITypeSymbol) ta.TypeKind = TypeKind.TypeParameter))
+                    If inferredFromGroup OrElse (calledOverload IsNot Nothing AndAlso usedType IsNot Nothing AndAlso usedType.TypeKind = TypeKind.Delegate AndAlso usedType.ContainingNamespace IsNot Nothing AndAlso Not usedType.ContainingNamespace.ToDisplayString().StartsWith("System", StringComparison.Ordinal) AndAlso calledOverload.ContainingType IsNot Nothing AndAlso
+                       calledOverload.ContainingType.GetMembers(calledOverload.Name).OfType(Of IMethodSymbol).Count(Function(o As IMethodSymbol) o.Parameters.Length = calledOverload.Parameters.Length AndAlso o.Parameters.Any(Function(p As IParameterSymbol) p.Type.TypeKind = TypeKind.Delegate)) > 1) Then
+                        Return Factory.ParseExpression($"New {usedType.ConvertToType.WithoutTrivia}(AddressOf {DirectCast(converted, ExpressionSyntax).WithoutTrivia})").WithConvertedTriviaFrom(node)
+                    End If
+                    Return addressOfMethod
                 End If
                 Return converted
             End Function

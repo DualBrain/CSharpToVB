@@ -330,6 +330,10 @@ Public Module VisualBasicSyntaxFactory
 #Region "Factories"
 
     Friend Function FactoryAscW(chr As ExpressionSyntax) As ExpressionSyntax
+        If chr.IsKind(SyntaxKind.NumericLiteralExpression) Then
+            ' a control character that was already written as its number
+            Return chr
+        End If
         Dim argumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(Factory.SimpleArgument(chr)))
         Return Factory.InvocationExpression(AscwName, argumentList)
     End Function

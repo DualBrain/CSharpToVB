@@ -870,6 +870,7 @@ class C {
 }"
             Dim converted As String = ConvertAsProject(code)
             Assert.DoesNotContain("ControlChars", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("AscW(10)", converted, StringComparison.Ordinal)
             Assert.Contains("AscW(", ConvertAsProject("class B { static int M(char c) { return c - 'a'; } }"), StringComparison.Ordinal)
             Assert.Contains("ControlChars", ConvertAsProject(code, RewriterOptions.ControlCharsAsChrW), StringComparison.Ordinal)
         End Sub
@@ -881,11 +882,14 @@ using System.Buffers;
 class A {
     static string M(string s) => string.Create(s.Length, s, (dest, state) => state.AsSpan().CopyTo(dest));
     static SpanAction<char, string> D = new SpanAction<char, string>(F);
+    static SpanAction<char, string> E = new(F);
+    static string G(string s) => string.Create(s.Length, s, F);
     static void F(Span<char> d, string s) { }
 }"
             Dim converted As String = ConvertAsProject(code)
             Assert.Contains("CreateString(", converted, StringComparison.Ordinal)
             Assert.Contains("SpanCompatAction(Of Char, String)", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Buffers.SpanAction", converted, StringComparison.Ordinal)
             Dim off As String = ConvertAsProject(code, RewriterOptions.SpanShim)
             Assert.DoesNotContain("CreateString(", off, StringComparison.Ordinal)
             Assert.DoesNotContain("SpanCompatAction", off, StringComparison.Ordinal)
@@ -974,6 +978,141 @@ class T {
 }")
             Assert.Contains("Dim A1 ", converted, StringComparison.Ordinal)
             Assert.Contains("Return A1(a)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub TypeNamedLikeAMemberIsQualified()
+            Dim converted As String = Convert("namespace N { public class Ns { public static int AS3 = 1; } }
+namespace M {
+using N;
+public class A {
+    public int ns() { return 0; }
+    public int Use() { return Ns.AS3; }
+}}")
+            Assert.Contains("Global.N.Ns.AS3", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalNamedLikeAKeywordAndAMemberHasOneNameAsAnArgument()
+            Dim converted As String = Convert("class NS { }
+class A {
+    public NS @namespace() => null;
+    void F(NS n) { }
+    public void M() {
+        var nameSpace = @namespace();
+        F(nameSpace);
+    }
+}")
+            Assert.Contains("F(nameSpace1)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub AsToAnotherInstanceOfAGenericTypeGoesThroughObject()
+            Dim converted As String = Convert("class V<T> {
+    public static V<T> From<U>(V<U> other) {
+        V<T> same = other as V<T>;
+        return same;
+    }
+}")
+            Assert.Contains("TryCast(CObj(other), V(Of T))", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub DefaultOfAGenericTypeInAConditionalKeepsItsArguments()
+            Dim converted As String = Convert("using System.Collections.Generic;
+class T {
+    List<int> M(bool b, List<int> x) { return b ? x : default; }
+}")
+            Assert.Matches("CType\(Nothing, [A-Za-z.]*List\(Of Integer\)\)", converted)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodGroupForOverloadsOfDelegatesNamesItsDelegate()
+            Dim converted As String = Convert("using System;
+delegate int ByIn(in int a, in int b);
+class U {
+    public static void Sort(int[] a, Comparison<int> c) { }
+    public static void Sort(int[] a, ByIn c) { }
+}
+class T {
+    int Cmp(in int a, in int b) => a - b;
+    void M(int[] a) { U.Sort(a, this.Cmp); }
+}")
+            Assert.Contains("New ByIn(AddressOf Me.Cmp)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodGroupForAGenericMethodNamesItsDelegate()
+            Dim converted As String = Convert("delegate int ByIn<T>(in T a, in T b);
+class U { public static void Perm<T>(T[] a, ByIn<T> c) { } }
+class T {
+    int Cmp(in int a, in int b) => a - b;
+    void M(int[] a) { U.Perm(a, this.Cmp); }
+}")
+            Assert.Contains("New ByIn(Of Integer)(AddressOf Me.Cmp)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ArrayGivenForASpanOfTHasItsTypeArgumentWritten()
+            Dim code As String = "using System;
+class T {
+    static bool Check<E>(ReadOnlySpan<E> keys) => keys.Length > 0;
+    static bool M(double[] a) => Check(a);
+}"
+            Assert.Contains("Check(Of Double)(a)", ConvertAsProject(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("Check(Of Double)", ConvertAsProject(code, RewriterOptions.SpanShim), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LambdaForOverloadsOfDelegatesNamesItsDelegate()
+            Dim converted As String = Convert("using System;
+delegate int ByIn<T>(in T a, in T b);
+class U {
+    public static void Sort<T>(T[] a, Comparison<T> c) { }
+    public static void Sort<T>(T[] a, ByIn<T> c) { }
+}
+class T {
+    void M(int[] a) { U.Sort(a, (x, y) => x - y); }
+}")
+            Assert.Contains("New Comparison(Of Integer)(Function(", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ExtensionOnAnArrayTakingASpanOfTHasNoTypeArguments()
+            Dim converted As String = ConvertAsProject("using System;
+class T {
+    void M(byte[] a, Span<byte> s) { a.CopyTo(s); }
+}")
+            Assert.DoesNotContain("CopyTo(Of", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub NamedDelegateOfALambdaKeepsTheSpacesOfItsBody()
+            Dim converted As String = Convert("using System;
+class U {
+    public static void Throws(Action a) { }
+    public static void Throws(Func<object> a) { }
+}
+class T {
+    void M() { U.Throws(() => new T()); U.Throws(() => { M(); }); }
+}")
+            Assert.DoesNotContain("ReturnNew", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Returnarray", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LocalFunctionWithOutParameterIsAMethodWhenTheMethodAssignsWhatItReads()
+            Dim code As String = "class T {
+    int M(string s) {
+        if (s == null) s = ""x"";
+        Run(1, out int r);
+        return r;
+        void Run(int a, out int r) { r = s.Length + a; }
+    }
+}"
+            Dim converted As String = Convert(code)
+            Assert.DoesNotContain("Local function was replaced with Lambda", converted, StringComparison.Ordinal)
+            Assert.Contains("Run(1, r, s)", converted.Replace("ByRef ", "").Replace("out ", ""), StringComparison.OrdinalIgnoreCase)
         End Sub
 
         <Fact>

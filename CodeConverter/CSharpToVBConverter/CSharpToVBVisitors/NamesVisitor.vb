@@ -242,6 +242,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim [addressOf] As VBS.UnaryExpressionSyntax = Factory.AddressOfExpression(AddressOfKeyword.WithTrailingTrivia(SpaceTrivia), name)
                     Dim formalParameterTypeOrNull As VB.VisualBasicSyntaxNode = Me.GetFormalParameterTypeOrNull(originalName)
 
+                    If formalParameterTypeOrNull IsNot Nothing AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso formalParameterTypeOrNull.ToString().Contains("Buffers.SpanAction(", StringComparison.Ordinal) Then
+                        ' the delegate of the framework takes the span of the framework, the span file has its own
+                        Dim formalText As String = formalParameterTypeOrNull.ToString()
+                        formalParameterTypeOrNull = Factory.ParseTypeName("SpanCompatAction" & formalText.Substring(formalText.IndexOf("Buffers.SpanAction(", StringComparison.Ordinal) + "Buffers.SpanAction".Length))
+                    End If
                     If formalParameterTypeOrNull IsNot Nothing Then
                         Return Factory.ObjectCreationExpression(CType(formalParameterTypeOrNull, VBS.TypeSyntax)) _
                                     .WithArgumentList(CreateArgList([addressOf]))
@@ -1137,7 +1142,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If importedStatic IsNot Nothing Then
                     Return Factory.ParseExpression($"{importedStatic}.{Me.ConvertIdentifierName(node).WithoutTrivia.ToString}").WithConvertedTriviaFrom(node)
                 End If
-                Dim hiddenType As String = Me.GetTypeHiddenByImportedNamespace(node)
+                Dim hiddenType As String = If(Me.GetTypeHiddenByImportedNamespace(node), Me.GetTypeHiddenByMember(node))
                 If hiddenType IsNot Nothing Then
                     Return Factory.ParseTypeName(hiddenType).WithConvertedTriviaFrom(node)
                 End If
@@ -1152,6 +1157,28 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' A type that is written by its simple name where a namespace that is imported has a namespace of that name, which VB finds first
             ''' (Console beside Microsoft.Extensions.Logging.Console). Gives the fully qualified name to write in that case.
             ''' </summary>
+            ''' <summary>
+            ''' A type that is the receiver of a member access, where a member of the enclosing types has the name in another case: VB reads the name as the member.
+            ''' Gives the fully qualified name in that case.
+            ''' </summary>
+            Private Function GetTypeHiddenByMember(node As CSS.IdentifierNameSyntax) As String
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse Not (TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.MemberAccessExpressionSyntax).Expression Is node) Then
+                    Return Nothing
+                End If
+                Dim type As INamedTypeSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, INamedTypeSymbol)
+                If type Is Nothing OrElse type.ContainingType IsNot Nothing OrElse type.ContainingNamespace Is Nothing OrElse type.ContainingNamespace.IsGlobalNamespace OrElse type.IsGenericType Then
+                    Return Nothing
+                End If
+                Dim current As INamedTypeSymbol = _semanticModel.GetEnclosingSymbol(node.SpanStart)?.ContainingType
+                While current IsNot Nothing
+                    If current.GetMembers().Any(Function(m As ISymbol) m.Kind <> SymbolKind.NamedType AndAlso Not m.IsImplicitlyDeclared AndAlso String.Equals(m.Name, type.Name, StringComparison.OrdinalIgnoreCase)) Then
+                        Return $"Global.{type.ContainingNamespace.ToDisplayString()}.{MakeVbSafeName(type.Name)}"
+                    End If
+                    current = current.BaseType
+                End While
+                Return Nothing
+            End Function
+
             Private Function GetTypeHiddenByImportedNamespace(node As CSS.IdentifierNameSyntax) As String
                 If node.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse node.Ancestors().OfType(Of CSS.UsingDirectiveSyntax).Any OrElse
                    (TypeOf node.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(node.Parent, CSS.MemberAccessExpressionSyntax).Name Is node) Then
@@ -1307,7 +1334,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     Dim argument As CSS.ArgumentSyntax = TryCast(originalNameParent, CSS.ArgumentSyntax)
                     If argument IsNot Nothing Then
-                        If VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(node.Identifier.ValueText)) Then
+                        Dim argumentSymbolKind As SymbolKind = If(node.SyntaxTree Is _semanticModel.SyntaxTree, If(_semanticModel.GetSymbolInfo(node).Symbol?.Kind, SymbolKind.ErrorType), SymbolKind.ErrorType)
+                        ' a local or parameter has the name that was made for its declaration
+                        If VB.SyntaxFacts.IsKeywordKind(VB.SyntaxFacts.GetKeywordKind(node.Identifier.ValueText)) AndAlso argumentSymbolKind <> SymbolKind.Local AndAlso argumentSymbolKind <> SymbolKind.Parameter Then
                             Return Factory.ParseName(MakeVbSafeName(node.Identifier.ValueText))
                         End If
                         Dim identifierName As CSS.IdentifierNameSyntax = TryCast(argument.Expression, CSS.IdentifierNameSyntax)

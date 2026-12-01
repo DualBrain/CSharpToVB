@@ -327,6 +327,14 @@ Public Structure ReadOnlySpan(Of T)
         Return New ReadOnlySpan(Of T)(segment.Array, segment.Offset, segment.Count)
     End Operator
 
+    ''' <summary>A string is a ReadOnlySpan(Of Char) to C#.</summary>
+    Public Shared Widening Operator CType(text As String) As ReadOnlySpan(Of T)
+        If text Is Nothing Then
+            Return New ReadOnlySpan(Of T)()
+        End If
+        Return New ReadOnlySpan(Of T)(DirectCast(CObj(text.ToCharArray()), T()))
+    End Operator
+
     Public Shared Operator =(left As ReadOnlySpan(Of T), right As ReadOnlySpan(Of T)) As Boolean
         Return left._length = right._length AndAlso left._start = right._start AndAlso ReferenceEquals(left._array, right._array)
     End Operator

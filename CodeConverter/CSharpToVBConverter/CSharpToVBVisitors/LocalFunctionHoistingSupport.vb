@@ -260,7 +260,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return Nothing
                     End If
                     ' a value that can change would be read when the function is called instead of when it runs
-                    If Me.IsAssignedIn(member, captured) Then
+                    If Me.IsAssignedIn(member, captured, node) Then
                         Return Nothing
                     End If
                     Dim use As CSS.IdentifierNameSyntax = node.DescendantNodes().OfType(Of CSS.IdentifierNameSyntax).Where(Function(i As CSS.IdentifierNameSyntax) Not TypeOf i.Parent Is CSS.NameColonSyntax).FirstOrDefault(
@@ -285,11 +285,16 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' <summary>
             ''' True when the variable is given a value anywhere in the member after it was declared
             ''' </summary>
-            Private Function IsAssignedIn(member As CSS.MemberDeclarationSyntax, variable As ISymbol) As Boolean
+            Private Function IsAssignedIn(member As CSS.MemberDeclarationSyntax, variable As ISymbol, localFunction As CSS.LocalFunctionStatementSyntax) As Boolean
                 Dim refersToVariable As Func(Of Microsoft.CodeAnalysis.SyntaxNode, Boolean) =
                     Function(target As Microsoft.CodeAnalysis.SyntaxNode) target.DescendantNodesAndSelf().OfType(Of CSS.IdentifierNameSyntax).Any(
                         Function(i As CSS.IdentifierNameSyntax) SymbolEqualityComparer.Default.Equals(_semanticModel.GetSymbolInfo(i).Symbol, variable))
                 For Each descendant As Microsoft.CodeAnalysis.SyntaxNode In member.DescendantNodes()
+                    ' the value is passed by every call, so it can only differ from the one the function would read when the function or a lambda that
+                    ' may run during it gives the variable a value, an assignment of the method itself is done before or after the call
+                    If Not localFunction.Span.Contains(descendant.Span) AndAlso Not descendant.Ancestors().Any(Function(a As Microsoft.CodeAnalysis.SyntaxNode) TypeOf a Is CSS.AnonymousFunctionExpressionSyntax OrElse (TypeOf a Is CSS.LocalFunctionStatementSyntax AndAlso a IsNot localFunction)) Then
+                        Continue For
+                    End If
                     Select Case True
                         Case TypeOf descendant Is CSS.AssignmentExpressionSyntax
                             If refersToVariable(DirectCast(descendant, CSS.AssignmentExpressionSyntax).Left) Then

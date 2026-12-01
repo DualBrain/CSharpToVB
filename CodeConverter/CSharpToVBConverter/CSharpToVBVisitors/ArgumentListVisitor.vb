@@ -90,6 +90,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim visualBasicSyntaxNode As VB.VisualBasicSyntaxNode = csExpression.Accept(Me)
                         If TypeOf visualBasicSyntaxNode Is VBS.LambdaExpressionSyntax Then
                             argumentWithTrivia = DirectCast(visualBasicSyntaxNode, VBS.ExpressionSyntax)
+                            ' overloads that take other delegates (a Comparison and a comparer with in parameters) both fit a lambda in VB, the delegate that C# chose is named
+                            Dim lambdaType As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).ConvertedType
+                            Dim lambdaCall As IMethodSymbol = If(TypeOf node.Parent?.Parent Is CSS.InvocationExpressionSyntax, TryCast(_semanticModel.GetSymbolInfo(node.Parent.Parent).Symbol, IMethodSymbol), Nothing)
+                            If lambdaCall IsNot Nothing AndAlso lambdaType IsNot Nothing AndAlso lambdaType.TypeKind = TypeKind.Delegate AndAlso lambdaCall.ContainingType IsNot Nothing AndAlso
+                               lambdaCall.ContainingType.GetMembers(lambdaCall.Name).OfType(Of IMethodSymbol).Any(Function(o As IMethodSymbol) Not SymbolEqualityComparer.Default.Equals(o, lambdaCall.OriginalDefinition) AndAlso o.Parameters.Length = lambdaCall.Parameters.Length AndAlso
+                                    o.Parameters.Zip(lambdaCall.OriginalDefinition.Parameters, Function(a As IParameterSymbol, b As IParameterSymbol) a.Type.TypeKind = TypeKind.Delegate AndAlso b.Type.TypeKind = TypeKind.Delegate AndAlso Not SymbolEqualityComparer.Default.Equals(a.Type.OriginalDefinition, b.Type.OriginalDefinition)).Any(Function(differs As Boolean) differs)) AndAlso
+                               lambdaCall.ContainingType.GetMembers(lambdaCall.Name).OfType(Of IMethodSymbol).Count() > 1 Then
+                                argumentWithTrivia = Factory.ObjectCreationExpression(Factory.ParseTypeName(lambdaType.ConvertToType.WithoutTrivia.ToString)).WithArgumentList(Factory.ArgumentList(Factory.SingletonSeparatedList(Of VBS.ArgumentSyntax)(Factory.SimpleArgument(argumentWithTrivia.WithoutTrivia)))).WithTriviaFrom(argumentWithTrivia)
+                            End If
                         Else
                             argumentWithTrivia = DirectCast(visualBasicSyntaxNode.AdjustNodeTrivia(separatorFollows:=True), VBS.ExpressionSyntax)
                         End If

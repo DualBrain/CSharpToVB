@@ -569,6 +569,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return NothingExpression
                     End If
                     createdType = createdTypeSymbol.ConvertToType()
+                    If _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim) AndAlso TypeOf createdTypeSymbol Is INamedTypeSymbol AndAlso
+                       createdTypeSymbol.OriginalDefinition.ToString().Equals("System.Buffers.SpanAction<T, TArg>", StringComparison.Ordinal) Then
+                        createdType = Factory.ParseTypeName($"SpanCompatAction(Of {DirectCast(createdTypeSymbol, INamedTypeSymbol).TypeArguments(0).ConvertToType}, {DirectCast(createdTypeSymbol, INamedTypeSymbol).TypeArguments(1).ConvertToType})")
+                    End If
                 End If
                 If TypeOf vbSyntaxNode Is VBS.ObjectCreationExpressionSyntax Then
                     Dim initializer As VBS.ObjectCreationInitializerSyntax = CType(vbSyntaxNode, VBS.ObjectCreationInitializerSyntax)
