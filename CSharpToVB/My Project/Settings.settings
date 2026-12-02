@@ -119,6 +119,15 @@
     <Setting Name="FrameworkUpgrade" Type="System.String" Scope="User">
       <Value Profile="(Default)">Keep</Value>
     </Setting>
+    <Setting Name="FrameworkUpgradeTarget" Type="System.String" Scope="User">
+      <Value Profile="(Default)">net10.0</Value>
+    </Setting>
+    <Setting Name="NetFrameworkUpgrade" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Keep</Value>
+    </Setting>
+    <Setting Name="NetFrameworkUpgradeTarget" Type="System.String" Scope="User">
+      <Value Profile="(Default)">net48</Value>
+    </Setting>
     <Setting Name="OpenTargetWith" Type="System.String" Scope="User">
       <Value Profile="(Default)">Explorer</Value>
     </Setting>

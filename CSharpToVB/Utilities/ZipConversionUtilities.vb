@@ -111,6 +111,24 @@ Public Module ZipConversionUtilities
     End Function
 
     ''' <summary>
+    ''' The items of a shared project (.projitems) list the C# files that the projects that import it compile. The files are Visual Basic now, so an item
+    ''' whose C# file was converted names the Visual Basic file.
+    ''' </summary>
+    Friend Sub PointSharedItemsAtConvertedFiles(itemsFile As String)
+        Dim folder As String = System.IO.Path.GetDirectoryName(itemsFile)
+        Dim text As String = IO.File.ReadAllText(itemsFile)
+        Dim exists As Func(Of String, Boolean) =
+            Function(csFile As String) IO.File.Exists(System.IO.Path.ChangeExtension(System.IO.Path.Combine(folder, csFile.Replace("$(MSBuildThisFileDirectory)", "", StringComparison.OrdinalIgnoreCase).Replace("/"c, System.IO.Path.DirectorySeparatorChar).Replace("\"c, System.IO.Path.DirectorySeparatorChar)), ".vb"))
+        Dim changed As String = System.Text.RegularExpressions.Regex.Replace(text, "(<Compile\s+Include="")([^""]+?)\.cs("")",
+            Function(m As System.Text.RegularExpressions.Match) If(exists(m.Groups(2).Value & ".cs"), m.Groups(1).Value & m.Groups(2).Value & ".vb" & m.Groups(3).Value, m.Value),
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        changed = System.Text.RegularExpressions.Regex.Replace(changed, "(<DependentUpon>)([^<]+?)\.cs(</DependentUpon>)", "$1$2.vb$3", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        If Not String.Equals(changed, text, StringComparison.Ordinal) Then
+            IO.File.WriteAllText(itemsFile, changed, New System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier:=text.Length > 0 AndAlso text(0) = ChrW(&HFEFF)))
+        End If
+    End Sub
+
+    ''' <summary>
     ''' Copies everything the conversion left behind (documents, images, resources, props files...) so that the result
     ''' is the whole of the zip. C# files and projects are only there when they were converted.
     ''' </summary>
@@ -135,6 +153,9 @@ Public Module ZipConversionUtilities
             End If
             Try
                 CopyFileShared(file, target, overwrite:=False)
+                If extension.Equals(".projitems", StringComparison.OrdinalIgnoreCase) AndAlso CurrentRewriters().IsEnabled(RewriterOptions.SharedProjectItems) Then
+                    PointSharedItemsAtConvertedFiles(target)
+                End If
                 copied += 1
                 If tally IsNot Nothing Then
                     Dim key As String = If(extension.Length = 0, "(no extension)", extension.ToLowerInvariant())

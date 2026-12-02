@@ -561,6 +561,13 @@ class D : B { int layout; int other2; }"
         End Sub
 
         <Fact>
+        Public Shared Sub BaseGetHashCodeInAStructureUsesTheFields()
+            Dim converted As String = Convert("public struct P { public double X; public double Y; public override int GetHashCode() { return base.GetHashCode(); } }")
+            Assert.DoesNotContain("MyBase", converted, StringComparison.Ordinal)
+            Assert.Contains("[X].GetHashCode() Xor Me.[Y].GetHashCode()", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub LocalFunctionWithParamsIsAMethod()
             Dim converted As String = Convert("using System;
 public class C {

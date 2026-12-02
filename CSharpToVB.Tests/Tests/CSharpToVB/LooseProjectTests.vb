@@ -60,6 +60,30 @@ set ""CSC=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\csc.exe""
             End Try
         End Sub
 
+
+        <Fact>
+        Public Shared Sub SharedProjectItemsNameTheConvertedFiles()
+            Dim folder As String = Path.Combine(Path.GetTempPath(), "SharedItems" & Guid.NewGuid().ToString("N"))
+            Directory.CreateDirectory(folder)
+            Try
+                File.WriteAllText(Path.Combine(folder, "A.vb"), "")
+                File.WriteAllText(Path.Combine(folder, "Lib.projitems"), "<Project>
+  <ItemGroup>
+    <Compile Include=""$(MSBuildThisFileDirectory)A.cs"" />
+    <Compile Include=""$(MSBuildThisFileDirectory)Missing.cs"" />
+    <Compile Include=""$(MSBuildThisFileDirectory)A.Designer.cs""><DependentUpon>A.cs</DependentUpon></Compile>
+  </ItemGroup>
+</Project>")
+                ZipConversionUtilities.PointSharedItemsAtConvertedFiles(Path.Combine(folder, "Lib.projitems"))
+                Dim result As String = File.ReadAllText(Path.Combine(folder, "Lib.projitems"))
+                Assert.Contains("$(MSBuildThisFileDirectory)A.vb", result, StringComparison.Ordinal)
+                Assert.Contains("Missing.cs", result, StringComparison.Ordinal)
+                Assert.Contains("<DependentUpon>A.vb</DependentUpon>", result, StringComparison.Ordinal)
+            Finally
+                Directory.Delete(folder, recursive:=True)
+            End Try
+        End Sub
+
     End Class
 
 End Namespace

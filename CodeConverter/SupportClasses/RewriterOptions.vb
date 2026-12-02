@@ -63,6 +63,8 @@ Public NotInheritable Class RewriterOptions
     Public Const ChainedPropertyAssignment As String = "ChainedPropertyAssignment"
     Public Const FieldNamedLikeInheritedMember As String = "FieldNamedLikeInheritedMember"
     Public Const LooseFilesProject As String = "LooseFilesProject"
+    Public Const SharedProjectItems As String = "SharedProjectItems"
+    Public Const BaseHashCodeInStructure As String = "BaseHashCodeInStructure"
     Public Const SourceGenerators As String = "SourceGenerators"
     Public Const ReferencedProjectSources As String = "ReferencedProjectSources"
 
@@ -148,6 +150,10 @@ Public NotInheritable Class RewriterOptions
                          "A field that only differs by case from a member of its base class (layout and Layout) is declared Shadows, as VB ignores case and warns that it hides the member."),
         New RewriterInfo(LooseFilesProject, "Infer a .vbproj from a csc build script",
                          "A script that gives the C# files to csc gets a Visual Basic project file next to it that compiles the converted files, and the script is written for vbc."),
+        New RewriterInfo(SharedProjectItems, "Shared project items name the Visual Basic files",
+                         "The .projitems file of a shared project lists the C# files that the projects importing it compile; the items of the files that were converted name the .vb files."),
+        New RewriterInfo(BaseHashCodeInStructure, "base.GetHashCode() in a structure",
+                         "MyBase is not valid in a Visual Basic structure; base.GetHashCode() in a structure is written as the hashes of the instance fields combined with Xor."),
         New RewriterInfo(SourceGenerators, "Run source generators (projects)",
                          "The source generators of a project are run and what they write is converted to VB."),
         New RewriterInfo(ReferencedProjectSources, "Sources of referenced projects (projects)",

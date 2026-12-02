@@ -148,11 +148,18 @@ Public Module DirectiveVariantSupport
                 End If
             Next
             Dim merged As New List(Of String)(primaryLines)
-            Dim missingImports As New List(Of String)
+            ' an Import that a branch needs is only needed where the branch is compiled: the Import is put in an #If of the condition of the branch, as
+            ' the other branch may import a namespace with the same type names (System.Drawing and Eto.Drawing both have Color)
+            Dim missingImports As New List(Of (Condition As String, Line As String))
             For Each replacement As (Start As Integer, [End] As Integer, Lines As List(Of String)) In accepted
                 Dim branchImports As List(Of String) = Nothing
                 If importsOfBranch.TryGetValue(replacement.Lines, branchImports) Then
-                    missingImports.AddRange(branchImports.Where(Function(l As String) Not primaryLines.Contains(l) AndAlso Not missingImports.Contains(l)))
+                    Dim condition As String = ConditionOfBranch(primaryLines, primaryGroups, replacement.Start)
+                    For Each branchImport As String In branchImports
+                        If Not primaryLines.Contains(branchImport) AndAlso Not missingImports.Any(Function(m As (Condition As String, Line As String)) m.Line = branchImport AndAlso m.Condition = condition) Then
+                            missingImports.Add((condition, branchImport))
+                        End If
+                    Next
                 End If
             Next
             For Each replacement As (Start As Integer, [End] As Integer, Lines As List(Of String)) In accepted.OrderByDescending(Function(r As (Start As Integer, [End] As Integer, Lines As List(Of String))) r.Start)
@@ -160,7 +167,7 @@ Public Module DirectiveVariantSupport
                 merged.InsertRange(replacement.Start, replacement.Lines)
             Next
             ' an Import that the branch has itself (inside its #If) is not added again
-            missingImports.RemoveAll(Function(l As String) merged.Contains(l))
+            missingImports.RemoveAll(Function(m As (Condition As String, Line As String)) merged.Contains(m.Line))
             If missingImports.Count > 0 Then
                 ' after the last Option or Imports line at the top
                 Dim insertAt As Integer = 0
@@ -171,7 +178,17 @@ Public Module DirectiveVariantSupport
                         Exit For
                     End If
                 Next
-                merged.InsertRange(insertAt, missingImports)
+                Dim importLines As New List(Of String)
+                For Each group In missingImports.GroupBy(Function(m As (Condition As String, Line As String)) m.Condition)
+                    If group.Key IsNot Nothing Then
+                        importLines.Add("#If " & group.Key & " Then")
+                    End If
+                    importLines.AddRange(group.Select(Function(m As (Condition As String, Line As String)) m.Line))
+                    If group.Key IsNot Nothing Then
+                        importLines.Add("#End If")
+                    End If
+                Next
+                merged.InsertRange(insertAt, importLines)
             End If
             result.ConvertedCode = String.Join(vbCrLf, merged)
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
@@ -277,6 +294,46 @@ Public Module DirectiveVariantSupport
 
     Private Function SplitLines(code As String) As List(Of String)
         Return code.Replace(vbCrLf, vbLf, StringComparison.Ordinal).Split(vbLf(0)).ToList()
+    End Function
+
+    ''' <summary>
+    ''' The condition under which the branch that starts at a line is compiled, Nothing when it can't be written (an #ElseIf, or a group with more
+    ''' than two branches): the #If of the group as it is, or its negation for the #Else.
+    ''' </summary>
+    Private Function ConditionOfBranch(lines As List(Of String), groups As List(Of DirectiveGroup), branchStart As Integer) As String
+        Dim group As DirectiveGroup = groups.FirstOrDefault(Function(g As DirectiveGroup) g.Directives.Contains(branchStart - 1))
+        If group Is Nothing Then
+            Return Nothing
+        End If
+        Dim ifCondition As String = ConditionText(lines(group.Directives(0)), "#If")
+        If ifCondition Is Nothing Then
+            Return Nothing
+        End If
+        Dim directive As String = lines(branchStart - 1).TrimStart()
+        If directive.StartsWith("#If", StringComparison.OrdinalIgnoreCase) Then
+            Return ifCondition
+        End If
+        If directive.StartsWith("#Else", StringComparison.OrdinalIgnoreCase) AndAlso Not directive.StartsWith("#ElseIf", StringComparison.OrdinalIgnoreCase) AndAlso group.Directives.Count = 3 Then
+            Return "Not (" & ifCondition & ")"
+        End If
+        Return Nothing
+    End Function
+
+    Private Function ConditionText(directiveLine As String, keyword As String) As String
+        Dim text As String = directiveLine.Trim()
+        If Not text.StartsWith(keyword, StringComparison.OrdinalIgnoreCase) Then
+            Return Nothing
+        End If
+        text = text.Substring(keyword.Length)
+        Dim comment As Integer = text.IndexOf("'"c)
+        If comment >= 0 Then
+            text = text.Substring(0, comment)
+        End If
+        text = text.Trim()
+        If text.EndsWith(" Then", StringComparison.OrdinalIgnoreCase) Then
+            text = text.Substring(0, text.Length - 5).Trim()
+        End If
+        Return If(text.Length = 0, Nothing, text)
     End Function
 
     ''' <summary>

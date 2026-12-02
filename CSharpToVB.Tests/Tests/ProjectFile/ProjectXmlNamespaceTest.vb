@@ -40,6 +40,40 @@ Namespace Tests.ProjectFile
             End Try
         End Sub
 
+
+        <Fact>
+        Public Shared Sub AddedElementsAreIndentedLikeTheOnesThatWereThere()
+            Dim tempDirectory As String = Path.GetTempPath() & "Test" & Guid.NewGuid().ToString()
+            Dim sourceDirectory As String = Path.Combine(tempDirectory, "Source")
+            Dim destinationDirectory As String = Path.Combine(tempDirectory, "Source_vb")
+            Dim originalProjectFileName As String = sourceDirectory & Path.DirectorySeparatorChar & "Test.csproj"
+            Try
+                Directory.CreateDirectory(sourceDirectory)
+                Directory.CreateDirectory(destinationDirectory)
+                ' a blank line after <Project> is what the elements were added with before
+                File.WriteAllText(originalProjectFileName, "<Project Sdk=""Microsoft.NET.Sdk"">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net5</TargetFramework>
+  </PropertyGroup>
+
+</Project>")
+                ConvertProjectFile(originalProjectFileName, destinationDirectory, isProjectConversion:=True)
+                Dim lines As String() = File.ReadAllLines(Path.Combine(destinationDirectory, "Test.vbproj"))
+                Dim added As String() = lines.Where(Function(l As String) l.Contains("<Option", StringComparison.Ordinal) OrElse l.Contains("<RemoveIntegerChecks", StringComparison.Ordinal) OrElse l.Contains("<RootNamespace", StringComparison.Ordinal)).ToArray()
+                Assert.NotEmpty(added)
+                Assert.All(added, Sub(l As String) Assert.StartsWith("    <", l, StringComparison.Ordinal))
+                Dim groupStart As Integer = Array.FindIndex(lines, Function(x As String) x.Contains("<PropertyGroup>", StringComparison.Ordinal))
+                Dim groupEnd As Integer = Array.FindIndex(lines, Function(x As String) x.Contains("</PropertyGroup>", StringComparison.Ordinal))
+                Assert.DoesNotContain(lines.Skip(groupStart).Take(groupEnd - groupStart), Function(l As String) l.Trim().Length = 0)
+            Finally
+                If Directory.Exists(tempDirectory) Then
+                    Directory.Delete(tempDirectory, recursive:=True)
+                End If
+            End Try
+        End Sub
+
     End Class
 
 End Namespace

@@ -3000,7 +3000,42 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Factory.IdentifierName("field")
             End Function
 
+            ''' <summary>
+            ''' base.GetHashCode() in a structure is ValueType.GetHashCode, which VB can't call (MyBase is not valid in a structure, and a cast to ValueType
+            ''' would call the override again); the hash of the instance fields combined with Xor is a hash that agrees with Equals of the fields.
+            ''' </summary>
+            Private Function TryBaseHashCodeInStructure(node As CSS.InvocationExpressionSyntax) As VBS.ExpressionSyntax
+                If Not Me.IsRewriterOn(RewriterOptions.BaseHashCodeInStructure) Then
+                    Return Nothing
+                End If
+                Dim access As CSS.MemberAccessExpressionSyntax = TryCast(node.Expression, CSS.MemberAccessExpressionSyntax)
+                If access Is Nothing OrElse Not access.Expression.IsKind(CS.SyntaxKind.BaseExpression) OrElse Not String.Equals(access.Name.Identifier.ValueText, "GetHashCode", StringComparison.Ordinal) OrElse node.ArgumentList.Arguments.Count <> 0 Then
+                    Return Nothing
+                End If
+                Dim owner As CSS.StructDeclarationSyntax = node.GetAncestor(Of CSS.StructDeclarationSyntax)
+                If owner Is Nothing Then
+                    Return Nothing
+                End If
+                Dim names As New List(Of String)
+                For Each field As CSS.FieldDeclarationSyntax In owner.Members.OfType(Of CSS.FieldDeclarationSyntax)
+                    If field.Modifiers.Any(Function(m As SyntaxToken) m.IsKind(CS.SyntaxKind.StaticKeyword) OrElse m.IsKind(CS.SyntaxKind.ConstKeyword)) Then
+                        Continue For
+                    End If
+                    For Each variable As CSS.VariableDeclaratorSyntax In field.Declaration.Variables
+                        names.Add("[" & variable.Identifier.ValueText & "]")
+                    Next
+                Next
+                If names.Count = 0 Then
+                    Return Factory.ParseExpression("0")
+                End If
+                Return Factory.ParseExpression(String.Join(" Xor ", names.Select(Function(n As String) $"Me.{n}.GetHashCode()")))
+            End Function
+
             Public Overrides Function VisitInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
+                Dim structureHash As VBS.ExpressionSyntax = Me.TryBaseHashCodeInStructure(node)
+                If structureHash IsNot Nothing Then
+                    Return structureHash
+                End If
                 Dim converted As VB.VisualBasicSyntaxNode = Me.WithNativeIntegerConversion(node, Me.ConvertInvocationExpression(node))
                 Dim sameElements As VBS.ExpressionSyntax = Me.TryAreSameElements(node)
                 If sameElements IsNot Nothing Then

@@ -526,47 +526,40 @@ Public Module ConvertProjectFileUtilities
         If isDocument AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//RootNamespace") Is Nothing Then
             ' the namespaces of the C# files are complete, a root namespace (the name of the project, when there is none) would be put in front of them,
             ' and Global.Name, the resource names and the names of the types would no longer be those of the C# project
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.CreateElement("RootNamespace", xmlDoc.DocumentElement.NamespaceURI))
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), xmlDoc.CreateElement("RootNamespace", xmlDoc.DocumentElement.NamespaceURI))
         End If
         If isProjectConversion Then
             Dim newChild As XmlNode
             '<OptionCompare>Binary</OptionCompare>
             newChild = xmlDoc.CreateElement("OptionCompare", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Binary"))
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), newChild)
             '<OptionExplicit>Off</OptionExplicit>
             newChild = xmlDoc.CreateElement("OptionExplicit", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Off"))
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), newChild)
             '<OptionInfer>On</OptionInfer>
             newChild = xmlDoc.CreateElement("OptionInfer", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("On"))
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), newChild)
             ' C# does not check integer arithmetic unless the project says so, VB checks it unless it is told not to (an implicit conversion in an expression tree is a checked one too)
             Dim checkedNode As XmlNode = xmlDoc.SelectSingleNode("//CheckForOverflowUnderflow")
             If xmlDoc.SelectSingleNode("//RemoveIntegerChecks") Is Nothing AndAlso (checkedNode Is Nothing OrElse Not checkedNode.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)) Then
                 newChild = xmlDoc.CreateElement("RemoveIntegerChecks", xmlDoc.DocumentElement.NamespaceURI)
                 newChild.AppendChild(xmlDoc.CreateTextNode("true"))
-                xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
-                xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+                AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), newChild)
             End If
             '<OptionStrict>Off</OptionStrict>
             newChild = xmlDoc.CreateElement("OptionStrict", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Off"))
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), newChild)
         End If
         If isProjectConversion AndAlso rootNamespaceParentNodeIndex >= 0 AndAlso xmlDoc.SelectSingleNode("//UseWindowsForms") IsNot Nothing Then
             ' The designer hooks events up with AddHandler, which works, but the WinForms analyzers (WFO3011, WFO3012, and WFO1000 for a designable property) insist on
             ' WithEvents and Handles; CA1416 asks for the Windows platform attribute that GenerateAssemblyInfo=false does not write.
             Dim noWarn As XmlNode = xmlDoc.CreateElement("NoWarn", xmlDoc.DocumentElement.NamespaceURI)
             noWarn.AppendChild(xmlDoc.CreateTextNode("$(NoWarn);WFO1000;WFO3011;WFO3012;CA1416"))
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(noWarn)
-            xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            AppendIndented(xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex), noWarn)
         End If
         If isProjectConversion AndAlso isDocument AndAlso xmlDoc.DocumentElement.ChildNodes.Cast(Of XmlNode).Any(Function(g As XmlNode) g.Name = "PropertyGroup" AndAlso g.ChildNodes.Cast(Of XmlNode).Any(Function(p As XmlNode) p.Name.Equals("UseWPF", StringComparison.OrdinalIgnoreCase) AndAlso p.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase))) Then
             ' the SDK makes App.xaml the application definition of a C# project, of a Visual Basic project it is Application.xaml, without it no Main is generated
@@ -579,11 +572,19 @@ Public Module ConvertProjectFileUtilities
                 xmlDoc.DocumentElement.AppendChild(definitionGroup)
             End If
         End If
-        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
-            Dim newest As String = NewestInstalledFramework()
+        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+            Dim windowsBound As Boolean = xmlDoc.SelectNodes("//UseWPF | //UseWindowsForms").Cast(Of XmlNode).Any(Function(n As XmlNode) n.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)) OrElse
+                xmlDoc.SelectNodes("//PackageReference").Cast(Of XmlNode).Any(Function(n As XmlNode) System.Text.RegularExpressions.Regex.IsMatch(If(n.Attributes("Include")?.Value, ""), "\.(Wpf|WinForms|WindowsForms)(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             For Each frameworkNode As XmlNode In xmlDoc.SelectNodes("//TargetFramework | //TargetFrameworks")
                 If Not frameworkNode.InnerText.Contains("$", StringComparison.Ordinal) Then
-                    frameworkNode.InnerText = UpgradeFrameworkList(frameworkNode.InnerText, newest)
+                    Dim before As String = frameworkNode.InnerText
+                    Dim after As String = UpgradeFrameworksPerSettings(before)
+                    ' a project that uses WPF or Windows Forms (or a package of them, such as Eto.Platform.Wpf) only builds for a framework of Windows: net10.0-windows
+                    If windowsBound Then
+                        Dim kept As String() = before.Split(";"c).Select(Function(f As String) f.Trim()).ToArray()
+                        after = String.Join(";", after.Split(";"c).Select(Function(f As String) If(Not kept.Contains(f, StringComparer.OrdinalIgnoreCase) AndAlso System.Text.RegularExpressions.Regex.IsMatch(f, "^net\d+\.\d+$"), f & "-windows", f)))
+                    End If
+                    frameworkNode.InnerText = after
                 End If
             Next
         End If
@@ -592,5 +593,30 @@ Public Module ConvertProjectFileUtilities
         End If
         Return _projectsToBeAdded
     End Function
+
+    ''' <summary>
+    ''' Adds an element to the end of a group on a line of its own, indented like the elements that are there (the whitespace at the start of the file is not what the group uses).
+    ''' </summary>
+    Private Sub AppendIndented(group As XmlNode, element As XmlNode)
+        Dim document As XmlDocument = group.OwnerDocument
+        Dim childIndent As String = "    "
+        Dim firstElement As XmlNode = group.ChildNodes.Cast(Of XmlNode).FirstOrDefault(Function(n As XmlNode) n.NodeType = XmlNodeType.Element)
+        Dim before As XmlNode = firstElement?.PreviousSibling
+        If before IsNot Nothing AndAlso (before.NodeType = XmlNodeType.Whitespace OrElse before.NodeType = XmlNodeType.SignificantWhitespace) Then
+            childIndent = before.Value.Substring(before.Value.LastIndexOf(vbLf, StringComparison.Ordinal) + 1)
+        End If
+        Dim closing As String = vbCrLf & "  "
+        Dim groupBefore As XmlNode = group.PreviousSibling
+        If groupBefore IsNot Nothing AndAlso (groupBefore.NodeType = XmlNodeType.Whitespace OrElse groupBefore.NodeType = XmlNodeType.SignificantWhitespace) Then
+            closing = vbCrLf & groupBefore.Value.Substring(groupBefore.Value.LastIndexOf(vbLf, StringComparison.Ordinal) + 1)
+        End If
+        Dim last As XmlNode = group.LastChild
+        If last IsNot Nothing AndAlso (last.NodeType = XmlNodeType.Whitespace OrElse last.NodeType = XmlNodeType.SignificantWhitespace) Then
+            group.RemoveChild(last)
+        End If
+        group.AppendChild(document.CreateWhitespace(vbCrLf & childIndent))
+        group.AppendChild(element)
+        group.AppendChild(document.CreateWhitespace(closing))
+    End Sub
 
 End Module

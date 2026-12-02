@@ -986,9 +986,9 @@ Friend NotInheritable Class ConversionSummary
             End If
         End If
         Dim upgraded As String = Nothing
-        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
             Dim before As String = String.Join(";", all)
-            Dim after As String = UpgradeFrameworkList(before, NewestInstalledFramework())
+            Dim after As String = UpgradeFrameworksPerSettings(before)
             If Not after.Equals(before, StringComparison.OrdinalIgnoreCase) Then
                 upgraded = after
             End If

@@ -498,6 +498,42 @@ Namespace My
 
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("net10.0")>  _
+        Public Property FrameworkUpgradeTarget() As String
+            Get
+                Return CType(Me("FrameworkUpgradeTarget"),String)
+            End Get
+            Set
+                Me("FrameworkUpgradeTarget") = value
+            End Set
+        End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("Keep")>  _
+        Public Property NetFrameworkUpgrade() As String
+            Get
+                Return CType(Me("NetFrameworkUpgrade"),String)
+            End Get
+            Set
+                Me("NetFrameworkUpgrade") = value
+            End Set
+        End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("net48")>  _
+        Public Property NetFrameworkUpgradeTarget() As String
+            Get
+                Return CType(Me("NetFrameworkUpgradeTarget"),String)
+            End Get
+            Set
+                Me("NetFrameworkUpgradeTarget") = value
+            End Set
+        End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
          Global.System.Configuration.DefaultSettingValueAttribute("Explorer")>  _
         Public Property OpenTargetWith() As String
             Get

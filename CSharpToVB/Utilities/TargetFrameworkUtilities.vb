@@ -259,24 +259,80 @@ Friend Module TargetFrameworkUtilities
     End Function
 
     ''' <summary>
-    ''' Moves the .NET Core and .NET 5 and later entries of a target framework list to <paramref name="newest"/>, for
-    ''' example net6.0;netstandard2.1;netstandard2.0 becomes net10.0;netstandard2.1;netstandard2.0. .NET Standard and
-    ''' .NET Framework are left as they are, the project may be there for something that still needs them.
+    ''' Moves the .NET Core and .NET 5 and later entries of a target framework list up to <paramref name="newest"/>, for
+    ''' example net6.0;netstandard2.1;netstandard2.0 becomes net10.0;netstandard2.1;netstandard2.0, and the .NET Framework
+    ''' entries up to <paramref name="netFramework"/> (net472 becomes net48). An entry that is already as new, or newer,
+    ''' is left alone, nothing is moved down. A target that is empty leaves its kind of entries as they are. .NET Standard
+    ''' is left as it is, the project may be there for something that still needs it.
     ''' </summary>
-    Friend Function UpgradeFrameworkList(frameworks As String, newest As String) As String
+    Friend Function UpgradeFrameworkList(frameworks As String, newest As String, Optional netFramework As String = Nothing) As String
         Dim result As New List(Of String)
+        Dim newestVersion As Version = ModernVersion(newest)
+        Dim frameworkVersion As Integer = ClassicVersion(netFramework)
         For Each entry As String In frameworks.Split(";"c)
             Dim trimmed As String = entry.Trim()
-            Dim modern As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(trimmed, "^(?<name>net\d+\.\d+|netcoreapp\d+\.\d+)(?<platform>-.*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
             Dim upgraded As String = trimmed
-            If modern.Success AndAlso (modern.Groups("name").Value.StartsWith("netcoreapp", StringComparison.OrdinalIgnoreCase) OrElse CInt(System.Text.RegularExpressions.Regex.Match(modern.Groups("name").Value, "\d+").Value) >= 5) Then
-                upgraded = newest & modern.Groups("platform").Value
+            Dim modern As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(trimmed, "^(?<name>net\d+\.\d+|netcoreapp\d+\.\d+)(?<platform>-.*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            Dim classic As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(trimmed, "^(?<name>net\d{2,3})(?<platform>-.*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            If modern.Success AndAlso newestVersion IsNot Nothing Then
+                Dim current As Version = ModernVersion(modern.Groups("name").Value)
+                ' .NET Core 3.1 and older are older than every .NET 5 and later
+                If current IsNot Nothing AndAlso current < newestVersion Then
+                    upgraded = newest.Trim() & modern.Groups("platform").Value
+                End If
+            ElseIf classic.Success AndAlso frameworkVersion > 0 Then
+                If ClassicVersion(classic.Groups("name").Value) < frameworkVersion Then
+                    upgraded = netFramework.Trim() & classic.Groups("platform").Value
+                End If
             End If
             If Not result.Contains(upgraded, StringComparer.OrdinalIgnoreCase) Then
                 result.Add(upgraded)
             End If
         Next
         Return String.Join(";", result)
+    End Function
+
+    ''' <summary>The version of net6.0 (6.0) or netcoreapp3.1 (3.1, which is older than net5.0), Nothing when it is neither.</summary>
+    Private Function ModernVersion(framework As String) As Version
+        If String.IsNullOrWhiteSpace(framework) Then
+            Return Nothing
+        End If
+        Dim match As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(framework.Trim(), "^(?<kind>net|netcoreapp)(?<major>\d+)\.(?<minor>\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        If Not match.Success Then
+            Return Nothing
+        End If
+        Dim major As Integer = CInt(match.Groups("major").Value)
+        Dim isCore As Boolean = match.Groups("kind").Value.Equals("netcoreapp", StringComparison.OrdinalIgnoreCase)
+        ' net5.0 and later are one line of versions, netcoreapp is before it
+        If Not isCore AndAlso major < 5 Then
+            Return Nothing
+        End If
+        Return New Version(If(isCore, 0, major), If(isCore, major * 10 + CInt(match.Groups("minor").Value), CInt(match.Groups("minor").Value)))
+    End Function
+
+    ''' <summary>net48 is 480, net472 is 472: the number that orders the .NET Framework versions, 0 for anything else.</summary>
+    Private Function ClassicVersion(framework As String) As Integer
+        If String.IsNullOrWhiteSpace(framework) Then
+            Return 0
+        End If
+        Dim match As System.Text.RegularExpressions.Match = System.Text.RegularExpressions.Regex.Match(framework.Trim(), "^net(?<digits>\d{2,3})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        Return If(match.Success, CInt(match.Groups("digits").Value.PadRight(3, "0"c)), 0)
+    End Function
+
+    ''' <summary>
+    ''' The framework entries of a project file as the preferences ask: the .NET ones moved up to the chosen version (the newest installed
+    ''' when none is chosen) and the .NET Framework ones to the chosen version, each only when its setting says to upgrade.
+    ''' </summary>
+    Friend Function UpgradeFrameworksPerSettings(frameworks As String) As String
+        Dim newest As String = Nothing
+        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+            newest = If(String.IsNullOrWhiteSpace(My.Settings.FrameworkUpgradeTarget), "net10.0", My.Settings.FrameworkUpgradeTarget)
+        End If
+        Dim netFramework As String = Nothing
+        If My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+            netFramework = If(String.IsNullOrWhiteSpace(My.Settings.NetFrameworkUpgradeTarget), "net48", My.Settings.NetFrameworkUpgradeTarget)
+        End If
+        Return UpgradeFrameworkList(frameworks, newest, netFramework)
     End Function
 
     ''' <summary>
