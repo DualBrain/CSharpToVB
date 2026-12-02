@@ -134,26 +134,20 @@ Public Module FilePathExtensions
         ' Remove top director because it will be change to end in _vb
         pathFromSolutionRoot.RemoveAt(0)
         If File.Exists(solutionRoot) Then
-            ThemedMsgBox($"A file exists at {solutionRoot} this Is a fatal error the program will exit",
-                   MsgBoxStyle.OkOnly Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
-                   "Fatal Error")
+            CurrentPrompts.Ask($"A file exists at {solutionRoot} this Is a fatal error the program will exit", "Fatal Error", PromptButtons.Ok, PromptIcon.Error)
             myForm.CloseHost()
             End
         End If
         If promptIfDirExists AndAlso Directory.Exists(solutionRoot) Then
-            Select Case ThemedMsgBox($"The converted project will be save to {solutionRoot} a directory which already exists. To use it And overwrite existing files select Yes. Selecting No will delete existing content, Selecting Cancel will stop conversion. , ",
-                               MsgBoxStyle.YesNoCancel Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground,
-                               "Target Directory Save Options")
-                Case MsgBoxResult.Cancel
+            Select Case CurrentPrompts.Ask($"The converted project will be save to {solutionRoot} a directory which already exists. To use it And overwrite existing files select Yes. Selecting No will delete existing content, Selecting Cancel will stop conversion. , ", "Target Directory Save Options", PromptButtons.YesNoCancel, PromptIcon.Question)
+                Case PromptAnswer.Cancel
                     Return (String.Empty, String.Empty)
-                Case MsgBoxResult.No
-                    If MsgBoxResult.Yes = ThemedMsgBox($"Are you sure you want to delete {solutionRoot}?",
-                                                 MsgBoxStyle.YesNo Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
-                                                 "Warning Deleting Directory") Then
+                Case PromptAnswer.No
+                    If PromptAnswer.Yes = CurrentPrompts.Ask($"Are you sure you want to delete {solutionRoot}?", "Warning Deleting Directory", PromptButtons.YesNo, PromptIcon.Error) Then
                         Directory.Delete(solutionRoot, recursive:=True)
                         Directory.CreateDirectory(solutionRoot)
                     End If
-                Case MsgBoxResult.Yes
+                Case PromptAnswer.Yes
             End Select
         End If
         Dim relativePath As String = pathFromSolutionRoot.Join(Path.DirectorySeparatorChar)

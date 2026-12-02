@@ -61,7 +61,7 @@ Public Module ProcessProjectUtilities
                 Dim projectName As String = If(String.IsNullOrEmpty(projectFile), "This project", Path.GetFileNameWithoutExtension(projectFile))
                 Dim preferred As String = PreferredFramework(targetFrameworks)
                 Dim ordered As List(Of String) = {preferred}.Concat(targetFrameworks.Where(Function(f As String) Not f.Equals(preferred, StringComparison.OrdinalIgnoreCase))).ToList()
-                Dim chosen As String = ThemedChoice(
+                Dim chosen As String = CurrentPrompts.Choose(
                     $"{projectName} targets several frameworks. The converted project keeps all of them, but its code is converted for one, the primary. " &
                     "The primary decides which branches of the #if directives (NET6_0 and so on) are converted, the others are left as comments." & vbCrLf & vbCrLf &
                     "The first one in the list is the one that Automatic would pick: the newest .NET of the project. Your pick is used as the primary for the other projects of this conversion that target it too.",
@@ -335,7 +335,7 @@ Public Module ProcessProjectUtilities
         Dim saveSolutionRoot As String = mainForm.GetSavePath(fileName, promptIfDirExists:=True).SolutionRoot
         If String.IsNullOrWhiteSpace(saveSolutionRoot) Then
             mainForm.UpdateProgress("")
-            ThemedMsgBox($"Can't find {saveSolutionRoot}, exiting solution conversion")
+            CurrentPrompts.Ask($"Can't find {saveSolutionRoot}, exiting solution conversion", Nothing, PromptButtons.Ok, PromptIcon.Information)
             Exit Sub
         End If
         ' the conversion works on another thread, the window stays alive

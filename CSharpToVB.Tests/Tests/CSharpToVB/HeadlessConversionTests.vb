@@ -38,6 +38,54 @@ Namespace Tests.CSharpToVB
             End Try
         End Function
 
+
+        <Fact>
+        Public Shared Sub ExistingTargetFolderIsAskedAboutThroughThePrompts()
+            Dim tempDirectory As String = IO.Path.GetTempPath() & "Prompts" & Guid.NewGuid().ToString()
+            Dim sourceDirectory As String = IO.Path.Combine(tempDirectory, "Proj")
+            Dim savedPrompts As IConversionPrompts = CurrentPrompts
+            Try
+                IO.Directory.CreateDirectory(sourceDirectory)
+                IO.Directory.CreateDirectory(sourceDirectory & "_vb")
+                IO.File.WriteAllText(IO.Path.Combine(sourceDirectory, "A.cs"), "public class A { }")
+                Dim prompts As New AnsweringPrompts(PromptAnswer.Cancel)
+                CurrentPrompts = prompts
+                Dim host As New RecordingHost
+                Dim result As (SolutionRoot As String, ProjectRelativePath As String) = host.GetSavePath(sourceDirectory, promptIfDirExists:=True)
+                Assert.Equal(String.Empty, result.SolutionRoot)
+                Assert.Single(prompts.Messages)
+                Assert.Contains("already exists", prompts.Messages(0), StringComparison.Ordinal)
+            Finally
+                CurrentPrompts = savedPrompts
+                If IO.Directory.Exists(tempDirectory) Then
+                    IO.Directory.Delete(tempDirectory, recursive:=True)
+                End If
+            End Try
+        End Sub
+    End Class
+
+    ''' <summary>Prompts with no one to ask: they give the same answer and keep what they were asked.</summary>
+    Friend NotInheritable Class AnsweringPrompts
+        Implements IConversionPrompts
+
+        Private ReadOnly _answer As PromptAnswer
+
+        Friend Sub New(answer As PromptAnswer)
+            _answer = answer
+        End Sub
+
+        Public ReadOnly Property Messages As New List(Of String)
+
+        Public Function Ask(message As String, title As String, buttons As PromptButtons, icon As PromptIcon) As PromptAnswer Implements IConversionPrompts.Ask
+            Messages.Add(message)
+            Return _answer
+        End Function
+
+        Public Function Choose(prompt As String, title As String, options As IReadOnlyList(Of String)) As String Implements IConversionPrompts.Choose
+            Messages.Add(prompt)
+            Return options(0)
+        End Function
+
     End Class
 
     ''' <summary>A host with no window: it keeps what the conversion shows.</summary>

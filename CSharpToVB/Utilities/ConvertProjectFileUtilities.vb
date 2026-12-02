@@ -230,7 +230,7 @@ Public Module ConvertProjectFileUtilities
             isDocument = False
         End If
         If root.Attributes.Count = 0 OrElse Not root.Attributes(0).Value.StartsWith("Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase) Then
-            ThemedMsgBox($"Project {sourceFilePath} is not an SDK project, the project file will not be converted!", MsgBoxStyle.Information, "Project Conversion Issue")
+            CurrentPrompts.Ask($"Project {sourceFilePath} is not an SDK project, the project file will not be converted!", "Project Conversion Issue", PromptButtons.Ok, PromptIcon.Information)
             Return ""
         End If
         Dim basePath As String = DestinationFilePath(sourceFilePath, projectSavePath)

@@ -53,12 +53,11 @@ Friend Module ProcessFileUtilities
         csPreprocessorSymbols As List(Of String),
         vbPreprocessorSymbols As List(Of KeyValuePair(Of String, Object)),
         optionalReferences() As MetadataReference) As Task(Of Boolean)
+        Dim prompts As IConversionPrompts = CurrentPrompts
         Dim reportException As Action(Of Exception) =
             Sub(ex As Exception)
-                ' Use the Windows Forms synchronization context in order to call MsgBox from the UI thread.
-                UiThread.Post(Sub() ThemedMsgBox(ex.Message,
-                                                      MsgBoxStyle.OkOnly Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
-                                                      "Stack Overflow"))
+                ' the prompt is shown on the thread of the window, whatever thread the converter reports from
+                UiThread.Post(Sub() prompts.Ask(ex.Message, "Stack Overflow", PromptButtons.Ok, PromptIcon.Error))
             End Sub
 
         Dim defaultVbOptions As DefaultVbOptions = CreateDefaultVbOptions()
@@ -133,9 +132,7 @@ Friend Module ProcessFileUtilities
                                                                                      optionalReference:=Nothing).ToArray
                                                                                     ).ConfigureAwait(True)
         If mainForm.Session.RequestToConvert.CancelToken.IsCancellationRequested Then
-            ThemedMsgBox($"Conversion canceled.",
-                       MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground,
-                       Title:="C# to Visual Basic")
+            CurrentPrompts.Ask("Conversion canceled.", "C# to Visual Basic", PromptButtons.Ok, PromptIcon.Information)
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
     End Function
@@ -220,8 +217,7 @@ Friend Module ProcessFileUtilities
                 End If
             End If
             If outcome.Problem Is Nothing AndAlso CurrentSettings.PauseConvertOnSuccess Then
-                If ThemedMsgBox($"{sourceFileNameWithPath} successfully converted, Continue?",
-                                MsgBoxStyle.YesNo Or MsgBoxStyle.Question Or MsgBoxStyle.MsgBoxSetForeground) = MsgBoxResult.No Then
+                If CurrentPrompts.Ask($"{sourceFileNameWithPath} successfully converted, Continue?", Nothing, PromptButtons.YesNo, PromptIcon.Question) = PromptAnswer.No Then
                     Return False
                 End If
             End If
