@@ -58,6 +58,11 @@ Public NotInheritable Class RewriterOptions
     Public Const StringNullVersusEmpty As String = "StringNullVersusEmpty"
     Public Const NullThroughUserConversion As String = "NullThroughUserConversion"
     Public Const RefElementCallInStructure As String = "RefElementCallInStructure"
+    Public Const LooseFilesTogether As String = "LooseFilesTogether"
+    Public Const EventNullCheck As String = "EventNullCheck"
+    Public Const ChainedPropertyAssignment As String = "ChainedPropertyAssignment"
+    Public Const FieldNamedLikeInheritedMember As String = "FieldNamedLikeInheritedMember"
+    Public Const LooseFilesProject As String = "LooseFilesProject"
     Public Const SourceGenerators As String = "SourceGenerators"
     Public Const ReferencedProjectSources As String = "ReferencedProjectSources"
 
@@ -132,7 +137,17 @@ Public NotInheritable Class RewriterOptions
         New RewriterInfo(NullThroughUserConversion, "null converted by an implicit operator",
                          "null that C# converts to a structure with an implicit operator from a reference type (x.Equals(null) with an operator from string) is written as a call of the operator, VB would use the default value of the structure."),
         New RewriterInfo(RefElementCallInStructure, "Method that changes a ref indexer element, in a structure",
-                         "In a structure, where a lambda can't use the instance, a statement that calls a method that changes a structure of a ref indexer works on a copy of the element that is stored again."),
+                         "In a structure, where a lambda can't use the instance, a statement that calls a method that changes a structure of a ref indexer works on a copy of the element that is stored again. Needs the ref element call and ref handle rewriters."),
+        New RewriterInfo(LooseFilesTogether, "C# files without a project, compiled together",
+                         "The C# files of a folder that no project lists are known to each other when they are converted (as csc compiles the files it is given), so an event, a base class or a type in another file is found."),
+        New RewriterInfo(EventNullCheck, "Event compared with null",
+                         "A field-like event that is compared with null (if (Changed != null)) is written as the field VB makes for it (ChangedEvent), as VB can't test an event."),
+        New RewriterInfo(ChainedPropertyAssignment, "Chained assignment of members",
+                         "a.X = b.X = value as a statement is written as two statements (b.X = value, then a.X = b.X) and not with the obsolete __InlineAssignHelper."),
+        New RewriterInfo(FieldNamedLikeInheritedMember, "Field named like an inherited member",
+                         "A field that only differs by case from a member of its base class (layout and Layout) is declared Shadows, as VB ignores case and warns that it hides the member."),
+        New RewriterInfo(LooseFilesProject, "Infer a .vbproj from a csc build script",
+                         "A script that gives the C# files to csc gets a Visual Basic project file next to it that compiles the converted files, and the script is written for vbc."),
         New RewriterInfo(SourceGenerators, "Run source generators (projects)",
                          "The source generators of a project are run and what they write is converted to VB."),
         New RewriterInfo(ReferencedProjectSources, "Sources of referenced projects (projects)",

@@ -507,6 +507,60 @@ public partial class C { void B(int n) { void add(int x, int y = 2) { Console.Wr
         End Sub
 
         <Fact>
+        Public Shared Sub EventOfAnotherFileOfTheFolderIsSubscribedWithAddHandler()
+            Dim peer As SyntaxTree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("using System;
+public class Dial { public event EventHandler Changed; }", path:="Controls.cs")
+            Dim request As New ConvertRequest(True, False, Nothing, Threading.CancellationToken.None) With {
+                .SourceCode = "using System;
+public class Studio { void M(Dial dial) { dial.Changed += (s, e) => Console.WriteLine(1); } }",
+                .SourcePath = "Studio.cs",
+                .PeerTrees = {peer}}
+            Dim references() As MetadataReference = {MetadataReference.CreateFromFile(GetType(Object).Assembly.Location), MetadataReference.CreateFromFile(GetType(Console).Assembly.Location)}
+            Dim result As ConversionResult = ConvertInputRequest(request, New DefaultVbOptions, New List(Of String), New List(Of KeyValuePair(Of String, Object)), references, Nothing, Nothing)
+            Assert.Contains("AddHandler dial1.Changed", result.ConvertedCode, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EventComparedWithNullIsTheFieldOfTheEvent()
+            Dim code As String = "using System;
+class C {
+    public event Action<int> Seek;
+    bool M(bool d) { if (d && Seek != null) { Seek(1); } return Seek == null; }
+}"
+            Dim converted As String = Convert(code)
+            Assert.Contains("SeekEvent IsNot Nothing", converted, StringComparison.Ordinal)
+            Assert.Contains("SeekEvent Is Nothing", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("SeekEvent", Convert(code, RewriterOptions.EventNullCheck), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ChainedAssignmentOfPropertiesIsStatements()
+            Dim code As String = "class P { public bool Enabled { get; set; } public decimal Value { get; set; } }
+class C {
+    P a, b, c;
+    void M(bool on, decimal d) {
+        a.Enabled = b.Enabled = on;
+        a.Enabled = b.Enabled = c.Enabled = on && true;
+        a.Value = b.Value = 0;
+        a.Value = b.Value = d;
+    }
+}"
+            Dim converted As String = Convert(code)
+            Assert.True(Not converted.Contains("__InlineAssignHelper", StringComparison.Ordinal), converted)
+            Assert.Contains("__InlineAssignHelper", Convert(code, RewriterOptions.ChainedPropertyAssignment), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub FieldThatOnlyDiffersByCaseFromAnInheritedMemberIsShadows()
+            Dim code As String = "class B { public int Layout; protected int other; }
+class D : B { int layout; int other2; }"
+            Dim converted As String = Convert(code)
+            Assert.Contains("Private Shadows layout As Integer", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Shadows other2", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Shadows", Convert(code, RewriterOptions.FieldNamedLikeInheritedMember), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub LocalFunctionWithParamsIsAMethod()
             Dim converted As String = Convert("using System;
 public class C {

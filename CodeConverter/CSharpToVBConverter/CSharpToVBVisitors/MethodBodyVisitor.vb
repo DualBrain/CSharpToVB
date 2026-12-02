@@ -1577,6 +1577,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return result
             End Function
 
+            ''' <summary>a, a.b, this.a.b: reading it twice or assigning it first does nothing else</summary>
+            Private Shared Function IsPlainMemberPath(target As CSS.ExpressionSyntax) As Boolean
+                Do While TypeOf target Is CSS.MemberAccessExpressionSyntax AndAlso target.IsKind(CS.SyntaxKind.SimpleMemberAccessExpression)
+                    target = DirectCast(target, CSS.MemberAccessExpressionSyntax).Expression
+                Loop
+                Return TypeOf target Is CSS.IdentifierNameSyntax OrElse TypeOf target Is CSS.ThisExpressionSyntax
+            End Function
+
             Private Shared Function IsSimpleAssignmentTarget(target As CSS.ExpressionSyntax) As Boolean
                 Return TypeOf target Is CSS.IdentifierNameSyntax OrElse (TypeOf target Is CSS.MemberAccessExpressionSyntax AndAlso TypeOf DirectCast(target, CSS.MemberAccessExpressionSyntax).Expression Is CSS.ThisExpressionSyntax)
             End Function
@@ -1612,15 +1620,34 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 ' if (c) a = b = x; has no place before it for the first assignment, both are written one after the other
                 Dim chainOuter As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
                 Dim chainInner As CSS.AssignmentExpressionSyntax = TryCast(chainOuter?.Right, CSS.AssignmentExpressionSyntax)
-                If chainInner IsNot Nothing AndAlso chainOuter.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso chainInner.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso
-                   Not (TypeOf node.Parent Is CSS.BlockSyntax OrElse TypeOf node.Parent Is CSS.SwitchSectionSyntax OrElse TypeOf node.Parent Is CSS.GlobalStatementSyntax) AndAlso
-                   IsSimpleAssignmentTarget(chainOuter.Left) AndAlso IsSimpleAssignmentTarget(chainInner.Left) AndAlso Not TypeOf chainInner.Right Is CSS.AssignmentExpressionSyntax Then
-                    Dim innerLeft As String = chainInner.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
-                    Dim innerRight As String = chainInner.Right.Accept(_nodesVisitor).WithoutTrivia.ToString
-                    Dim outerLeft As String = chainOuter.Left.Accept(_nodesVisitor).WithoutTrivia.ToString
-                    Dim first As StatementSyntax = Factory.ParseExecutableStatement($"{innerLeft} = {innerRight}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol
-                    Dim second As StatementSyntax = Factory.ParseExecutableStatement($"{outerLeft} = {innerLeft}").WithTrailingEol
-                    Return ReplaceStatementsWithMarkedStatements(node, Factory.List(New StatementSyntax() {first, second}))
+                If chainInner IsNot Nothing AndAlso chainOuter.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                    ' a = b = c = x: the targets from the left, and the value that is last
+                    Dim chainTargets As New List(Of CSS.ExpressionSyntax) From {chainOuter.Left}
+                    Dim chainValue As CSS.ExpressionSyntax = chainOuter.Right
+                    Dim chainOk As Boolean = True
+                    Do While TypeOf chainValue Is CSS.AssignmentExpressionSyntax
+                        Dim link As CSS.AssignmentExpressionSyntax = DirectCast(chainValue, CSS.AssignmentExpressionSyntax)
+                        If Not link.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) Then
+                            chainOk = False
+                            Exit Do
+                        End If
+                        chainTargets.Add(link.Left)
+                        chainValue = link.Right
+                    Loop
+                    Dim embedded As Boolean = Not (TypeOf node.Parent Is CSS.BlockSyntax OrElse TypeOf node.Parent Is CSS.SwitchSectionSyntax OrElse TypeOf node.Parent Is CSS.GlobalStatementSyntax)
+                    If chainOk AndAlso If(embedded,
+                                          chainTargets.Count = 2 AndAlso chainTargets.All(AddressOf IsSimpleAssignmentTarget),
+                                          _nodesVisitor.IsRewriterOn(RewriterOptions.ChainedPropertyAssignment) AndAlso chainTargets.All(AddressOf IsPlainMemberPath)) Then
+                        Dim chainTexts As List(Of String) = chainTargets.Select(Function(t As CSS.ExpressionSyntax) t.Accept(_nodesVisitor).WithoutTrivia.ToString).ToList()
+                        Dim chainStatements As New List(Of StatementSyntax)
+                        Dim assignedText As String = chainValue.Accept(_nodesVisitor).WithoutTrivia.ToString
+                        For position As Integer = chainTexts.Count - 1 To 0 Step -1
+                            Dim chainStatement As StatementSyntax = Factory.ParseExecutableStatement($"{chainTexts(position)} = {assignedText}").WithTrailingEol
+                            chainStatements.Add(If(position = chainTexts.Count - 1, chainStatement.WithConvertedLeadingTriviaFrom(node), chainStatement))
+                            assignedText = chainTexts(position)
+                        Next
+                        Return ReplaceStatementsWithMarkedStatements(node, Factory.List(chainStatements))
+                    End If
                 End If
                 Dim volatileAssignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
                 If volatileAssignment IsNot Nothing Then

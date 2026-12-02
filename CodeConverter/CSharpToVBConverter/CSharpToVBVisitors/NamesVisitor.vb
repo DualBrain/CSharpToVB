@@ -1375,6 +1375,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim eventSymbol As IEventSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IEventSymbol)
                 If eventSymbol IsNot Nothing AndAlso eventSymbol.DeclaringSyntaxReferences.Any(Function(r As SyntaxReference) TypeOf r.GetSyntax().Parent?.Parent Is CSS.EventFieldDeclarationSyntax) AndAlso
                    (TypeOf node.Parent Is CSS.EqualsValueClauseSyntax OrElse TypeOf node.Parent Is CSS.ArgumentSyntax OrElse TypeOf node.Parent Is CSS.ReturnStatementSyntax OrElse
+                    (Me.IsRewriterOn(RewriterOptions.EventNullCheck) AndAlso (node.Parent.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) OrElse TypeOf node.Parent Is CSS.IsPatternExpressionSyntax)) OrElse
                     (TypeOf node.Parent Is CSS.AssignmentExpressionSyntax AndAlso node.Parent.IsKind(CS.SyntaxKind.SimpleAssignmentExpression) AndAlso DirectCast(node.Parent, CSS.AssignmentExpressionSyntax).Right Is node)) Then
                     Return Factory.IdentifierName(Me.GenerateSafeVbToken(node.Identifier, node).ValueText & "Event").WithConvertedTriviaFrom(node)
                 End If

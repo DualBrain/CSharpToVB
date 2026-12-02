@@ -572,7 +572,7 @@ public class Foo
     Public Event Bar As EventHandler(Of EventArgs)
 
     Protected Sub OnBar(e As EventArgs)
-        If Bar Is Nothing Then
+        If BarEvent Is Nothing Then
             Diagnostics.Debug.WriteLine(""No subscriber"")
         Else
             RaiseEvent Bar(Me, e)

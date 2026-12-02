@@ -305,6 +305,9 @@ Friend Module ConversionReport
         If summary.GeneratedByGenerator.Count > 0 Then
             builder.AppendLine($"- **Written by source generators:** {summary.GeneratedByGenerator.Values.Sum():N0} {Plural(summary.GeneratedByGenerator.Values.Sum(), "file", "files")} ({String.Join(", ", summary.GeneratedByGenerator.Select(Function(p As KeyValuePair(Of String, Integer)) $"{p.Key}: {p.Value:N0}"))}), run on the C# and converted to Visual Basic in `Generated` folders, because Visual Basic cannot run them")
         End If
+        If summary.GeneratedProjects.Count > 0 Then
+            builder.AppendLine($"- **Project made for you:** {String.Join(", ", summary.GeneratedProjects.Select(Function(p As String) $"`{p}`"))}, from the csc command of the script that built the C# files")
+        End If
         builder.AppendLine($"- **Time:** {summary.Elapsed:hh\:mm\:ss}")
         If actions IsNot Nothing AndAlso Not String.IsNullOrEmpty(actions.TargetFolder) Then
             builder.AppendLine($"- **Result:** `{actions.TargetFolder}`")
@@ -897,6 +900,9 @@ Friend NotInheritable Class ConversionSummary
 
     ''' <summary>The files that were left alone (empty, generated code), which are not converted and not expected in the result.</summary>
     Friend ReadOnly SkippedFiles As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
+    ''' <summary>The project files that were made for C# files that a script compiles with csc, relative to the result.</summary>
+    Friend ReadOnly GeneratedProjects As New List(Of String)
 
     ''' <summary>Files in bin and obj folders, which are build output and are not copied.</summary>
     Friend BuildOutputSkipped As Integer

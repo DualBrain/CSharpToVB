@@ -789,6 +789,21 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If modifierList.Count = 0 Then
                     modifierList.Add(PrivateKeyword.WithLeadingTrivia(node.Declaration.Type.GetLeadingTrivia.ConvertTriviaList()))
                 End If
+                ' C# tells layout and Layout apart, VB warns that the field hides the member of the base type that only differs by case
+                If Me.IsRewriterOn(RewriterOptions.FieldNamedLikeInheritedMember) AndAlso node.SyntaxTree Is _semanticModel.SyntaxTree AndAlso Not node.Modifiers.Any(CS.SyntaxKind.ConstKeyword) Then
+                    Dim fieldType As INamedTypeSymbol = TryCast(_semanticModel.GetDeclaredSymbol(node.Declaration.Variables(0))?.ContainingType, INamedTypeSymbol)
+                    Dim fieldNames As New HashSet(Of String)(node.Declaration.Variables.Select(Function(v As CSS.VariableDeclaratorSyntax) v.Identifier.ValueText), StringComparer.OrdinalIgnoreCase)
+                    Dim inheritedFrom As INamedTypeSymbol = fieldType?.BaseType
+                    Dim clashes As Boolean = False
+                    Do While inheritedFrom IsNot Nothing AndAlso Not clashes
+                        clashes = inheritedFrom.GetMembers().Any(Function(m As ISymbol) m.DeclaredAccessibility <> Accessibility.Private AndAlso Not m.IsImplicitlyDeclared AndAlso fieldNames.Contains(m.Name) AndAlso
+                                                                   node.Declaration.Variables.All(Function(v As CSS.VariableDeclaratorSyntax) Not String.Equals(v.Identifier.ValueText, m.Name, StringComparison.Ordinal)))
+                        inheritedFrom = inheritedFrom.BaseType
+                    Loop
+                    If clashes Then
+                        modifierList.Add(ShadowsKeyword.WithTrailingTrivia(SpaceTrivia))
+                    End If
+                End If
                 ' a field whose events are handled by a method of the form (the designer hooks them up) is WithEvents
                 If _originalRequest.DesignerWirings IsNot Nothing AndAlso
                    node.Declaration.Variables.Any(Function(v As CSS.VariableDeclaratorSyntax) _originalRequest.DesignerWirings.IsWithEventsField(DesignerWirings.TypeKey(node), v.Identifier.ValueText)) Then
