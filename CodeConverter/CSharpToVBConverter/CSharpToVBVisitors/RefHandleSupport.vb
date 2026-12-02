@@ -132,6 +132,120 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Nothing
             End Function
 
+            ''' <summary>
+            ''' Unsafe.AreSame(ref a[i], ref b[j]) of elements of arrays and spans: VB passes the values, so the places are compared, the array and the index.
+            ''' </summary>
+            Friend Function TryAreSameElements(node As CSS.InvocationExpressionSyntax) As VBS.ExpressionSyntax
+                If Not _originalRequest.IsProjectConversion OrElse Not Me.IsRewriterOn(RewriterOptions.SpanShim) OrElse Not Me.IsRewriterOn(RewriterOptions.ElementIdentity) OrElse node.ArgumentList.Arguments.Count <> 2 Then
+                    Return Nothing
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If method Is Nothing OrElse method.Name <> "AreSame" OrElse method.ContainingType Is Nothing OrElse method.ContainingType.ToDisplayString() <> "System.Runtime.CompilerServices.Unsafe" Then
+                    Return Nothing
+                End If
+                Dim parts As New List(Of String)
+                For Each argument As CSS.ArgumentSyntax In node.ArgumentList.Arguments
+                    Dim expression As CSS.ExpressionSyntax = argument.Expression
+                    Dim vbElement As VB.VisualBasicSyntaxNode = Nothing
+                    Dim aliased As CSS.ExpressionSyntax = Nothing
+                    If TypeOf expression Is CSS.IdentifierNameSyntax Then
+                        Dim aliasSymbol As ISymbol = _semanticModel.GetSymbolInfo(expression).Symbol
+                        Dim keptText As String = Nothing
+                        If aliasSymbol IsNot Nothing AndAlso Not _refLocalAliases.ContainsKey(aliasSymbol) AndAlso _refLocalTexts.TryGetValue(aliasSymbol, keptText) Then
+                            ' a ref local whose element was worked out where it was made
+                            Dim declarator As CSS.VariableDeclaratorSyntax = aliasSymbol.DeclaringSyntaxReferences.Select(Function(r As SyntaxReference) TryCast(r.GetSyntax, CSS.VariableDeclaratorSyntax)).FirstOrDefault(Function(d As CSS.VariableDeclaratorSyntax) d IsNot Nothing)
+                            aliased = TryCast(TryCast(declarator?.Initializer?.Value, CSS.RefExpressionSyntax)?.Expression, CSS.ElementAccessExpressionSyntax)
+                            If aliased Is Nothing Then
+                                Return Nothing
+                            End If
+                            vbElement = Factory.ParseExpression(keptText)
+                        ElseIf aliasSymbol Is Nothing OrElse Not _refLocalAliases.TryGetValue(aliasSymbol, aliased) Then
+                            Return Nothing
+                        Else
+                            vbElement = Me.ConvertRefAlias(aliasSymbol, aliased)
+                        End If
+                        expression = aliased
+                    Else
+                        vbElement = expression.Accept(Me)
+                    End If
+                    Dim elementAccess As CSS.ElementAccessExpressionSyntax = TryCast(expression, CSS.ElementAccessExpressionSyntax)
+                    Dim vbAccess As VBS.InvocationExpressionSyntax = TryCast(vbElement, VBS.InvocationExpressionSyntax)
+                    If elementAccess Is Nothing OrElse vbAccess Is Nothing OrElse vbAccess.ArgumentList Is Nothing OrElse vbAccess.ArgumentList.Arguments.Count <> 1 OrElse elementAccess.ArgumentList.Arguments.Count <> 1 Then
+                        Return Nothing
+                    End If
+                    Dim receiverType As ITypeSymbol = _semanticModel.GetTypeInfo(elementAccess.Expression).Type
+                    If receiverType Is Nothing OrElse Not (receiverType.TypeKind = TypeKind.Array OrElse receiverType.Name = "Span" OrElse receiverType.Name = "ReadOnlySpan") Then
+                        Return Nothing
+                    End If
+                    If _semanticModel.GetTypeInfo(elementAccess.ArgumentList.Arguments(0).Expression).Type?.SpecialType <> SpecialType.System_Int32 Then
+                        Return Nothing
+                    End If
+                    parts.Add(vbAccess.Expression.WithoutTrivia.ToString)
+                    parts.Add(vbAccess.ArgumentList.Arguments(0).WithoutTrivia.ToString)
+                Next
+                Return Factory.ParseExpression($"SpanCompatExtensions.SameElement({String.Join(", ", parts)})").WithConvertedTriviaFrom(node)
+            End Function
+
+            Private _refElementCallCount As Integer
+
+            ''' <summary>
+            ''' a[i].Method() where a[i] is the structure that a ref returning indexer gives and Method changes it: VB reads the element as a copy,
+            ''' so the call is made through a handle that reads the element, calls the method on it and stores it.
+            ''' </summary>
+            Friend Function TryCallOnRefElement(node As CSS.InvocationExpressionSyntax, vbCall As VBS.InvocationExpressionSyntax) As VBS.ExpressionSyntax
+                If vbCall Is Nothing OrElse Not Me.IsRewriterOn(RewriterOptions.RefElementCall) OrElse Not Me.IsRewriterOn(RewriterOptions.RefHandles) Then
+                    Return Nothing
+                End If
+                Dim member As CSS.MemberAccessExpressionSyntax = TryCast(node.Expression, CSS.MemberAccessExpressionSyntax)
+                Dim vbMember As VBS.MemberAccessExpressionSyntax = TryCast(vbCall.Expression, VBS.MemberAccessExpressionSyntax)
+                If member Is Nothing OrElse vbMember Is Nothing OrElse Not member.IsKind(CS.SyntaxKind.SimpleMemberAccessExpression) Then
+                    Return Nothing
+                End If
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If method Is Nothing OrElse method.IsStatic OrElse method.IsReadOnly OrElse method.MethodKind <> MethodKind.Ordinary OrElse method.ContainingType Is Nothing OrElse
+                   method.ContainingType.TypeKind <> TypeKind.Struct OrElse method.ContainingType.IsReadOnly OrElse method.ContainingType.SpecialType <> SpecialType.None OrElse method.IsExtensionMethod Then
+                    Return Nothing
+                End If
+                Dim receiver As CSS.ExpressionSyntax = member.Expression
+                Do While TypeOf receiver Is CSS.ParenthesizedExpressionSyntax
+                    receiver = DirectCast(receiver, CSS.ParenthesizedExpressionSyntax).Expression
+                Loop
+                Dim aliased As CSS.ExpressionSyntax = Nothing
+                If TypeOf receiver Is CSS.IdentifierNameSyntax Then
+                    Dim receiverSymbol As ISymbol = _semanticModel.GetSymbolInfo(receiver).Symbol
+                    If receiverSymbol IsNot Nothing AndAlso _refLocalAliases.TryGetValue(receiverSymbol, aliased) Then
+                        ' a ref local that stands for the element
+                        receiver = aliased
+                    End If
+                End If
+                Dim elementAccess As CSS.ElementAccessExpressionSyntax = TryCast(receiver, CSS.ElementAccessExpressionSyntax)
+                If elementAccess Is Nothing Then
+                    Return Nothing
+                End If
+                ' a lambda in a structure can't use its instance members
+                If TypeOf node.FirstAncestorOrSelf(Of CSS.TypeDeclarationSyntax)() Is CSS.StructDeclarationSyntax AndAlso Not _semanticModel.GetEnclosingSymbol(node.SpanStart)?.IsStatic Then
+                    Return Nothing
+                End If
+                Dim indexer As IPropertySymbol = TryCast(_semanticModel.GetSymbolInfo(elementAccess).Symbol, IPropertySymbol)
+                If indexer Is Nothing OrElse Not indexer.ReturnsByRef OrElse indexer.ReturnsByRefReadonly Then
+                    Return Nothing
+                End If
+                ' the element is read and stored again, so the access can't do anything
+                If elementAccess.DescendantNodesAndSelf().Any(Function(n As SyntaxNode) TypeOf n Is CSS.InvocationExpressionSyntax OrElse TypeOf n Is CSS.AssignmentExpressionSyntax OrElse TypeOf n Is CSS.ObjectCreationExpressionSyntax OrElse
+                                                                  n.IsKind(CS.SyntaxKind.PostIncrementExpression) OrElse n.IsKind(CS.SyntaxKind.PostDecrementExpression) OrElse n.IsKind(CS.SyntaxKind.PreIncrementExpression) OrElse n.IsKind(CS.SyntaxKind.PreDecrementExpression)) Then
+                    Return Nothing
+                End If
+                _refElementCallCount += 1
+                Dim targetName As String = If(_refElementCallCount = 1, "refTarget", $"refTarget{_refElementCallCount}")
+                ' the types are worked out by VB, a type nested in a generic type is hard to write
+                Dim element As String = vbMember.Expression.WithoutTrivia.NormalizeWhitespace().ToString
+                Dim body As VBS.InvocationExpressionSyntax = vbCall.WithExpression(vbMember.WithExpression(Factory.IdentifierName(targetName)).WithoutTrivia)
+                Dim lambda As String = If(method.ReturnsVoid,
+                                          $"Run(Sub(ByRef {targetName}) {body.WithoutTrivia.NormalizeWhitespace()})",
+                                          $"Eval(Function(ByRef {targetName}) {body.WithoutTrivia.NormalizeWhitespace()})")
+                Return Factory.ParseExpression($"RefCompat.Make(Function() {element}, Sub(refValue) {element} = refValue).{lambda}").WithTriviaFrom(vbCall)
+            End Function
+
             Friend Function ValueTypeText(type As ITypeSymbol) As String
                 Return If(type.IsTupleType, type.ToString.ConvertCsStringToName.ToString, type.ConvertToType.ToString).Trim
             End Function

@@ -1059,8 +1059,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 For Each e As IndexClass(Of CSS.SwitchExpressionArmSyntax) In node.Arms.WithIndex
                     Dim arm As CSS.SwitchExpressionArmSyntax = e.Value
                     Dim equalsTokenWithTrivia As SyntaxToken = EqualsToken
-                    Dim vbNode As VB.VisualBasicSyntaxNode = arm.Expression.Accept(Me)
-                    If vbNode.IsKind(VB.SyntaxKind.ThrowStatement) Then
+                    Dim armConditional As CSS.ConditionalExpressionSyntax = TryCast(arm.Expression, CSS.ConditionalExpressionSyntax)
+                    Dim vbNode As VB.VisualBasicSyntaxNode = Nothing
+                    If armConditional IsNot Nothing AndAlso Me.IsRewriterOn(RewriterOptions.ThrowInSwitchArm) AndAlso
+                       (armConditional.WhenTrue.IsKind(CS.SyntaxKind.ThrowExpression) <> armConditional.WhenFalse.IsKind(CS.SyntaxKind.ThrowExpression)) Then
+                        ' c ? x : throw ..., the throw is for this arm only, so it stays in the arm
+                        Dim throwsWhenTrue As Boolean = armConditional.WhenTrue.IsKind(CS.SyntaxKind.ThrowExpression)
+                        Dim armValue As CSS.ExpressionSyntax = If(throwsWhenTrue, armConditional.WhenFalse, armConditional.WhenTrue)
+                        Dim armThrow As CSS.ExpressionSyntax = If(throwsWhenTrue, armConditional.WhenTrue, armConditional.WhenFalse)
+                        Dim armCondition As String = armConditional.Condition.Accept(Me).WithoutTrivia.NormalizeWhitespace().ToString
+                        Dim valueText As String = armValue.Accept(Me).WithoutTrivia.NormalizeWhitespace().ToString
+                        Dim throwText As String = armThrow.Accept(Me).WithoutTrivia.NormalizeWhitespace().ToString
+                        If throwsWhenTrue Then
+                            armCondition = $"Not ({armCondition})"
+                        End If
+                        statements = Factory.SingletonList(Factory.ParseExecutableStatement($"If {armCondition} Then{vbCrLf}{resultNameToken.ValueText} = {valueText}{vbCrLf}Else{vbCrLf}{throwText}{vbCrLf}End If{vbCrLf}").WithTrailingEol)
+                    Else
+                        vbNode = arm.Expression.Accept(Me)
+                    End If
+                    If vbNode Is Nothing Then
+                    ElseIf vbNode.IsKind(VB.SyntaxKind.ThrowStatement) Then
                         statements = Factory.SingletonList(DirectCast(vbNode, VBS.StatementSyntax))
                     Else
                         Dim expr As VBS.ExpressionSyntax = CType(vbNode, VBS.ExpressionSyntax)

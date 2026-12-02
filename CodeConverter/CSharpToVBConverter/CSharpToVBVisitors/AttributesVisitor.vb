@@ -24,9 +24,63 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                              Factory.IdentifierName(genericAttributeName.Identifier.ValueText).WithConvertedTriviaFrom(node.Name),
                                              DirectCast(node.ArgumentList?.Accept(Me), VBS.ArgumentListSyntax))
                 End If
+                Dim vbArguments As VBS.ArgumentListSyntax = DirectCast(node.ArgumentList?.Accept(Me), VBS.ArgumentListSyntax)
+                vbArguments = Me.AddNameOfRenamedMember(node, vbArguments)
                 Return Factory.Attribute(DirectCast(DirectCast(node.Parent, CSS.AttributeListSyntax).Target?.Accept(Me), VBS.AttributeTargetSyntax),
                                                DirectCast(node.Name.Accept(Me).WithConvertedTriviaFrom(node.Name), VBS.TypeSyntax),
-                                               DirectCast(node.ArgumentList?.Accept(Me), VBS.ArgumentListSyntax))
+                                               vbArguments)
+            End Function
+
+            ''' <summary>
+            ''' A member that is renamed because it only differs by case from a nested type is found by reflection under its new name. An attribute that has
+            ''' a name to give the member (AVM2ExportTrait(name := ...)) and does not give one gets the name that the member had.
+            ''' </summary>
+            Private Function AddNameOfRenamedMember(node As CSS.AttributeSyntax, vbArguments As VBS.ArgumentListSyntax) As VBS.ArgumentListSyntax
+                If Not Me.IsRewriterOn(RewriterOptions.RenamedMemberNameAttribute) Then
+                    Return vbArguments
+                End If
+                Dim member As CSS.MemberDeclarationSyntax = TryCast(node.Parent?.Parent, CSS.MemberDeclarationSyntax)
+                Dim identifier As SyntaxToken
+                If TypeOf member Is CSS.MethodDeclarationSyntax Then
+                    identifier = DirectCast(member, CSS.MethodDeclarationSyntax).Identifier
+                ElseIf TypeOf member Is CSS.PropertyDeclarationSyntax Then
+                    identifier = DirectCast(member, CSS.PropertyDeclarationSyntax).Identifier
+                Else
+                    Return vbArguments
+                End If
+                If node.SyntaxTree IsNot _semanticModel.SyntaxTree OrElse Me.GetMemberNameWithoutNestedTypeClash(identifier) Is Nothing Then
+                    Return vbArguments
+                End If
+                Dim attributeType As INamedTypeSymbol = TryCast(_semanticModel.GetTypeInfo(node).Type, INamedTypeSymbol)
+                If attributeType Is Nothing Then
+                    Return vbArguments
+                End If
+                Dim nameMember As ISymbol = attributeType.GetMembers().FirstOrDefault(
+                    Function(m As ISymbol) As Boolean
+                        If Not String.Equals(m.Name, "name", StringComparison.OrdinalIgnoreCase) OrElse m.DeclaredAccessibility <> Accessibility.Public OrElse m.IsStatic Then
+                            Return False
+                        End If
+                        Dim field As IFieldSymbol = TryCast(m, IFieldSymbol)
+                        If field IsNot Nothing Then
+                            Return Not field.IsReadOnly AndAlso field.Type.SpecialType = SpecialType.System_String
+                        End If
+                        Dim [property] As IPropertySymbol = TryCast(m, IPropertySymbol)
+                        Return [property] IsNot Nothing AndAlso [property].SetMethod IsNot Nothing AndAlso [property].SetMethod.DeclaredAccessibility = Accessibility.Public AndAlso
+                               [property].Type.SpecialType = SpecialType.System_String
+                    End Function)
+                If nameMember Is Nothing Then
+                    Return vbArguments
+                End If
+                If node.ArgumentList IsNot Nothing AndAlso node.ArgumentList.Arguments.Any(
+                        Function(a As CSS.AttributeArgumentSyntax) a.NameEquals IsNot Nothing AndAlso String.Equals(a.NameEquals.Name.Identifier.ValueText, nameMember.Name, StringComparison.OrdinalIgnoreCase)) Then
+                    Return vbArguments
+                End If
+                Dim nameArgument As VBS.ArgumentSyntax = Factory.SimpleArgument(Factory.NameColonEquals(Factory.IdentifierName(nameMember.Name)),
+                                                                                  Factory.LiteralExpression(VB.SyntaxKind.StringLiteralExpression, Factory.Literal(identifier.ValueText)))
+                If vbArguments Is Nothing Then
+                    Return Factory.ArgumentList(Factory.SingletonSeparatedList(nameArgument))
+                End If
+                Return vbArguments.AddArguments(nameArgument)
             End Function
 
             Public Overrides Function VisitAttributeArgument(node As CSS.AttributeArgumentSyntax) As VB.VisualBasicSyntaxNode

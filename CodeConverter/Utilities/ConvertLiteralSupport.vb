@@ -189,20 +189,24 @@ Public Module ConvertLiteralSupport
                     If strValue.Length = 0 Then
                         Return DoubleQuoteExpression
                     End If
-                    Select Case strValue
-                        Case vbCrLf
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbCrLf")
-                        Case vbCr
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbCr")
-                        Case vbLf
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbLf")
-                        Case vbVerticalTab
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbVerticalTab")
-                        Case vbBack
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbBack")
-                        Case vbFormFeed
-                            Return Factory.ParseExpression("Microsoft.VisualBasic.vbFormFeed")
-                    End Select
+                    ' compared as code units, the project compares text by culture and a control character such as U+0080 would equal vbBack
+                    Dim namedControl As String = Nothing
+                    If String.Equals(strValue, vbCrLf, StringComparison.Ordinal) Then
+                        namedControl = "vbCrLf"
+                    ElseIf String.Equals(strValue, vbCr, StringComparison.Ordinal) Then
+                        namedControl = "vbCr"
+                    ElseIf String.Equals(strValue, vbLf, StringComparison.Ordinal) Then
+                        namedControl = "vbLf"
+                    ElseIf String.Equals(strValue, vbVerticalTab, StringComparison.Ordinal) Then
+                        namedControl = "vbVerticalTab"
+                    ElseIf String.Equals(strValue, vbBack, StringComparison.Ordinal) Then
+                        namedControl = "vbBack"
+                    ElseIf String.Equals(strValue, vbFormFeed, StringComparison.Ordinal) Then
+                        namedControl = "vbFormFeed"
+                    End If
+                    If namedControl IsNot Nothing Then
+                        Return Factory.ParseExpression("Microsoft.VisualBasic." & namedControl)
+                    End If
                     Return Factory.LiteralExpression(VB.SyntaxKind.StringLiteralExpression, Factory.Literal(strValue))
                 End If
             Case CS.SyntaxKind.FalseKeyword

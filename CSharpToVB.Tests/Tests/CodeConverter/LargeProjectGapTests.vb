@@ -1809,6 +1809,274 @@ class C {
         End Sub
 
         <Fact>
+        Public Shared Sub LoopVariableOfARefLocalThatARefConditionalChoosesIsCopied()
+            Dim converted As String = Convert("struct D { public int a; public int b; }
+struct I { public bool f; public D data; }
+class C {
+    static void M(I[] items) {
+        for (int i = 0; i < items.Length; i++) {
+            ref var instr = ref items[i];
+            ref var chosen = ref (instr.f ? ref instr.data.a : ref instr.data.b);
+            chosen = 1;
+        }
+    }
+}")
+            Assert.Contains("iCopy", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub UsingStaticInsideANamespaceIsImportedByItsWholeName()
+            Dim converted As String = Convert("namespace A.B {
+    using static Helper;
+    internal static class Helper { public const int K = 1; }
+    class C { int M() { return K; } }
+}")
+            Assert.Contains("Imports A.B.Helper", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub DebuggerHiddenOnAPropertyIsWrittenOnItsAccessors()
+            Dim converted As String = Convert("using System.Diagnostics;
+class C {
+    int m;
+    [DebuggerHidden]
+    public int Value { get { return m; } set { m = value; } }
+}")
+            Assert.Equal(2, converted.Split(New String() {"<DebuggerHidden>"}, StringSplitOptions.None).Length - 1)
+        End Sub
+
+        <Fact>
+        Public Shared Sub LambdaThatIsAnAssignmentReturnsWhatItAssigned()
+            Dim converted As String = Convert("using System;
+class C {
+    static void Run(Func<object> f) { }
+    static void M(object[] array, object[] values) { Run(() => array[2] = values[0]); }
+}")
+            Assert.DoesNotContain("__InlineAssignHelper", converted, StringComparison.Ordinal)
+            Assert.Contains("Return array(2)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub PatternVariableThatReadsAnEarlierPatternVariableIsOnlySetWhenItMatched()
+            Dim converted As String = Convert("using System;
+using System.Linq.Expressions;
+class C {
+    static object M(MethodCallExpression e) {
+        if (e.Object is ConstantExpression c && c.Value is System.Reflection.MethodInfo m)
+            return m;
+        return null;
+    }
+}")
+            Assert.Contains("If(c1 IsNot Nothing, TryCast(c1.Value", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodCalledOnARefLocalOfARefIndexerElementIsCalledThroughAHandle()
+            Dim converted As String = Convert("using System;
+struct Bucket { int n; public int Next() { return n++; } }
+struct Arr<E> { E[] a; public ref E this[int i] { get { return ref a[i]; } } }
+class Pool {
+    Arr<Bucket> buckets;
+    int Use(int k) { ref Bucket b = ref buckets[k]; return b.Next(); }
+}")
+            Assert.Contains("RefCompat.Make(Function() buckets(k), Sub(refValue) buckets(k) = refValue).Eval(", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ControlCharacterStringIsNotTakenForBackspace()
+            Dim converted As String = Convert("class C { string a = ""\u0080""; string b = ""\b""; }")
+            Assert.DoesNotContain("vbBack = ", converted, StringComparison.Ordinal)
+            Assert.Contains("a As String = ChrW(128)", converted, StringComparison.Ordinal)
+            Assert.Contains("b As String = Microsoft.VisualBasic.vbBack", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub RefLocalKeepsTheValueOfAFieldThatChangesAfterIt()
+            Dim converted As String = Convert("using System;
+struct Slot { public string value; }
+class Pool {
+    Slot[] slots = new Slot[8];
+    int count;
+    string Add(string s) {
+        ref Slot slot = ref slots[count];
+        slot.value = s;
+        count++;
+        return slot.value;
+    }
+}")
+            Assert.Contains("Return slots(countSnapshot).value", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ObjectConvertedByAnImplicitOperatorCallsTheOperator()
+            Dim code As String = "using System;
+struct W<T> { public T v; public static implicit operator W<T>(T value) { return new W<T> { v = value }; } }
+class C { W<object> M(object o) { W<object> w = o; return w; } }"
+            Assert.Contains("W(Of Object).op_Implicit(o)", Convert(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("op_Implicit", Convert(code, RewriterOptions.ObjectToUserConversion), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub PostIncrementValueInAProjectIsTheNewValueLessOne()
+            Dim code As String = "class C { int n; int Next() => n++; }"
+            Assert.Contains("Threading.Interlocked.Increment(n) - 1", ConvertAsProject(code), StringComparison.Ordinal)
+            Assert.Contains("Math.Min(", Convert(code), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MemberRenamedForANestedTypeKeepsItsNameInTheAttribute()
+            Dim code As String = "using System;
+class ExportAttribute : Attribute { public string name; public string nsUri; }
+class C {
+    class Settings { }
+    [Export(nsUri = ""x"")]
+    public static object settings() => null;
+}"
+            Dim converted As String = Convert(code)
+            Assert.Contains("Function settings1()", converted, StringComparison.Ordinal)
+            Assert.Contains("name:=""settings""", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("name:=""settings""", Convert(code, RewriterOptions.RenamedMemberNameAttribute), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub RandomNextBytesOfASpanFillsTheSpan()
+            Dim code As String = "using System;
+class C {
+    uint M(Random rng) {
+        Span<byte> bytes = stackalloc byte[4];
+        rng.NextBytes(bytes);
+        return bytes[0];
+    }
+}"
+            Assert.Contains("SpanCompatExtensions.NextBytes(rng, bytes)", ConvertAsProject(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("SpanCompatExtensions.NextBytes", ConvertAsProject(code, RewriterOptions.SpanFrameworkCalls), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub NullGivenToObjectAmongOverloadsThatTakeAStructureIsTypedAsObject()
+            Dim code As String = "struct Q { public bool Equals(object o) => false; public bool Equals(Q q) => true; }
+class C { bool M(Q q) => q.Equals(null); }"
+            Assert.Contains("q1.Equals(CType(Nothing, Object))", Convert(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("CType(Nothing", Convert(code, RewriterOptions.ObjectNullAmongStructureOverloads), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub CharCastOfAnIntKeepsTheLower16Bits()
+            Dim code As String = "class C { char M(int n) => (char)n; }"
+            Assert.Contains("ChrW(CInt((n) And &HFFFF))", ConvertAsProject(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("&HFFFF", ConvertAsProject(code, RewriterOptions.CharCastWrapping), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub StringsThatMayBeNullAreComparedWithStringEqualsInAProject()
+            Dim code As String = "class C { bool M(string a, string b) => a == b; bool N(string a) => a == ""x""; }"
+            Dim converted As String = ConvertAsProject(code)
+            Assert.Contains("String.Equals(a, b)", converted, StringComparison.Ordinal)
+            Assert.Contains("a = ""x""", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("String.Equals", ConvertAsProject(code, RewriterOptions.StringNullVersusEmpty), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub SpanShimReversesAndCopiesOverlappingSpansInPlace()
+            Dim folder As String = AppContext.BaseDirectory
+            While Not IO.File.Exists(IO.Path.Combine(folder, "CSharpToVB", "Resources", "SpanCompat.vb.txt"))
+                folder = IO.Path.GetDirectoryName(folder)
+            End While
+            Dim source As String = IO.File.ReadAllText(IO.Path.Combine(folder, "CSharpToVB", "Resources", "SpanCompat.vb.txt"))
+            ' Without its own Reverse a span binds to the LINQ method that returns a new sequence and changes nothing
+            Assert.Contains("Public Sub Reverse()", source, StringComparison.Ordinal)
+            Assert.Contains("Array.Copy(_array, _start, destination._array, destination._start, _length)", source.Substring(source.IndexOf("Public Structure ReadOnlySpan", StringComparison.Ordinal)), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub AreSameOfArrayAndSpanElementsComparesThePlaces()
+            Dim code As String = "using System;
+using System.Runtime.CompilerServices;
+class C {
+    bool M(int[] arr) {
+        Span<int> s = arr;
+        ref int first = ref s[0];
+        return Unsafe.AreSame(ref first, ref arr[0]);
+    }
+}"
+            Assert.Contains("SpanCompatExtensions.SameElement(", ConvertAsProject(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("SameElement", ConvertAsProject(code, RewriterOptions.ElementIdentity), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub AreSameOfARefLocalOfACallsElementComparesThePlaces()
+            Dim code As String = "using System;
+using System.Runtime.CompilerServices;
+class C {
+    int[] a = new int[4];
+    Span<int> Get() => a;
+    bool M() {
+        ref int first = ref Get()[0];
+        return Unsafe.AreSame(ref first, ref Get()[0]);
+    }
+}"
+            Assert.Contains("SpanCompatExtensions.SameElement(", ConvertAsProject(code), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodOnARefElementInAStructureIsLeftAlone()
+            Dim converted As String = Convert("using System;
+struct Bucket { int n; public void Reset() { n = 0; } }
+struct Arr<E> { E[] a; public ref E this[int i] { get { return ref a[i]; } } }
+struct Holder {
+    Arr<Bucket> buckets;
+    void Use(int k) { buckets[k].Reset(); }
+}")
+            Assert.DoesNotContain("RefCompat.Make", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ForWithTwoVariablesAndContinueRunsTheIncrement()
+            Dim converted As String = Convert("class C {
+    int M(int[] a) {
+        int s = 0;
+        for (int i = 0, n = a.Length; i < n; i++) {
+            if (a[i] == 0) continue;
+            s += a[i];
+        }
+        return s;
+    }
+}")
+            Assert.Matches("i \+= 1\s+Continue While", converted)
+            Assert.DoesNotMatch("i \+= 1\s+Continue While", Convert("class C { int M(int[] a) { int s = 0; for (int i = 0, n = a.Length; i < n; i++) { if (a[i] == 0) continue; s += a[i]; } return s; } }", RewriterOptions.ContinueRunsIncrement))
+        End Sub
+
+        <Fact>
+        Public Shared Sub StringEqualityInAnExpressionTreeCallsTheOperatorMethod()
+            Dim code As String = "using System;
+using System.Linq.Expressions;
+class C {
+    Expression<Func<string, string, bool>> e = (x, y) => x == y;
+    Func<string, string, bool> f = (x, y) => x == y;
+}"
+            Dim converted As String = Convert(code)
+            Assert.Contains("Function(x, y) String.op_Equality(x, y)", converted, StringComparison.Ordinal)
+            Assert.Contains("Function(x, y) x = y", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("op_Equality", Convert(code, RewriterOptions.ExpressionTreeStringEquality), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ThrowInTheDefaultArmOfASwitchExpressionOnlyRunsForThatArm()
+            Dim converted As String = Convert("using System;
+class C {
+    static object M(object o, int tag) {
+        return tag switch {
+            1 => (int)o,
+            2 => (string)o,
+            _ => (o == null || o is int) ? o : throw new InvalidOperationException()
+        };
+    }
+}")
+                        Assert.Matches("(?s)Case Else\s+If .*Throw", converted)
+            Assert.DoesNotMatch("(?s)Function M.*?Throw.*?Select tag", converted)
+        End Sub
+
+        <Fact>
         Public Shared Sub StaticClassWithANestedTypeNamedLikeAnotherTypeStaysAClass()
             Dim converted As String = Convert("using System;
 static class Comparers {
@@ -1816,6 +2084,68 @@ static class Comparers {
     public static int Y;
 }")
             Assert.DoesNotContain("Module", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub ElseWhoseFirstStatementIsOnlyAMarkerKeepsItsOtherStatements()
+            Dim converted As String = Convert("using System;
+static class C {
+    public static void Sort<T>(Span<T> span, Comparison<T> comparer) {
+        worker(span, comparer, new Random());
+        static void worker(Span<T> _span, Comparison<T> _comparer, Random rng) {
+            static void swap(ref T x, ref T y) => (x, y) = (y, x);
+            if (_span.Length <= 16) {
+                for (int i = 1; i < _span.Length; i++) { }
+            }
+            else {
+                ref T pivot = ref _span[^1];
+                int pivotIndex = rng.Next(_span.Length);
+                if (pivotIndex != _span.Length - 1)
+                    swap(ref _span[pivotIndex], ref pivot);
+                int j = 0;
+                for (int i = 0; i < _span.Length - 1; i++) {
+                    ref T current = ref _span[i];
+                    if (_comparer(current, pivot) >= 0)
+                        continue;
+                    if (i != j)
+                        swap(ref current, ref _span[j]);
+                    j++;
+                }
+                worker(_span.Slice(0, j), _comparer, rng);
+            }
+        }
+    }
+}")
+            Assert.Contains("pivotIndex", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodThatChangesAStructureOfARefIndexerIsCalledThroughAHandle()
+            Dim code As String = "using System;
+struct Bucket { int n; public int Next() { return n++; } public void Reset() { n = 0; } }
+class Store {
+    Bucket[] items = new Bucket[4];
+    public ref Bucket this[int i] { get { return ref items[i]; } }
+    int Use(int k) { this[k].Reset(); return this[k].Next(); }
+}"
+            Dim converted As String = Convert(code)
+                        Assert.Contains("RefCompat.Make(", converted, StringComparison.Ordinal)
+            Assert.Contains(".Run(Sub(ByRef refTarget) refTarget.Reset())", converted, StringComparison.Ordinal)
+            Assert.Contains(".Eval(Function(ByRef refTarget2) refTarget2.[Next]())", converted, StringComparison.Ordinal)
+            Dim plain As String = Convert(code, RewriterOptions.RefElementCall)
+            Assert.DoesNotContain(".Run(", plain, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub RefElementCallOnAStructureNestedInAGenericClassNamesTheNestedType()
+            Dim converted As String = Convert("using System;
+struct Arr<E> { E[] a; public ref E this[int i] { get { return ref a[i]; } } }
+class Pool<T> {
+    struct Bucket { int n; public void Reset() { n = 0; } }
+    Arr<Bucket> buckets;
+    void Use(int k) { buckets[k].Reset(); }
+}")
+            Assert.Contains("RefCompat.Make(Function() buckets(k), Sub(refValue) buckets(k) = refValue).Run(Sub(ByRef refTarget) refTarget.Reset())", converted, StringComparison.Ordinal)
         End Sub
 
     End Class

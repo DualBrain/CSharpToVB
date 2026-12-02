@@ -113,6 +113,12 @@ Public Structure Span(Of T)
         End If
     End Sub
 
+    Public Sub Reverse()
+        If _length > 1 Then
+            Array.Reverse(_array, _start, _length)
+        End If
+    End Sub
+
     Public Sub Fill(value As T)
         For index As Integer = 0 To _length - 1
             _array(_start + index) = value
@@ -289,9 +295,10 @@ Public Structure ReadOnlySpan(Of T)
         If _length > destination.Length Then
             Throw New ArgumentException("The destination is shorter than the source.", NameOf(destination))
         End If
-        For index As Integer = 0 To _length - 1
-            destination(index) = _array(_start + index)
-        Next
+        If _length > 0 Then
+            ' Array.Copy handles spans that overlap, as the Span of .NET does
+            Array.Copy(_array, _start, destination._array, destination._start, _length)
+        End If
     End Sub
 
     Public Function TryCopyTo(destination As Span(Of T)) As Boolean
@@ -413,6 +420,47 @@ End Class
 
 ''' <summary>The extension methods of arrays and strings that make a span, and the ones of spans that compare and search.</summary>
 Public Module SpanCompatExtensions
+
+    ''' <summary>Random.NextBytes(Span): VB would call the overload of an array with a copy of the span.</summary>
+    Public Sub NextBytes(random As Random, buffer As Span(Of Byte))
+        If buffer.Length = 0 Then
+            Return
+        End If
+        Dim bytes(buffer.Length - 1) As Byte
+        random.NextBytes(bytes)
+        For index As Integer = 0 To bytes.Length - 1
+            buffer(index) = bytes(index)
+        Next
+    End Sub
+
+    ''' <summary>Unsafe.AreSame of two elements: the same array and the same place in it.</summary>
+    Public Function SameElement(Of T)(first As T(), firstIndex As Integer, second As T(), secondIndex As Integer) As Boolean
+        Return first Is second AndAlso firstIndex = secondIndex
+    End Function
+
+    Public Function SameElement(Of T)(first As T(), firstIndex As Integer, second As Span(Of T), secondIndex As Integer) As Boolean
+        Return first Is second._array AndAlso firstIndex = second._start + secondIndex
+    End Function
+
+    Public Function SameElement(Of T)(first As Span(Of T), firstIndex As Integer, second As T(), secondIndex As Integer) As Boolean
+        Return first._array Is second AndAlso first._start + firstIndex = secondIndex
+    End Function
+
+    Public Function SameElement(Of T)(first As Span(Of T), firstIndex As Integer, second As Span(Of T), secondIndex As Integer) As Boolean
+        Return first._array Is second._array AndAlso first._start + firstIndex = second._start + secondIndex
+    End Function
+
+    Public Function SameElement(Of T)(first As ReadOnlySpan(Of T), firstIndex As Integer, second As ReadOnlySpan(Of T), secondIndex As Integer) As Boolean
+        Return first._array Is second._array AndAlso first._start + firstIndex = second._start + secondIndex
+    End Function
+
+    Public Function SameElement(Of T)(first As Span(Of T), firstIndex As Integer, second As ReadOnlySpan(Of T), secondIndex As Integer) As Boolean
+        Return first._array Is second._array AndAlso first._start + firstIndex = second._start + secondIndex
+    End Function
+
+    Public Function SameElement(Of T)(first As ReadOnlySpan(Of T), firstIndex As Integer, second As Span(Of T), secondIndex As Integer) As Boolean
+        Return first._array Is second._array AndAlso first._start + firstIndex = second._start + secondIndex
+    End Function
 
     <Extension>
     Public Function AsSpan(Of T)(array As T()) As Span(Of T)

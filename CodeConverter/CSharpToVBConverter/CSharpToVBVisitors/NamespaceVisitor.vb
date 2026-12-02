@@ -1486,7 +1486,9 @@ End Function
                     [alias] = Factory.ImportAliasClause(identifier)
                 End If
                 importsName = DirectCast(node.Name.Accept(Me), VBS.NameSyntax)
-                If node.Alias IsNot Nothing AndAlso Me.IsRewriterOn(RewriterOptions.UsingAliasQualification) AndAlso (TypeOf node.Parent Is CSS.BaseNamespaceDeclarationSyntax OrElse _originalRequest.IsProjectConversion) Then
+                ' a using static inside a namespace names a type of it, the Imports above the namespace needs the whole name
+                Dim staticInNamespace As Boolean = node.StaticKeyword.IsKind(CS.SyntaxKind.StaticKeyword) AndAlso TypeOf node.Parent Is CSS.BaseNamespaceDeclarationSyntax
+                If (node.Alias IsNot Nothing OrElse staticInNamespace) AndAlso Me.IsRewriterOn(RewriterOptions.UsingAliasQualification) AndAlso (TypeOf node.Parent Is CSS.BaseNamespaceDeclarationSyntax OrElse _originalRequest.IsProjectConversion) Then
                     ' the alias is written above the namespace in VB, where the names of the namespace are not seen
                     Dim aliasedType As INamedTypeSymbol = TryCast(_semanticModel.GetSymbolInfo(node.NamespaceOrType).Symbol, INamedTypeSymbol)
                     Dim qualified As String = If(aliasedType Is Nothing OrElse aliasedType.TypeKind = TypeKind.Error, Nothing, QualifiedVbTypeName(aliasedType, _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.SpanShim)))

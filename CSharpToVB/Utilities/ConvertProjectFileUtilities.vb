@@ -531,9 +531,9 @@ Public Module ConvertProjectFileUtilities
         End If
         If isProjectConversion Then
             Dim newChild As XmlNode
-            '<OptionCompare>Text</OptionCompare>
+            '<OptionCompare>Binary</OptionCompare>
             newChild = xmlDoc.CreateElement("OptionCompare", xmlDoc.DocumentElement.NamespaceURI)
-            newChild.AppendChild(xmlDoc.CreateTextNode("Text"))
+            newChild.AppendChild(xmlDoc.CreateTextNode("Binary"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
             '<OptionExplicit>Off</OptionExplicit>
@@ -546,6 +546,14 @@ Public Module ConvertProjectFileUtilities
             newChild.AppendChild(xmlDoc.CreateTextNode("On"))
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
             xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            ' C# does not check integer arithmetic unless the project says so, VB checks it unless it is told not to (an implicit conversion in an expression tree is a checked one too)
+            Dim checkedNode As XmlNode = xmlDoc.SelectSingleNode("//CheckForOverflowUnderflow")
+            If xmlDoc.SelectSingleNode("//RemoveIntegerChecks") Is Nothing AndAlso (checkedNode Is Nothing OrElse Not checkedNode.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)) Then
+                newChild = xmlDoc.CreateElement("RemoveIntegerChecks", xmlDoc.DocumentElement.NamespaceURI)
+                newChild.AppendChild(xmlDoc.CreateTextNode("true"))
+                xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(newChild)
+                xmlDoc.DocumentElement.ChildNodes(rootNamespaceParentNodeIndex).AppendChild(xmlDoc.DocumentElement.ChildNodes(0).CloneNode(True))
+            End If
             '<OptionStrict>Off</OptionStrict>
             newChild = xmlDoc.CreateElement("OptionStrict", xmlDoc.DocumentElement.NamespaceURI)
             newChild.AppendChild(xmlDoc.CreateTextNode("Off"))

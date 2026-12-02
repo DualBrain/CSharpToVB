@@ -1620,6 +1620,22 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {recordEquals}", recordEquals)).WithConvertedTriviaFrom(node)
                         End If
                     End If
+                    If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso Me.IsRewriterOn(RewriterOptions.ExpressionTreeStringEquality) AndAlso
+                       _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_String AndAlso _semanticModel.GetTypeInfo(node.Right).Type?.SpecialType = SpecialType.System_String AndAlso
+                       node.Ancestors().OfType(Of CSS.AnonymousFunctionExpressionSyntax)().Any(Function(l As CSS.AnonymousFunctionExpressionSyntax) Me.IsExpressionTreeLambda(l)) Then
+                        ' VB compares strings with a call of its runtime, which an expression tree holds as a comparison without the operator method that C# has
+                        Dim operatorName As String = If(node.IsKind(CS.SyntaxKind.EqualsExpression), "op_Equality", "op_Inequality")
+                        Return Factory.ParseExpression($"String.{operatorName}({node.Left.Accept(Me).WithoutTrivia},{node.Right.Accept(Me).WithoutTrivia})").WithConvertedTriviaFrom(node)
+                    End If
+                    If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.StringNullVersusEmpty) AndAlso
+                       _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_String AndAlso _semanticModel.GetTypeInfo(node.Right).Type?.SpecialType = SpecialType.System_String AndAlso
+                       Not Me.IsNonEmptyStringConstant(node.Left) AndAlso Not Me.IsNonEmptyStringConstant(node.Right) Then
+                        ' VB takes Nothing and "" as equal in = and <>, C# does not
+                        Dim nullLeft As String = node.Left.Accept(Me).WithoutTrivia.ToString
+                        Dim nullRight As String = node.Right.Accept(Me).WithoutTrivia.ToString
+                        Dim nullEquals As String = $"String.Equals({nullLeft}, {nullRight})"
+                        Return Factory.ParseExpression(If(node.IsKind(CS.SyntaxKind.NotEqualsExpression), $"Not {nullEquals}", nullEquals)).WithConvertedTriviaFrom(node)
+                    End If
                     If node.IsKind(CS.SyntaxKind.EqualsExpression, CS.SyntaxKind.NotEqualsExpression) AndAlso _defaultVbOptions.OptionCompare = "Text" AndAlso
                        _semanticModel.GetTypeInfo(node.Left).Type?.SpecialType = SpecialType.System_String AndAlso _semanticModel.GetTypeInfo(node.Right).Type?.SpecialType = SpecialType.System_String Then
                         ' With Option Compare Text = and <> ignore case, C# compares the characters exactly
@@ -2018,6 +2034,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Case SpecialType.System_Char
                             If node.Parent.IsKind(CS.SyntaxKind.AttributeArgument) Then
                                 cTypeExpression = expr
+                            ElseIf sourceType IsNot Nothing AndAlso _originalRequest.IsProjectConversion AndAlso Me.IsRewriterOn(RewriterOptions.CharCastWrapping) AndAlso Not _semanticModel.GetConstantValue(node.Expression).HasValue AndAlso
+                                   (sourceType.SpecialType = SpecialType.System_Int32 OrElse sourceType.SpecialType = SpecialType.System_UInt32 OrElse sourceType.SpecialType = SpecialType.System_Int64) Then
+                                ' (char)n keeps the lower 16 bits in C#, ChrW throws for a number that is negative or above 65535
+                                cTypeExpression = Factory.ParseExpression($"ChrW(CInt(({expr}) And &HFFFF))")
                             ElseIf {"int", "ushort"}.Contains(exprTypeStr, StringComparer.OrdinalIgnoreCase) Then
                                 cTypeExpression = Factory.ParseExpression($"ChrW({expr})")
                             ElseIf sourceType IsNot Nothing AndAlso (sourceType.TypeKind = TypeKind.Enum OrElse (sourceType.SpecialType >= SpecialType.System_SByte AndAlso sourceType.SpecialType <= SpecialType.System_Decimal AndAlso sourceType.SpecialType <> SpecialType.System_Char)) Then
@@ -2982,6 +3002,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
             Public Overrides Function VisitInvocationExpression(node As CSS.InvocationExpressionSyntax) As VB.VisualBasicSyntaxNode
                 Dim converted As VB.VisualBasicSyntaxNode = Me.WithNativeIntegerConversion(node, Me.ConvertInvocationExpression(node))
+                Dim sameElements As VBS.ExpressionSyntax = Me.TryAreSameElements(node)
+                If sameElements IsNot Nothing Then
+                    Return sameElements
+                End If
+                Dim spanCall As VBS.ExpressionSyntax = Me.TryCallFrameworkMethodWithSpan(node, TryCast(converted, VBS.InvocationExpressionSyntax))
+                If spanCall IsNot Nothing Then
+                    Return spanCall
+                End If
+                Dim throughHandle As VBS.ExpressionSyntax = Me.TryCallOnRefElement(node, TryCast(converted, VBS.InvocationExpressionSyntax))
+                If throughHandle IsNot Nothing Then
+                    Return throughHandle
+                End If
                 If TypeOf converted Is VBS.ExpressionSyntax AndAlso Not TypeOf node.Parent Is CSS.RefExpressionSyntax AndAlso IsRefHandleMethod(TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)) Then
                     ' what a method that returned a ref hands out is read and written through its Value
                     Return Factory.SimpleMemberAccessExpression(DirectCast(converted, VBS.ExpressionSyntax).WithoutTrivia, Factory.IdentifierName("Value")).WithTriviaFrom(converted)
@@ -3180,6 +3212,25 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             End Function
 
             ''' <summary>
+            ''' random.NextBytes(span) fills the span in C#. VB turns the span into an array (a copy) to call NextBytes(Byte()), so the span would stay empty.
+            ''' The method of the module that is written into the project fills the span itself.
+            ''' </summary>
+            Private Function TryCallFrameworkMethodWithSpan(node As CSS.InvocationExpressionSyntax, vbCall As VBS.InvocationExpressionSyntax) As VBS.ExpressionSyntax
+                If vbCall Is Nothing OrElse Not _originalRequest.IsProjectConversion OrElse Not Me.IsRewriterOn(RewriterOptions.SpanShim) OrElse
+                   Not Me.IsRewriterOn(RewriterOptions.SpanFrameworkCalls) OrElse node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim memberAccess As VBS.MemberAccessExpressionSyntax = TryCast(vbCall.Expression, VBS.MemberAccessExpressionSyntax)
+                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                If memberAccess Is Nothing OrElse method Is Nothing OrElse method.IsStatic OrElse method.Name <> "NextBytes" OrElse method.Parameters.Length <> 1 OrElse
+                   method.ContainingType.ToDisplayString() <> "System.Random" OrElse method.Parameters(0).Type.Name <> "Span" Then
+                    Return Nothing
+                End If
+                Dim arguments As SeparatedSyntaxList(Of ArgumentSyntax) = vbCall.ArgumentList.Arguments.Insert(0, Factory.SimpleArgument(memberAccess.Expression.WithoutTrivia))
+                Return Factory.InvocationExpression(Factory.ParseExpression("SpanCompatExtensions.NextBytes"), Factory.ArgumentList(arguments)).WithTriviaFrom(vbCall)
+            End Function
+
+            ''' <summary>
             ''' list.Count(predicate) is the Count extension method in C#, but VB binds list.Count to the property and then indexes it.
             ''' Calling the extension method as a static method avoids the property.
             ''' The same goes for an extension method that is called with type arguments, which VB only takes in the static call.
@@ -3224,6 +3275,12 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim staticName As ExpressionSyntax = Factory.ParseExpression($"{staticContainer}.{memberAccess.Name}")
                 Dim arguments As SeparatedSyntaxList(Of ArgumentSyntax) = argList.Arguments.Insert(0, Factory.SimpleArgument(memberAccess.Expression.WithoutTrivia))
                 Return Factory.InvocationExpression(staticName, Factory.ArgumentList(arguments))
+            End Function
+
+            Private Function IsNonEmptyStringConstant(expression As CSS.ExpressionSyntax) As Boolean
+                Dim constantValue As [Optional](Of Object) = _semanticModel.GetConstantValue(expression)
+                Dim text As String = TryCast(If(constantValue.HasValue, constantValue.Value, Nothing), String)
+                Return Not String.IsNullOrEmpty(text)
             End Function
 
             Public Overrides Function VisitLiteralExpression(node As CSS.LiteralExpressionSyntax) As VB.VisualBasicSyntaxNode
@@ -3360,6 +3417,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim info As TypeInfo = _semanticModel.GetTypeInfo(csNode)
                 If info.Type Is Nothing OrElse info.ConvertedType Is Nothing OrElse info.Type.IsErrorType OrElse info.ConvertedType.IsErrorType OrElse SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType) Then
                     Return vbNode
+                End If
+                If info.Type.SpecialType = SpecialType.System_Object AndAlso info.ConvertedType.IsValueType AndAlso Me.IsRewriterOn(RewriterOptions.ObjectToUserConversion) Then
+                    ' VB takes the conversion of an Object to a structure as a cast, C# uses the operator that the structure has for it
+                    Dim conversion As CS.Conversion = CS.CSharpExtensions.GetConversion(_semanticModel, csNode)
+                    If conversion.IsUserDefined AndAlso conversion.IsImplicit AndAlso conversion.MethodSymbol IsNot Nothing Then
+                        Return Factory.ParseExpression($"{conversion.MethodSymbol.ContainingType.ConvertToType().ToString().Trim()}.{conversion.MethodSymbol.Name}({vbExpression.WithoutTrivia})").WithTriviaFrom(vbExpression)
+                    End If
                 End If
                 Dim fromNative As Boolean = TypeOf info.Type Is INamedTypeSymbol AndAlso DirectCast(info.Type, INamedTypeSymbol).IsNativeIntegerType
                 Dim toNative As Boolean = TypeOf info.ConvertedType Is INamedTypeSymbol AndAlso DirectCast(info.ConvertedType, INamedTypeSymbol).IsNativeIntegerType
@@ -4454,6 +4518,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
 
                     Dim vbOperandArgumentList As ArgumentListSyntax = Factory.ArgumentList(Factory.SingletonSeparatedList(Of ArgumentSyntax)(vbOperandArgument))
                     Dim vbArgumentInvocationExpression As InvocationExpressionSyntax = Factory.InvocationExpression(vbInterlockedExpressionName, vbOperandArgumentList)
+                    If _originalRequest.IsProjectConversion Then
+                        ' the project is built without overflow checks, as C# is: the old value is the new one less one, which wraps at the end of the range where Math.Min gives the wrong one
+                        Return Factory.BinaryExpression(op, vbArgumentInvocationExpression, op.GetOperatorToken(isReferenceType:=False), OneExpression).WithConvertedTriviaFrom(node)
+                    End If
                     Dim vbSecondArgumentSyntax As SimpleArgumentSyntax = Factory.SimpleArgument(Factory.BinaryExpression(op,
                                                                                                                          leftExpr, op.GetOperatorToken(isReferenceType:=False),
                                                                                                                          OneExpression)

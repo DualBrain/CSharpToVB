@@ -44,6 +44,18 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Not SymbolEqualityComparer.Default.Equals(o.Parameters(index).Type, target) AndAlso Not CType(_semanticModel.Compilation, CS.CSharpCompilation).ClassifyConversion(target, o.Parameters(index).Type).IsImplicit)
             End Function
 
+            ''' <summary>
+            ''' null given to an Object parameter: a structure can't be null in C#, so an overload that takes one is not a candidate, VB would pick it with Nothing.
+            ''' </summary>
+            Private Function NullToObjectFitsStructureOverload(index As Integer, called As IMethodSymbol) As Boolean
+                If Not Me.IsRewriterOn(RewriterOptions.ObjectNullAmongStructureOverloads) Then
+                    Return False
+                End If
+                Return called.ContainingType.GetMembers(called.Name).OfType(Of IMethodSymbol).Any(
+                    Function(o As IMethodSymbol) o.Parameters.Length = called.Parameters.Length AndAlso index < o.Parameters.Length AndAlso
+                        o.Parameters(index).Type.IsValueType AndAlso o.Parameters(index).Type.OriginalDefinition.SpecialType <> SpecialType.System_Nullable_T)
+            End Function
+
             Public Overrides Function VisitArgument(node As CSS.ArgumentSyntax) As VB.VisualBasicSyntaxNode
                 Dim name As VBS.NameColonEqualsSyntax = Nothing
                 Dim csExpression As CSS.ExpressionSyntax = node?.Expression
@@ -128,8 +140,9 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If csExpression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
                             Dim nullTarget As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).ConvertedType
                             Dim nullCalled As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node.Parent.Parent).Symbol, IMethodSymbol)
-                            If nullTarget IsNot Nothing AndAlso nullTarget.SpecialType <> SpecialType.System_Object AndAlso nullCalled IsNot Nothing AndAlso nullCalled.ContainingType IsNot Nothing AndAlso
-                               Me.NullFitsOverloadsThatAreNotBases(DirectCast(node.Parent, CSS.ArgumentListSyntax).Arguments.IndexOf(node), nullCalled, nullTarget) Then
+                            If nullTarget IsNot Nothing AndAlso nullCalled IsNot Nothing AndAlso nullCalled.ContainingType IsNot Nothing AndAlso
+                               If(nullTarget.SpecialType <> SpecialType.System_Object, Me.NullFitsOverloadsThatAreNotBases(DirectCast(node.Parent, CSS.ArgumentListSyntax).Arguments.IndexOf(node), nullCalled, nullTarget),
+                                  Me.NullToObjectFitsStructureOverload(DirectCast(node.Parent, CSS.ArgumentListSyntax).Arguments.IndexOf(node), nullCalled)) Then
                                 argumentWithTrivia = Factory.ParseExpression($"CType(Nothing, {nullTarget.ConvertToType.WithoutTrivia})").WithTriviaFrom(argumentWithTrivia)
                             End If
                         End If

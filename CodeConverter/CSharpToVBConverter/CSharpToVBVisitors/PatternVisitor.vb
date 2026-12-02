@@ -142,6 +142,37 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 End If
             End Sub
 
+            ''' <summary>
+            ''' The variables of reference types that the patterns of a statement declare, in the order they are declared.
+            ''' </summary>
+            Private ReadOnly _referencePatternVariables As New Dictionary(Of CS.CSharpSyntaxNode, List(Of String))
+
+            Private Sub NotePatternVariableOfReferenceType(statement As CS.CSharpSyntaxNode, name As String)
+                Dim names As List(Of String) = Nothing
+                If Not _referencePatternVariables.TryGetValue(statement, names) Then
+                    names = New List(Of String)
+                    _referencePatternVariables(statement) = names
+                End If
+                names.Add(name)
+            End Sub
+
+            ''' <summary>
+            ''' All the variables of the patterns of a statement are declared ahead of it, so the test of one pattern that reads a variable of an earlier pattern
+            ''' (a is X x and x.Value is Y y) is made only where that variable is not Nothing.
+            ''' </summary>
+            Private Function GuardedByEarlierPatternVariables(statement As CS.CSharpSyntaxNode, subject As VBS.ExpressionSyntax, initializer As VBS.ExpressionSyntax) As VBS.ExpressionSyntax
+                Dim names As List(Of String) = Nothing
+                If Not _referencePatternVariables.TryGetValue(statement, names) Then
+                    Return initializer
+                End If
+                Dim used As List(Of String) = names.Where(Function(n As String) subject.DescendantNodesAndSelf().OfType(Of VBS.IdentifierNameSyntax)().Any(Function(i As VBS.IdentifierNameSyntax) String.Equals(i.Identifier.ValueText, n, StringComparison.OrdinalIgnoreCase))).Distinct().ToList()
+                If used.Count = 0 Then
+                    Return initializer
+                End If
+                Dim test As String = String.Join(" AndAlso ", used.Select(Function(n As String) $"{n} IsNot Nothing"))
+                Return Factory.ParseExpression($"If({test}, {initializer.WithoutTrivia}, Nothing)")
+            End Function
+
             Private Function AddPatternVariable(statementWithIssue As CS.CSharpSyntaxNode, name As SyntaxToken, variableType As VBS.TypeSyntax, initializer As VBS.ExpressionSyntax, condition As VBS.ExpressionSyntax) As VBS.ExpressionSyntax
                 Dim dimToBeAdded As VBS.LocalDeclarationStatementSyntax = FactoryDimStatement(name, Factory.SimpleAsClause(variableType), Factory.EqualsValue(initializer)).WithTrailingTrivia(VbEolTrivia)
                 If statementWithIssue.GetLeadingTrivia.ContainsCommentOrDirectiveTrivia Then
@@ -356,8 +387,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim blocks As New SyntaxList(Of VBS.CaseBlockSyntax)
                 For Each e As IndexClass(Of CSS.SwitchExpressionArmSyntax) In node.Arms.WithIndex
                     Dim statements As SyntaxList(Of VBS.StatementSyntax)
-                    Dim vbNode As VB.VisualBasicSyntaxNode = e.Value.Expression.Accept(Me)
-                    If vbNode.IsKind(VB.SyntaxKind.ThrowStatement) Then
+                    Dim armConditional As CSS.ConditionalExpressionSyntax = TryCast(e.Value.Expression, CSS.ConditionalExpressionSyntax)
+                    Dim vbNode As VB.VisualBasicSyntaxNode = Nothing
+                    If armConditional IsNot Nothing AndAlso Me.IsRewriterOn(RewriterOptions.ThrowInSwitchArm) AndAlso
+                       (armConditional.WhenTrue.IsKind(CS.SyntaxKind.ThrowExpression) <> armConditional.WhenFalse.IsKind(CS.SyntaxKind.ThrowExpression)) Then
+                        ' c ? x : throw ..., the throw is for this arm only, so it stays in the arm
+                        Dim throwsWhenTrue As Boolean = armConditional.WhenTrue.IsKind(CS.SyntaxKind.ThrowExpression)
+                        Dim armValue As CSS.ExpressionSyntax = If(throwsWhenTrue, armConditional.WhenFalse, armConditional.WhenTrue)
+                        Dim armThrow As CSS.ExpressionSyntax = If(throwsWhenTrue, armConditional.WhenTrue, armConditional.WhenFalse)
+                        Dim armCondition As String = armConditional.Condition.Accept(Me).WithoutTrivia.NormalizeWhitespace().ToString
+                        Dim valueText As String = armValue.Accept(Me).WithoutTrivia.NormalizeWhitespace().ToString
+                        Dim throwText As String = armThrow.Accept(Me).WithoutTrivia.NormalizeWhitespace().ToString
+                        If throwsWhenTrue Then
+                            armCondition = $"Not ({armCondition})"
+                        End If
+                        statements = Factory.SingletonList(Factory.ParseExecutableStatement($"If {armCondition} Then{vbCrLf}{resultNameToken.ValueText} = {valueText}{vbCrLf}Else{vbCrLf}{throwText}{vbCrLf}End If{vbCrLf}").WithTrailingEol)
+                    Else
+                        vbNode = e.Value.Expression.Accept(Me)
+                    End If
+                    If vbNode Is Nothing Then
+                    ElseIf vbNode.IsKind(VB.SyntaxKind.ThrowStatement) Then
                         statements = Factory.SingletonList(DirectCast(vbNode, VBS.StatementSyntax))
                     Else
                         Dim expr As VBS.ExpressionSyntax = CType(vbNode, VBS.ExpressionSyntax)
@@ -727,7 +776,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If patternType IsNot Nothing AndAlso patternType.IsReferenceType Then
                             ' TryCast only works on reference types
                             expr = Factory.IdentifierName(designationNameToken).WithoutTrivia
-                            initializer = Factory.TryCastExpression(Me.ThroughObjectWhenAnotherInstance(node.Expression, vbExpr, patternType), varType)
+                            initializer = Me.GuardedByEarlierPatternVariables(statementWithIssue, vbExpr, Factory.TryCastExpression(Me.ThroughObjectWhenAnotherInstance(node.Expression, vbExpr, patternType), varType))
+                            Me.NotePatternVariableOfReferenceType(statementWithIssue, designationNameToken.ValueText)
                             Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Factory.IsNotExpression(expr, NothingExpression))
                         End If
                         ' Value types (and unconstrained generics) can't be TryCast: test first, then convert.
@@ -739,6 +789,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Dim testedType As String = If(TypeOf varType Is VBS.NullableTypeSyntax, DirectCast(varType, VBS.NullableTypeSyntax).ElementType.WithoutTrivia.ToString, varType.WithoutTrivia.ToString)
                             initializer = Factory.ParseExpression($"If(TypeOf {vbExpr.WithoutTrivia.ToString} Is {testedType}, DirectCast({vbExpr.WithoutTrivia.ToString}, {varType.WithoutTrivia.ToString}), Nothing)")
                         End If
+                        initializer = Me.GuardedByEarlierPatternVariables(statementWithIssue, vbExpr, initializer)
                         Return AddPatternVariable(statementWithIssue, designationNameToken, varType, initializer, Me.TypeTestExpression(node.Expression, vbExpr, varType, declarationPattern.Type))
                     Case TypeOf pattern Is CSS.ConstantPatternSyntax
                         Dim constantOfPattern As CSS.ExpressionSyntax = DirectCast(pattern, CSS.ConstantPatternSyntax).Expression

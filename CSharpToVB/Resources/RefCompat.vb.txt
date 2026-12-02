@@ -1,6 +1,18 @@
 ' Visual Basic has no ref returns. A method that returned a ref in C# returns one of these: it reads and writes the variable it stood for.
 Imports System
 
+Public Delegate Function RefFunc(Of T, TResult)(ByRef value As T) As TResult
+Public Delegate Sub RefAction(Of T)(ByRef value As T)
+
+Public NotInheritable Class RefCompat
+
+    ''' <summary>A handle whose type is worked out from what it reads.</summary>
+    Public Shared Function Make(Of T)(getter As Func(Of T), setter As Action(Of T)) As RefCompat(Of T)
+        Return New RefCompat(Of T)(getter, setter)
+    End Function
+
+End Class
+
 Public NotInheritable Class RefCompat(Of T)
 
     Private ReadOnly _getter As Func(Of T)
@@ -22,5 +34,20 @@ Public NotInheritable Class RefCompat(Of T)
             _setter(newValue)
         End Set
     End Property
+
+    ''' <summary>Calls a method that changes a structure on the variable itself: the structure is read, the method changes it and it is stored again.</summary>
+    Public Sub Run(action As RefAction(Of T))
+        Dim current As T = Value
+        action(current)
+        Value = current
+    End Sub
+
+    ''' <summary>Calls a method that changes a structure and gives a result on the variable itself.</summary>
+    Public Function Eval(Of TResult)(func As RefFunc(Of T, TResult)) As TResult
+        Dim current As T = Value
+        Dim result As TResult = func(current)
+        Value = current
+        Return result
+    End Function
 
 End Class

@@ -290,7 +290,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Return False
                     End If
                 Next
-                Return uses.Any(Function(use As SyntaxNode) use.Ancestors().TakeWhile(Function(a As SyntaxNode) a IsNot body).Any(Function(a As SyntaxNode) TypeOf a Is CSS.AnonymousFunctionExpressionSyntax OrElse TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse (TypeOf a Is CSS.ConditionalExpressionSyntax AndAlso TypeOf DirectCast(a, CSS.ConditionalExpressionSyntax).WhenTrue Is CSS.RefExpressionSyntax)))
+                ' a ref local that a ref conditional chooses from becomes handles whose lambdas read what the ref local was given
+                Dim hasRefConditional As Boolean = body.DescendantNodes().OfType(Of CSS.ConditionalExpressionSyntax)().Any(Function(c As CSS.ConditionalExpressionSyntax) TypeOf c.WhenTrue Is CSS.RefExpressionSyntax)
+                Return uses.Any(Function(use As SyntaxNode) use.Ancestors().TakeWhile(Function(a As SyntaxNode) a IsNot body).Any(Function(a As SyntaxNode) TypeOf a Is CSS.AnonymousFunctionExpressionSyntax OrElse TypeOf a Is CSS.LocalFunctionStatementSyntax OrElse (TypeOf a Is CSS.ConditionalExpressionSyntax AndAlso TypeOf DirectCast(a, CSS.ConditionalExpressionSyntax).WhenTrue Is CSS.RefExpressionSyntax) OrElse
+                                                                                                                                                                                                                                                                                                                                                    (hasRefConditional AndAlso TypeOf a Is CSS.RefExpressionSyntax)))
             End Function
 
             Private Function ConvertForToSimpleForNext(node As CSS.ForStatementSyntax, <Out> ByRef block As StatementSyntax, ByRef hasVariable As Boolean) As Boolean
@@ -1233,6 +1236,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             Public Overrides Function VisitContinueStatement(node As CSS.ContinueStatementSyntax) As SyntaxList(Of StatementSyntax)
                 Dim statementKind As VB.SyntaxKind = VB.SyntaxKind.None
                 Dim blockKeyword As SyntaxToken
+                Dim incrementsFirst As SyntaxList(Of StatementSyntax) = Nothing
                 For Each stmt As CSS.StatementSyntax In node.GetAncestors(Of CSS.StatementSyntax)()
                     If TypeOf stmt Is CSS.DoStatementSyntax Then
                         statementKind = VB.SyntaxKind.ContinueDoStatement
@@ -1262,19 +1266,23 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         Dim isFor As Boolean = Me.WillConvertToFor(forStatement)
                         statementKind = If(isFor, VB.SyntaxKind.ContinueForStatement, VB.SyntaxKind.ContinueWhileStatement)
                         blockKeyword = If(isFor, ForKeyword, WhileKeyword)
+                        If Not isFor AndAlso forStatement.Incrementors.Count > 0 AndAlso _nodesVisitor.IsRewriterOn(RewriterOptions.ContinueRunsIncrement) Then
+                            ' the loop is a While, where the increment is the last statement of the body and a Continue would skip it
+                            incrementsFirst = Factory.List(forStatement.Incrementors.Select(AddressOf Me.ConvertSingleBlock))
+                        End If
                         Exit For
                     End If
                 Next
 
-                Return Factory.SingletonList(Of StatementSyntax)(
-                    Factory.ContinueStatement(statementKind,
+                Dim continueStatement As StatementSyntax = Factory.ContinueStatement(statementKind,
                                               blockKeyword
                                               ).WithConvertedLeadingTriviaFrom(node) _
                                                .WithTrailingTrivia(node.SemicolonToken.CollectConvertedTokenTrivia(
                                                                                                getLeading:=True,
                                                                                                getTrailing:=True)
                                                                                                ) _
-                                               .WithTrailingEol)
+                                               .WithTrailingEol
+                Return incrementsFirst.Add(continueStatement)
             End Function
 
             Public Overrides Function VisitDeclarationExpression(node As CSS.DeclarationExpressionSyntax) As SyntaxList(Of StatementSyntax)
@@ -2169,7 +2177,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim closeBrace As SyntaxToken = braces.closeBrace
                     Dim endIfStatement As EndBlockStatementSyntax = Factory.EndIfStatement(EndKeyword.WithTrailingTrivia(SpaceTrivia), IfKeyword).WithConvertedTriviaFrom(closeBrace).WithTrailingEol
                     Dim elseIfBlocks As SyntaxList(Of ElseIfBlockSyntax) = Factory.List(listOfElseIfBlocks)
-                    If elseBlock IsNot Nothing AndAlso elseBlock.Statements.Any AndAlso elseBlock.Statements(0).IsKind(VB.SyntaxKind.EmptyStatement) Then
+                    If elseBlock IsNot Nothing AndAlso elseBlock.Statements.Any AndAlso elseBlock.Statements.All(Function(s As StatementSyntax) s.IsKind(VB.SyntaxKind.EmptyStatement)) Then
                         endIfStatement = endIfStatement.WithLeadingTrivia(elseBlock.GetTrailingTrivia)
                         elseBlock = Factory.ElseBlock(Factory.ElseStatement(), statements:=Nothing)
                     End If
@@ -2305,7 +2313,11 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Dim changedAfter As New List(Of ISymbol)
                 For Each identifier As CSS.IdentifierNameSyntax In target.DescendantNodesAndSelf.OfType(Of CSS.IdentifierNameSyntax)
                     Dim symbol As ISymbol = model.GetSymbolInfo(identifier).Symbol
+                    Dim field As IFieldSymbol = TryCast(symbol, IFieldSymbol)
                     If TypeOf symbol Is ILocalSymbol OrElse TypeOf symbol Is IParameterSymbol Then
+                        targetSymbols.Add(symbol)
+                    ElseIf field IsNot Nothing AndAlso Not field.IsConst AndAlso Not field.IsReadOnly AndAlso Not (TypeOf identifier.Parent Is CSS.MemberAccessExpressionSyntax AndAlso DirectCast(identifier.Parent, CSS.MemberAccessExpressionSyntax).Name Is identifier) Then
+                        ' a field that is read without a receiver, which a later assignment can change as well
                         targetSymbols.Add(symbol)
                     End If
                 Next
@@ -3786,8 +3798,10 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Dim yielded As ExpressionSyntax = DirectCast(node.Expression.Accept(_nodesVisitor), ExpressionSyntax)
                     ' a value that spans lines (an object initializer) goes on one line, or the text does not parse as an argument
                     Dim yieldedText As String = yielded.WithoutTrivia.NormalizeWhitespace().ToFullString
-                    Dim oneLine As String = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(yieldedText, "[ 	]+_[ 	]*?
-[ 	]*", " "), "[ 	]*?
+                    Dim oneLine As String = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(yieldedText, "[ 	]+_[ 	]*
+?
+[ 	]*", " "), "[ 	]*
+?
 [ 	]*", " ")
                     Dim yieldCall As ExpressionSyntax = Factory.ParseExpression($"{channelName}.YieldAsync({oneLine})")
                     If yieldCall.ContainsDiagnostics Then

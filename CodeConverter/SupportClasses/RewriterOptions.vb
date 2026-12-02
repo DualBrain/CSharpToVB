@@ -43,6 +43,19 @@ Public NotInheritable Class RewriterOptions
     Public Const UnassignedLocalInitialization As String = "UnassignedLocalInitialization"
     Public Const LoopVariableCopy As String = "LoopVariableCopy"
     Public Const InfiniteLoopAsDo As String = "InfiniteLoopAsDo"
+    Public Const PropertyDebuggerAttributes As String = "PropertyDebuggerAttributes"
+    Public Const InlineAssignLambda As String = "InlineAssignLambda"
+    Public Const RefElementCall As String = "RefElementCall"
+    Public Const ThrowInSwitchArm As String = "ThrowInSwitchArm"
+    Public Const ExpressionTreeStringEquality As String = "ExpressionTreeStringEquality"
+    Public Const ContinueRunsIncrement As String = "ContinueRunsIncrement"
+    Public Const ElementIdentity As String = "ElementIdentity"
+    Public Const ObjectToUserConversion As String = "ObjectToUserConversion"
+    Public Const RenamedMemberNameAttribute As String = "RenamedMemberNameAttribute"
+    Public Const SpanFrameworkCalls As String = "SpanFrameworkCalls"
+    Public Const ObjectNullAmongStructureOverloads As String = "ObjectNullAmongStructureOverloads"
+    Public Const CharCastWrapping As String = "CharCastWrapping"
+    Public Const StringNullVersusEmpty As String = "StringNullVersusEmpty"
     Public Const SourceGenerators As String = "SourceGenerators"
     Public Const ReferencedProjectSources As String = "ReferencedProjectSources"
 
@@ -88,6 +101,32 @@ Public NotInheritable Class RewriterOptions
                          "A lambda that uses the variable of a for loop that VB writes as For uses a copy of it that is made in each iteration, as VB warns that the variable is shared by the iterations."),
         New RewriterInfo(InfiniteLoopAsDo, "while (true) as Do ... Loop",
                          "A while (true) loop without a break is written as Do ... Loop, which VB knows never ends, so a function that has no return after it is not warned about."),
+        New RewriterInfo(PropertyDebuggerAttributes, "Debugger attributes of a property",
+                         "DebuggerHidden, DebuggerStepThrough and DebuggerNonUserCode on a property are written on its Get and Set, where VB applies them."),
+        New RewriterInfo(InlineAssignLambda, "Lambdas that are an assignment",
+                         "A lambda whose body is an assignment used as a value is written as a function that assigns and returns it, instead of a call to the obsolete inline assignment method."),
+        New RewriterInfo(RefElementCall, "Methods called on a structure that a ref indexer gives",
+                         "A method that changes a structure and is called on an element that an indexer returns as a ref is called through a handle that reads the element, calls the method on it and stores it, as VB would change a copy."),
+        New RewriterInfo(ObjectToUserConversion, "Object to a structure with a conversion operator",
+                         "An Object that C# converts to a structure with the implicit operator of the structure is passed to the operator, as VB would cast it."),
+        New RewriterInfo(ElementIdentity, "Unsafe.AreSame of elements (projects)",
+                         "Unsafe.AreSame of two elements of arrays or spans compares the arrays and the indices, as VB would compare copies of the values."),
+        New RewriterInfo(ContinueRunsIncrement, "continue in a for loop written as While",
+                         "A continue in a for loop that is written as While runs the increment of the loop first, as C# does, since the increment is the last statement of the While."),
+        New RewriterInfo(ExpressionTreeStringEquality, "String comparison in an expression tree",
+                         "== and != of two strings inside a lambda that is an expression tree are written as calls of the operator methods of String, as C# has them in the tree."),
+        New RewriterInfo(ThrowInSwitchArm, "Throw in a conditional of a switch expression arm",
+                         "An arm of a switch expression that is a conditional with a throw (c ? x : throw ...) throws only when that arm is chosen, so the check is written inside the arm."),
+        New RewriterInfo(RenamedMemberNameAttribute, "Attribute name of a member renamed for a nested type",
+                         "A method or property that is renamed because it only differs by case from a nested type, and has an attribute with a settable name (like AVM2ExportTrait), gets name := the original name, as the name is read by reflection."),
+        New RewriterInfo(SpanFrameworkCalls, "Framework methods that fill a span (projects)",
+                         "random.NextBytes(span) is written as a call of the module of the span stand-ins, as VB would pass a copy of the span to the method that takes an array."),
+        New RewriterInfo(ObjectNullAmongStructureOverloads, "null for an Object among overloads that take a structure",
+                         "null that is given to an Object parameter, where another overload takes a structure (Equals(object) and Equals(QName)), is written as CType(Nothing, Object), as VB would pick the structure."),
+        New RewriterInfo(CharCastWrapping, "Number to Char casts that wrap around",
+                         "(char) of an int, uint or long that is not a constant keeps the lower 16 bits as C# does, ChrW throws for a number below 0 or above 65535."),
+        New RewriterInfo(StringNullVersusEmpty, "String comparison of null and empty (projects)",
+                         "== and != of two strings that are not a constant with text are written as String.Equals, as VB takes Nothing and an empty string as equal in = and <>."),
         New RewriterInfo(SourceGenerators, "Run source generators (projects)",
                          "The source generators of a project are run and what they write is converted to VB."),
         New RewriterInfo(ReferencedProjectSources, "Sources of referenced projects (projects)",
