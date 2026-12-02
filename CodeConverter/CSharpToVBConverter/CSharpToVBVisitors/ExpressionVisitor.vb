@@ -3305,7 +3305,29 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         converted = Factory.ParseExpression($"ChrW({code})").WithTriviaFrom(converted)
                     End If
                 End If
+                Dim viaOperator As ExpressionSyntax = Me.NullThroughUserConversion(node)
+                If viaOperator IsNot Nothing Then
+                    Return viaOperator
+                End If
                 Return Me.WithNativeIntegerConversion(node, converted)
+            End Function
+
+            ''' <summary>
+            ''' null that C# converts to a structure with an implicit operator (QName.Equals(null) takes the operator from string) is the result of the operator,
+            ''' VB would make it the default value of the structure.
+            ''' </summary>
+            Private Function NullThroughUserConversion(node As CSS.LiteralExpressionSyntax) As ExpressionSyntax
+                If Not node.IsKind(CS.SyntaxKind.NullLiteralExpression) OrElse Not Me.IsRewriterOn(RewriterOptions.NullThroughUserConversion) OrElse node.SyntaxTree IsNot _semanticModel.SyntaxTree Then
+                    Return Nothing
+                End If
+                Dim conversion As CS.Conversion = CS.CSharpExtensions.GetConversion(_semanticModel, node)
+                Dim method As IMethodSymbol = conversion.MethodSymbol
+                Dim target As ITypeSymbol = _semanticModel.GetTypeInfo(node).ConvertedType
+                If Not conversion.IsUserDefined OrElse method Is Nothing OrElse method.Parameters.Length <> 1 OrElse target Is Nothing OrElse Not target.IsValueType OrElse
+                   method.Parameters(0).Type.IsValueType OrElse target.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T Then
+                    Return Nothing
+                End If
+                Return Factory.ParseExpression($"{method.ContainingType.ConvertToType.WithoutTrivia}.{method.Name}(CType(Nothing, {method.Parameters(0).Type.ConvertToType.WithoutTrivia}))").WithConvertedTriviaFrom(node)
             End Function
 
             ''' <summary>

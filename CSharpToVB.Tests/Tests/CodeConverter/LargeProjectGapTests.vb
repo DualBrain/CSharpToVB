@@ -1990,7 +1990,60 @@ class C { void N() { Assert.False(default(Q).Equals(null)); } }"
         <Fact>
         Public Shared Sub EqualsOfNullOnATypeThatIsNotKnownIsTypedAsObject()
             Dim code As String = "class C { bool M(Elsewhere.Q q) => q.Equals(null); bool N() => default(Elsewhere.Q).Equals(null) && (new Elsewhere.Q(1)).Equals(null); }"
-            Assert.Contains("Equals(CType(Nothing, Object))", Convert(code), StringComparison.Ordinal)
+            Assert.Contains("Equals(CType(Nothing, Object))", ConvertAsProject(code), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EqualsOfNullInAnUnresolvedAssertIsTypedAsObject()
+            Dim code As String = "using Mariana.AVM2.Core;
+using Xunit;
+public class QNameTest {
+    [Fact]
+    public void equalsMethodTest_withNonQNameObject() {
+        Assert.False(default(QName).Equals(null));
+        Assert.False((new QName("""", ""a"")).Equals(null));
+        Assert.False((new QName("""", ""a"")).Equals(new object()));
+    }
+}"
+            Dim converted As String = ConvertAsProject(code)
+            Assert.DoesNotContain("Equals(Nothing)", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EqualsOfNullOnAStructureFromAReferencedAssemblyIsTypedAsObject()
+            Dim library As String = "using System;
+namespace Mariana.AVM2.Core {
+    public readonly struct QName : IEquatable<QName> {
+        public override bool Equals(object obj) => obj is QName q && this == q;
+        public bool Equals(QName obj) => this == obj;
+        public override int GetHashCode() => 0;
+        public static bool operator ==(QName a, QName b) => true;
+        public static bool operator !=(QName a, QName b) => false;
+    }
+}"
+            Dim compilation As Microsoft.CodeAnalysis.CSharp.CSharpCompilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Lib",
+                {Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(library)},
+                {MetadataReference.CreateFromFile(GetType(Object).Assembly.Location), MetadataReference.CreateFromFile(IO.Path.Combine(IO.Path.GetDirectoryName(GetType(Object).Assembly.Location), "System.Runtime.dll")), MetadataReference.CreateFromFile(IO.Path.Combine(IO.Path.GetDirectoryName(GetType(Object).Assembly.Location), "netstandard.dll"))},
+                New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            Dim stream As New IO.MemoryStream
+            Dim emitted As Microsoft.CodeAnalysis.Emit.EmitResult = compilation.Emit(stream)
+            Assert.True(emitted.Success, String.Join(vbLf, emitted.Diagnostics.Select(Function(d) d.ToString())))
+            stream.Position = 0
+            Dim code As String = "using Mariana.AVM2.Core;
+public class T { public bool M() => default(QName).Equals(null); public bool N() => (new QName()).Equals(null); }"
+            Dim request As New ConvertRequest(True, True, Nothing, Threading.CancellationToken.None) With {.SourceCode = code}
+            Dim references() As MetadataReference = {MetadataReference.CreateFromFile(GetType(Object).Assembly.Location), MetadataReference.CreateFromFile(GetType(System.Linq.Enumerable).Assembly.Location), MetadataReference.CreateFromFile(GetType(List(Of Integer)).Assembly.Location), MetadataReference.CreateFromStream(stream)}
+            Dim result As ConversionResult = ConvertInputRequest(request, New DefaultVbOptions("Binary", False, "Off", True, "On", True, "Off", True, False, New RewriterOptions()), New List(Of String), New List(Of KeyValuePair(Of String, Object)), references, Nothing, Nothing)
+            Assert.True(result.ResultStatus = ConversionResult.ResultTriState.Success, result.Exceptions?.FirstOrDefault()?.ToString())
+            Assert.DoesNotContain("Equals(Nothing)", result.ConvertedCode, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub NullGivenToAStructureWithAnOperatorFromAReferenceTypeCallsTheOperator()
+            Dim code As String = "struct Q { public static implicit operator Q(string s) => new Q(); public bool Equals(Q q) => true; }
+class C { bool M(Q q) => q.Equals(null); }"
+            Assert.Contains("Q.op_Implicit(CType(Nothing, String))", Convert(code), StringComparison.Ordinal)
+            Assert.DoesNotContain("op_Implicit", Convert(code, RewriterOptions.NullThroughUserConversion), StringComparison.Ordinal)
         End Sub
 
         <Fact>

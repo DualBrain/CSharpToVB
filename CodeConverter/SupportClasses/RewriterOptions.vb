@@ -56,6 +56,7 @@ Public NotInheritable Class RewriterOptions
     Public Const ObjectNullAmongStructureOverloads As String = "ObjectNullAmongStructureOverloads"
     Public Const CharCastWrapping As String = "CharCastWrapping"
     Public Const StringNullVersusEmpty As String = "StringNullVersusEmpty"
+    Public Const NullThroughUserConversion As String = "NullThroughUserConversion"
     Public Const SourceGenerators As String = "SourceGenerators"
     Public Const ReferencedProjectSources As String = "ReferencedProjectSources"
 
@@ -127,6 +128,8 @@ Public NotInheritable Class RewriterOptions
                          "(char) of an int, uint or long that is not a constant keeps the lower 16 bits as C# does, ChrW throws for a number below 0 or above 65535."),
         New RewriterInfo(StringNullVersusEmpty, "String comparison of null and empty (projects)",
                          "== and != of two strings that are not a constant with text are written as String.Equals, as VB takes Nothing and an empty string as equal in = and <>."),
+        New RewriterInfo(NullThroughUserConversion, "null converted by an implicit operator",
+                         "null that C# converts to a structure with an implicit operator from a reference type (x.Equals(null) with an operator from string) is written as a call of the operator, VB would use the default value of the structure."),
         New RewriterInfo(SourceGenerators, "Run source generators (projects)",
                          "The source generators of a project are run and what they write is converted to VB."),
         New RewriterInfo(ReferencedProjectSources, "Sources of referenced projects (projects)",
