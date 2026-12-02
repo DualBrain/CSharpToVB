@@ -99,7 +99,7 @@ Public Module Compile
                 compileResult = compilation.Emit(ms)
                 compileSuccess = True
             Catch ex As ObjectDisposedException
-                End
+                Throw New OperationCanceledException(ex.Message, ex)
             Catch
                 ' Ignore fatal compiler errors
             End Try

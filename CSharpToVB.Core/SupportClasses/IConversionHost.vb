@@ -57,7 +57,4 @@ Public Interface IConversionHost
     ''' <summary>Tells the user how a conversion ended: what happened and what is left to do.</summary>
     Sub ShowResult(headline As String, Optional failed As Boolean = False, Optional actions As ReportActions = Nothing, Optional targetFolder As String = Nothing)
 
-    ''' <summary>Ends the program.</summary>
-    Sub CloseHost()
-
 End Interface

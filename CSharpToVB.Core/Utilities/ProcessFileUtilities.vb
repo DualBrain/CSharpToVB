@@ -373,8 +373,7 @@ Friend Module ProcessFileUtilities
                                                    cancelToken).ConfigureAwait(True)
             Catch ex As OperationCanceledException
             Catch ex As Exception
-                ' don't crash on exit
-                End
+                Throw
             Finally
                 mainForm.UpdateProgress("")
                 SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)

@@ -41,20 +41,3 @@ Friend NotInheritable Class AppConversionPrompts
     End Function
 
 End Class
-
-''' <summary>Where the conversion finds its prompts: the dialogs of the app, unless a front end sets others for the work it starts.</summary>
-Friend Module ConversionPromptsHolder
-
-    Private ReadOnly _default As IConversionPrompts = New AppConversionPrompts
-    Private ReadOnly _current As New Threading.AsyncLocal(Of IConversionPrompts)
-
-    Friend Property CurrentPrompts As IConversionPrompts
-        Get
-            Return If(_current.Value, _default)
-        End Get
-        Set(value As IConversionPrompts)
-            _current.Value = value
-        End Set
-    End Property
-
-End Module

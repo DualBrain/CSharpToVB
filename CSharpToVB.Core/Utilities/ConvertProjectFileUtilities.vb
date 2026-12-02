@@ -181,7 +181,7 @@ Public Module ConvertProjectFileUtilities
             Directory.CreateDirectory(Path.GetDirectoryName(destFileNameWithPath))
             CopyFileShared(Path.Combine(New FileInfo(sourceFilePath).Directory.FullName, partialPathWithFileName), destFileNameWithPath, overwrite:=True)
         Catch ex As ObjectDisposedException
-            End
+            Throw New OperationCanceledException(ex.Message, ex)
         Catch ex As Exception
             Throw
         End Try

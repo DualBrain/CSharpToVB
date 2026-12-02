@@ -128,10 +128,4 @@ Partial Public Class Form1
                      End Sub)
     End Sub
 
-    Private Sub IConversionHost_CloseHost() Implements IConversionHost.CloseHost
-        UiThread.Run(Sub()
-            Me.Close()
-                     End Sub)
-    End Sub
-
 End Class

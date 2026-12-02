@@ -160,9 +160,6 @@ Namespace Tests.CSharpToVB
         Public Sub ShowResult(headline As String, Optional failed As Boolean = False, Optional actions As ReportActions = Nothing, Optional targetFolder As String = Nothing) Implements IConversionHost.ShowResult
         End Sub
 
-        Public Sub CloseHost() Implements IConversionHost.CloseHost
-        End Sub
-
     End Class
 
     Friend NotInheritable Class RecordingProgress

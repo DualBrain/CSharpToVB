@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>CSharpToVBApp</RootNamespace>
+    <AssemblyName>CSharpToVB.Core</AssemblyName>
+    <MyType>Empty</MyType>
+    <OptionCompare>Text</OptionCompare>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionInfer>Off</OptionInfer>
+    <OptionStrict>On</OptionStrict>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <Authors>Paul M Cohen</Authors>
+    <Company>Travel By Paul</Company>
+    <Product>CSharp To VB Converter core</Product>
+    <Description>The conversion of folders, zips, projects and solutions from C# to Visual Basic, without a user interface.</Description>
+    <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
+    <AssemblyVersion>6.0.0.0</AssemblyVersion>
+    <FileVersion>6.0.0.0</FileVersion>
+    <Version>6.0.0.0</Version>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Import Include="System" />
+    <Import Include="System.Collections.Generic" />
+    <Import Include="System.Data" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Buildalyzer" Version="9.0.0" />
+    <PackageReference Include="Buildalyzer.Workspaces" Version="9.0.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" Version="5.12.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" Version="5.12.0" />
+    <PackageReference Include="NuGet.Frameworks" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CodeConverter\CodeConverter.vbproj" />
+    <ProjectReference Include="..\ObjectPoolLibrary\ObjectPoolLibrary.csproj" />
+    <ProjectReference Include="..\ProgressReportLibrary\ProgressReportLibrary.vbproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\SpanCompat.vb.txt" LogicalName="SpanCompat.vb.txt" />
+    <EmbeddedResource Include="Resources\RefCompat.vb.txt" LogicalName="RefCompat.vb.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CSharpToVBApp" />
+    <InternalsVisibleTo Include="CSharpToVB.Tests" />
+  </ItemGroup>
+</Project>

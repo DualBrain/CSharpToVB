@@ -82,7 +82,7 @@ Public Module FilePathExtensions
             ' every file is counted, as every file is gone through when converting (a generated one is skipped then)
             totalFilesToProcess += Directory.EnumerateFiles(path:=dirPath, searchPattern:=$"*.{sourceLanguageExtension}").LongCount()
         Catch ex As ObjectDisposedException
-            End
+            Throw New OperationCanceledException(ex.Message, ex)
         Catch ex As OperationCanceledException
             Throw
         Catch ua As UnauthorizedAccessException
@@ -134,9 +134,8 @@ Public Module FilePathExtensions
         ' Remove top director because it will be change to end in _vb
         pathFromSolutionRoot.RemoveAt(0)
         If File.Exists(solutionRoot) Then
-            CurrentPrompts.Ask($"A file exists at {solutionRoot} this Is a fatal error the program will exit", "Fatal Error", PromptButtons.Ok, PromptIcon.Error)
-            myForm.CloseHost()
-            End
+            CurrentPrompts.Ask($"A file exists at {solutionRoot}, where the converted project is to be saved. The conversion can't go on.", "Fatal Error", PromptButtons.Ok, PromptIcon.Error)
+            Return (String.Empty, String.Empty)
         End If
         If promptIfDirExists AndAlso Directory.Exists(solutionRoot) Then
             Select Case CurrentPrompts.Ask($"The converted project will be save to {solutionRoot} a directory which already exists. To use it And overwrite existing files select Yes. Selecting No will delete existing content, Selecting Cancel will stop conversion. , ", "Target Directory Save Options", PromptButtons.YesNoCancel, PromptIcon.Question)
@@ -150,7 +149,7 @@ Public Module FilePathExtensions
                 Case PromptAnswer.Yes
             End Select
         End If
-        Dim relativePath As String = pathFromSolutionRoot.Join(Path.DirectorySeparatorChar)
+        Dim relativePath As String = String.Join(Path.DirectorySeparatorChar, pathFromSolutionRoot)
         CreateDirectoryIfNonexistent(Path.Combine(solutionRoot, relativePath))
         Return (solutionRoot, relativePath)
     End Function

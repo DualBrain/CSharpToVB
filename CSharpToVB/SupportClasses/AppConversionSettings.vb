@@ -153,23 +153,3 @@ Friend NotInheritable Class AppConversionSettings
     End Sub
 
 End Class
-
-''' <summary>
-''' Where the conversion finds its settings: the user settings of the app, unless a front end sets others. What is set follows the work that is started
-''' after it (the tasks of the conversion), and is not seen by other work that runs at the same time.
-''' </summary>
-Friend Module ConversionSettingsHolder
-
-    Private ReadOnly _default As IConversionSettings = New AppConversionSettings
-    Private ReadOnly _current As New Threading.AsyncLocal(Of IConversionSettings)
-
-    Friend Property CurrentSettings As IConversionSettings
-        Get
-            Return If(_current.Value, _default)
-        End Get
-        Set(value As IConversionSettings)
-            _current.Value = value
-        End Set
-    End Property
-
-End Module

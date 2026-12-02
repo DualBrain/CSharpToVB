@@ -2110,10 +2110,10 @@ class C { bool M(Q q) => q.Equals(null); }"
         <Fact>
         Public Shared Sub SpanShimReversesAndCopiesOverlappingSpansInPlace()
             Dim folder As String = AppContext.BaseDirectory
-            While Not IO.File.Exists(IO.Path.Combine(folder, "CSharpToVB", "Resources", "SpanCompat.vb.txt"))
+            While Not IO.File.Exists(IO.Path.Combine(folder, "CSharpToVB.Core", "Resources", "SpanCompat.vb.txt"))
                 folder = IO.Path.GetDirectoryName(folder)
             End While
-            Dim source As String = IO.File.ReadAllText(IO.Path.Combine(folder, "CSharpToVB", "Resources", "SpanCompat.vb.txt"))
+            Dim source As String = IO.File.ReadAllText(IO.Path.Combine(folder, "CSharpToVB.Core", "Resources", "SpanCompat.vb.txt"))
             ' Without its own Reverse a span binds to the LINQ method that returns a new sequence and changes nothing
             Assert.Contains("Public Sub Reverse()", source, StringComparison.Ordinal)
             Assert.Contains("Array.Copy(_array, _start, destination._array, destination._start, _length)", source.Substring(source.IndexOf("Public Structure ReadOnlySpan", StringComparison.Ordinal)), StringComparison.Ordinal)

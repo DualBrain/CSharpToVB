@@ -463,7 +463,8 @@ Public Module ProcessProjectUtilities
                 End If
             End If
         Catch ex As ObjectDisposedException
-            End
+            ' the program is closing
+            Return False
         Finally
             mainForm.UpdateProgress("")
             SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)

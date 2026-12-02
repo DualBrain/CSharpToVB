@@ -41,17 +41,6 @@ Friend Module TargetFrameworkUtilities
         Return $"{If(CInt(nameSplit(0)) >= 5, "NET", base) }{nameSplit(0)}{separator}{minor}"
     End Function
 
-    <Extension>
-    Friend Sub AddDropDownMenuItem(dropDownItems As ToolStripItemCollection, itemName As String)
-        dropDownItems.Add(New ToolStripMenuItem With {
-            .AutoSize = True,
-            .CheckOnClick = True,
-            .ImageScaling = ToolStripItemImageScaling.None,
-            .Name = $"{itemName}ToolStripMenuItem",
-            .Text = itemName
-        })
-    End Sub
-
     ''' <summary>
     ''' Converts a framework name from Project File format to Compile time variable
     ''' </summary>
