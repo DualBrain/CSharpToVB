@@ -1795,6 +1795,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         parameterList = parameterList.WithTrailingTrivia(SpaceTrivia)
                         implementsClauseOrNothing = implementsClauseOrNothing.WithTrailingTrivia(keptTrivia)
                     End If
+                    Dim handlesClauseOrNothing As VBS.HandlesClauseSyntax = Me.HandlesClauseFor(node)
+                    If handlesClauseOrNothing IsNot Nothing AndAlso parameterList IsNot Nothing AndAlso parameterList.GetTrailingTrivia.ContainsEolTrivia Then
+                        ' the same for Handles: the brace on the next line left a line end before it
+                        Dim keptHandlesTrivia As New SyntaxTriviaList
+                        keptHandlesTrivia = keptHandlesTrivia.Add(SpaceTrivia)
+                        keptHandlesTrivia = keptHandlesTrivia.AddRange(parameterList.GetTrailingTrivia.Where(Function(t As SyntaxTrivia) t.IsKind(VB.SyntaxKind.CommentTrivia)))
+                        parameterList = parameterList.WithTrailingTrivia(SpaceTrivia)
+                        handlesClauseOrNothing = handlesClauseOrNothing.WithTrailingTrivia(keptHandlesTrivia)
+                    End If
                     If typeParameterList IsNot Nothing OrElse parameterList IsNot Nothing Then
                         methodNameToken = methodNameToken.WithTrailingTrivia(SpaceTrivia)
                     End If
@@ -1812,7 +1821,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                         typeParameterList,
                                                                         parameterList,
                                                                         asClause:=Nothing,
-                                                                        handlesClause:=Me.HandlesClauseFor(node),
+                                                                        handlesClause:=handlesClauseOrNothing,
                                                                         implementsClauseOrNothing)
                     subOrFunctionStatement = DirectCast(methodStmt.
                                                     With(functionStmtLeadingTrivia, functionStmtTrailingTrivia).

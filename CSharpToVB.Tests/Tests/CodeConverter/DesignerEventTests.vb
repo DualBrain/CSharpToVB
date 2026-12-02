@@ -61,6 +61,27 @@ Namespace Tests.CodeConverter
             Assert.DoesNotContain("Handles textBox1", handlerCode, StringComparison.Ordinal)
         End Sub
 
+
+        <Fact>
+        Public Shared Sub HandlesFollowsTheParametersWhenTheBraceIsOnTheNextLine()
+            Dim brace As String = "namespace App { partial class Form1 : System.Windows.Forms.Form {
+    private void button1_Click(object sender, System.EventArgs e)
+    {
+    }
+    private void textBox1_TextChanged(object sender, System.EventArgs e) // a comment
+    {
+    }
+    private void checkBox1_Changed(object sender, System.EventArgs e)
+    {
+        int x = 1;
+    }
+} }"
+            Dim wirings As DesignerWirings = DesignerWirings.FromTrees({CSharp.CSharpSyntaxTree.ParseText(Designer), CSharp.CSharpSyntaxTree.ParseText(brace)})
+            Dim handlerCode As String = Convert(brace, wirings)
+            Assert.Contains("Handles button1.Click", handlerCode, StringComparison.Ordinal)
+            Assert.True(handlerCode.Contains(") Handles checkBox1.CheckedChanged", StringComparison.Ordinal), handlerCode)
+        End Sub
+
     End Class
 
 End Namespace
