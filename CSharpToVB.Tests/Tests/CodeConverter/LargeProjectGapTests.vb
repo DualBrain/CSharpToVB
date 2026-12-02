@@ -1955,9 +1955,10 @@ class C {
         <Fact>
         Public Shared Sub NullGivenToObjectAmongOverloadsThatTakeAStructureIsTypedAsObject()
             Dim code As String = "struct Q { public bool Equals(object o) => false; public bool Equals(Q q) => true; }
-class C { bool M(Q q) => q.Equals(null); }"
+class C { bool M(Q q) => q.Equals(null); void N() { Check(default(Q).Equals(null)); Check((new Q()).Equals(null)); } void Check(bool b) { } }"
             Assert.Contains("q1.Equals(CType(Nothing, Object))", Convert(code), StringComparison.Ordinal)
-            Assert.DoesNotContain("CType(Nothing", Convert(code, RewriterOptions.ObjectNullAmongStructureOverloads), StringComparison.Ordinal)
+            Assert.Equal(3, ConvertAsProject(code).Split(New String() {"CType(Nothing, Object)"}, StringSplitOptions.None).Length - 1)
+            Assert.DoesNotContain("CType(Nothing, Object)", Convert(code, RewriterOptions.ObjectNullAmongStructureOverloads), StringComparison.Ordinal)
         End Sub
 
         <Fact>
@@ -1974,6 +1975,22 @@ class C { bool M(Q q) => q.Equals(null); }"
             Assert.Contains("String.Equals(a, b)", converted, StringComparison.Ordinal)
             Assert.Contains("a = ""x""", converted, StringComparison.Ordinal)
             Assert.DoesNotContain("String.Equals", ConvertAsProject(code, RewriterOptions.StringNullVersusEmpty), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EqualsOfNullInANullableContextIsTypedAsObject()
+            Dim code As String = "#nullable enable
+using System;
+public readonly struct Q : IEquatable<Q> { public override bool Equals(object? o) => o is Q q && this == q; public bool Equals(Q o) => true; public static bool operator ==(Q a, Q b) => true; public static bool operator !=(Q a, Q b) => false; public override int GetHashCode() => 0; }
+class Assert { public static void False(bool b) { } }
+class C { void N() { Assert.False(default(Q).Equals(null)); } }"
+            Assert.Contains("Equals(CType(Nothing, Object))", Convert(code), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub EqualsOfNullOnATypeThatIsNotKnownIsTypedAsObject()
+            Dim code As String = "class C { bool M(Elsewhere.Q q) => q.Equals(null); bool N() => default(Elsewhere.Q).Equals(null) && (new Elsewhere.Q(1)).Equals(null); }"
+            Assert.Contains("Equals(CType(Nothing, Object))", Convert(code), StringComparison.Ordinal)
         End Sub
 
         <Fact>

@@ -44,6 +44,15 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Not SymbolEqualityComparer.Default.Equals(o.Parameters(index).Type, target) AndAlso Not CType(_semanticModel.Compilation, CS.CSharpCompilation).ClassifyConversion(target, o.Parameters(index).Type).IsImplicit)
             End Function
 
+            Private Function HasUnknownReceiverType(invocation As CSS.InvocationExpressionSyntax) As Boolean
+                Dim memberAccess As CSS.MemberAccessExpressionSyntax = TryCast(invocation.Expression, CSS.MemberAccessExpressionSyntax)
+                If memberAccess Is Nothing Then
+                    Return False
+                End If
+                Dim receiverType As ITypeSymbol = _semanticModel.GetTypeInfo(memberAccess.Expression).Type
+                Return receiverType Is Nothing OrElse receiverType.TypeKind = TypeKind.Error
+            End Function
+
             ''' <summary>
             ''' null given to an Object parameter: a structure can't be null in C#, so an overload that takes one is not a candidate, VB would pick it with Nothing.
             ''' </summary>
@@ -140,6 +149,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                         If csExpression.IsKind(CS.SyntaxKind.NullLiteralExpression) Then
                             Dim nullTarget As ITypeSymbol = _semanticModel.GetTypeInfo(csExpression).ConvertedType
                             Dim nullCalled As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node.Parent.Parent).Symbol, IMethodSymbol)
+                            Dim unresolvedEquals As CSS.InvocationExpressionSyntax = TryCast(node.Parent.Parent, CSS.InvocationExpressionSyntax)
+                            If unresolvedEquals IsNot Nothing AndAlso (nullCalled Is Nothing OrElse Me.HasUnknownReceiverType(unresolvedEquals)) AndAlso Me.IsRewriterOn(RewriterOptions.ObjectNullAmongStructureOverloads) AndAlso
+                               unresolvedEquals.ArgumentList.Arguments.Count = 1 AndAlso TypeOf unresolvedEquals.Expression Is CSS.MemberAccessExpressionSyntax AndAlso
+                               DirectCast(unresolvedEquals.Expression, CSS.MemberAccessExpressionSyntax).Name.Identifier.ValueText = "Equals" Then
+                                ' the type of the receiver is not known (it is in a project that is not read), x.Equals(null) is Equals(object) for a structure, VB would take Equals(T)
+                                argumentWithTrivia = Factory.ParseExpression("CType(Nothing, Object)").WithTriviaFrom(argumentWithTrivia)
+                            End If
                             If nullTarget IsNot Nothing AndAlso nullCalled IsNot Nothing AndAlso nullCalled.ContainingType IsNot Nothing AndAlso
                                If(nullTarget.SpecialType <> SpecialType.System_Object, Me.NullFitsOverloadsThatAreNotBases(DirectCast(node.Parent, CSS.ArgumentListSyntax).Arguments.IndexOf(node), nullCalled, nullTarget),
                                   Me.NullToObjectFitsStructureOverload(DirectCast(node.Parent, CSS.ArgumentListSyntax).Arguments.IndexOf(node), nullCalled)) Then
