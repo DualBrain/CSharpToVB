@@ -320,6 +320,21 @@ Friend Module TargetFrameworkUtilities
     End Function
 
     ''' <summary>
+    ''' The frameworks of a project after the upgrade of the preferences. A project that uses WPF or Windows Forms (or a package of them, such as
+    ''' Eto.Platform.Wpf) only builds for a framework of Windows, so a framework that was upgraded gets -windows.
+    ''' </summary>
+    Friend Function UpgradeFrameworksForProject(projectFile As System.Xml.XmlDocument, frameworks As String) As String
+        Dim after As String = UpgradeFrameworksPerSettings(frameworks)
+        Dim windowsBound As Boolean = projectFile.SelectNodes("//UseWPF | //UseWindowsForms").Cast(Of System.Xml.XmlNode).Any(Function(n As System.Xml.XmlNode) n.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)) OrElse
+            projectFile.SelectNodes("//PackageReference").Cast(Of System.Xml.XmlNode).Any(Function(n As System.Xml.XmlNode) System.Text.RegularExpressions.Regex.IsMatch(If(n.Attributes("Include")?.Value, ""), "\.(Wpf|WinForms|WindowsForms)(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        If windowsBound Then
+            Dim kept As String() = frameworks.Split(";"c).Select(Function(f As String) f.Trim()).ToArray()
+            after = String.Join(";", after.Split(";"c).Select(Function(f As String) If(Not kept.Contains(f, StringComparer.OrdinalIgnoreCase) AndAlso System.Text.RegularExpressions.Regex.IsMatch(f, "^net\d+\.\d+$"), f & "-windows", f)))
+        End If
+        Return after
+    End Function
+
+    ''' <summary>
     ''' The framework entries of a project file as the preferences ask: the .NET ones moved up to the chosen version (the newest installed
     ''' when none is chosen) and the .NET Framework ones to the chosen version, each only when its setting says to upgrade.
     ''' </summary>

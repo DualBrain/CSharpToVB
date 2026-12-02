@@ -573,17 +573,9 @@ Public Module ConvertProjectFileUtilities
             End If
         End If
         If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
-            Dim windowsBound As Boolean = xmlDoc.SelectNodes("//UseWPF | //UseWindowsForms").Cast(Of XmlNode).Any(Function(n As XmlNode) n.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)) OrElse
-                xmlDoc.SelectNodes("//PackageReference").Cast(Of XmlNode).Any(Function(n As XmlNode) System.Text.RegularExpressions.Regex.IsMatch(If(n.Attributes("Include")?.Value, ""), "\.(Wpf|WinForms|WindowsForms)(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             For Each frameworkNode As XmlNode In xmlDoc.SelectNodes("//TargetFramework | //TargetFrameworks")
                 If Not frameworkNode.InnerText.Contains("$", StringComparison.Ordinal) Then
-                    Dim before As String = frameworkNode.InnerText
-                    Dim after As String = UpgradeFrameworksPerSettings(before)
-                    ' a project that uses WPF or Windows Forms (or a package of them, such as Eto.Platform.Wpf) only builds for a framework of Windows: net10.0-windows
-                    If windowsBound Then
-                        Dim kept As String() = before.Split(";"c).Select(Function(f As String) f.Trim()).ToArray()
-                        after = String.Join(";", after.Split(";"c).Select(Function(f As String) If(Not kept.Contains(f, StringComparer.OrdinalIgnoreCase) AndAlso System.Text.RegularExpressions.Regex.IsMatch(f, "^net\d+\.\d+$"), f & "-windows", f)))
-                    End If
+                    Dim after As String = UpgradeFrameworksForProject(xmlDoc, frameworkNode.InnerText)
                     frameworkNode.InnerText = after
                 End If
             Next

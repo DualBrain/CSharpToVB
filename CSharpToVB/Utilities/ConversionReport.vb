@@ -972,7 +972,7 @@ Friend NotInheritable Class ConversionSummary
     End Sub
 
     ''' <summary>Notes the framework a project is converted as, why that one, and whether its framework is upgraded.</summary>
-    Friend Sub AddProject(name As String, framework As String, allFrameworks As IReadOnlyList(Of String), Optional legacyTarget As String = Nothing)
+    Friend Sub AddProject(name As String, framework As String, allFrameworks As IReadOnlyList(Of String), Optional legacyTarget As String = Nothing, Optional projectFile As String = Nothing)
         Dim all As List(Of String) = allFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).ToList()
         Dim others As List(Of String) = all.Where(Function(f As String) Not f.Equals(framework, StringComparison.OrdinalIgnoreCase)).ToList()
         Dim choice As String = "the only framework"
@@ -989,6 +989,15 @@ Friend NotInheritable Class ConversionSummary
         If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
             Dim before As String = String.Join(";", all)
             Dim after As String = UpgradeFrameworksPerSettings(before)
+            If Not String.IsNullOrWhiteSpace(projectFile) AndAlso IO.File.Exists(projectFile) Then
+                Try
+                    Dim document As New System.Xml.XmlDocument
+                    document.Load(projectFile)
+                    after = UpgradeFrameworksForProject(document, before)
+                Catch ex As Exception When TypeOf ex Is System.Xml.XmlException OrElse TypeOf ex Is IO.IOException
+                    ' the report names the target without the -windows then
+                End Try
+            End If
             If Not after.Equals(before, StringComparison.OrdinalIgnoreCase) Then
                 upgraded = after
             End If
