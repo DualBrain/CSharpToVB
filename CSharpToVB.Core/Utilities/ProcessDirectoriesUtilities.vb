@@ -102,6 +102,9 @@ Public Module ProcessDirectoriesUtilities
                 If dirName.Length > 1 AndAlso dirName(0) = "."c Then
                     Continue For
                 End If
+                If IsBackupName(dirName) Then
+                    Continue For
+                End If
                 If (dirName = "BIN" OrElse dirName = "OBJ" OrElse dirName = "G") AndAlso
                     (mainForm Is Nothing OrElse CurrentSettings.SkipBinAndObjFolders) Then
                     Continue For

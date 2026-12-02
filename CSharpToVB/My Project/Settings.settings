@@ -131,5 +131,8 @@
     <Setting Name="OpenTargetWith" Type="System.String" Scope="User">
       <Value Profile="(Default)">Explorer</Value>
     </Setting>
+    <Setting Name="ExistingTargetAction" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Default</Value>
+    </Setting>
   </Settings>
 </SettingsFile>

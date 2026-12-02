@@ -45,6 +45,8 @@ Public NotInheritable Class PlainConversionSettings
 
     Public Property OpenTargetWith As String = "Explorer" Implements IConversionSettings.OpenTargetWith
 
+    Public Property ExistingTargetAction As String = "Default" Implements IConversionSettings.ExistingTargetAction
+
     Public Property FrameworkUpgrade As String = "Keep" Implements IConversionSettings.FrameworkUpgrade
 
     Public Property FrameworkUpgradeTarget As String = "net10.0" Implements IConversionSettings.FrameworkUpgradeTarget

@@ -312,7 +312,7 @@ Friend Module ConversionReport
         If actions IsNot Nothing AndAlso Not String.IsNullOrEmpty(actions.TargetFolder) Then
             builder.AppendLine($"- **Result:** `{actions.TargetFolder}`")
         End If
-        Dim clearedText As String = If(summary.TargetCleared, " What was in the target folder before was moved to the Recycle Bin.", "")
+        Dim clearedText As String = If(String.IsNullOrEmpty(mainForm.Session.TargetNote), "", " " & mainForm.Session.TargetNote)
         builder.AppendLine($"- **Your C# files** were not changed.{clearedText}")
         If summary.Projects.Count = 0 Then
             builder.AppendLine($"- **Framework symbol** for the `#if` directives: `{CurrentSettings.Framework}`")
@@ -575,7 +575,6 @@ Friend NotInheritable Class ConversionSummary
 
     ''' <summary>The files that source generators wrote for the C#, by the name of the generator, which are converted too.</summary>
     Friend ReadOnly GeneratedByGenerator As New SortedDictionary(Of String, Integer)(StringComparer.Ordinal)
-    Friend TargetCleared As Boolean
     Friend ReadOnly CompileErrors As New Dictionary(Of String, CompileErrorKind)(StringComparer.Ordinal)
     Friend ReadOnly Projects As New List(Of ProjectNote)
     Friend ReadOnly CopiedAsIs As New SortedDictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
@@ -597,7 +596,6 @@ Friend NotInheritable Class ConversionSummary
         Me.AuthorTodos.Clear()
         Me.MultiPassFiles = 0
         Me.GeneratedByGenerator.Clear()
-        Me.TargetCleared = False
         Me.CompileErrors.Clear()
         Me.Projects.Clear()
         Me.CopiedAsIs.Clear()

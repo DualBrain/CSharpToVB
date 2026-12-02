@@ -543,6 +543,18 @@ Namespace My
                 Me("OpenTargetWith") = value
             End Set
         End Property
+
+        <Global.System.Configuration.UserScopedSettingAttribute(),  _
+         Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _
+         Global.System.Configuration.DefaultSettingValueAttribute("Default")>  _
+        Public Property ExistingTargetAction() As String
+            Get
+                Return CType(Me("ExistingTargetAction"),String)
+            End Get
+            Set
+                Me("ExistingTargetAction") = value
+            End Set
+        End Property
         
         <Global.System.Configuration.UserScopedSettingAttribute(),  _
          Global.System.Diagnostics.DebuggerNonUserCodeAttribute(),  _

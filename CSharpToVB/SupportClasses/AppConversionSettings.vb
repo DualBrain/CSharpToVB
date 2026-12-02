@@ -114,6 +114,12 @@ Friend NotInheritable Class AppConversionSettings
         End Get
     End Property
 
+    Public ReadOnly Property ExistingTargetAction As String Implements IConversionSettings.ExistingTargetAction
+        Get
+            Return My.Settings.ExistingTargetAction
+        End Get
+    End Property
+
     Public ReadOnly Property FrameworkUpgrade As String Implements IConversionSettings.FrameworkUpgrade
         Get
             Return My.Settings.FrameworkUpgrade

@@ -25,6 +25,12 @@ Public NotInheritable Class ConversionSession
     Friend ReadOnly Property Summary As New ConversionSummary
 
     ''' <summary>The folder the paths of the report are shown relative to.</summary>
+    ''' <summary>What was done with the old contents of the target folder, for the report; Nothing when nothing was.</summary>
+    Friend Property TargetNote As String
+
+    ''' <summary>What the user chose to do with the old contents of the target folder before the conversion began (a zip is converted before the folder is dealt with).</summary>
+    Friend Property TargetActionOverride As ExistingTargetAction?
+
     Friend Property ReportRoot As String
 
     ''' <summary>The framework picked for the projects that target several, kept for the rest of the conversion.</summary>

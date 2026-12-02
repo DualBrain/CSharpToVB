@@ -44,6 +44,9 @@ Public Interface IConversionSettings
 
     ReadOnly Property OpenTargetWith As String
 
+    ''' <summary>What to do with a target folder that has files in it: a name of <see cref="ExistingTargetAction"/>.</summary>
+    ReadOnly Property ExistingTargetAction As String
+
     ReadOnly Property FrameworkUpgrade As String
 
     ReadOnly Property FrameworkUpgradeTarget As String

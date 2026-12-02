@@ -44,9 +44,12 @@ Namespace Tests.CSharpToVB
             Dim tempDirectory As String = IO.Path.GetTempPath() & "Prompts" & Guid.NewGuid().ToString()
             Dim sourceDirectory As String = IO.Path.Combine(tempDirectory, "Proj")
             Dim savedPrompts As IConversionPrompts = CurrentPrompts
+            Dim savedSettings As IConversionSettings = CurrentSettings
             Try
                 IO.Directory.CreateDirectory(sourceDirectory)
                 IO.Directory.CreateDirectory(sourceDirectory & "_vb")
+                IO.File.WriteAllText(IO.Path.Combine(sourceDirectory & "_vb", "Old.vb"), "old")
+                CurrentSettings = New FixedConversionSettings With {.ExistingTargetAction = "Abort"}
                 IO.File.WriteAllText(IO.Path.Combine(sourceDirectory, "A.cs"), "public class A { }")
                 Dim prompts As New AnsweringPrompts(PromptAnswer.Cancel)
                 CurrentPrompts = prompts
@@ -54,9 +57,10 @@ Namespace Tests.CSharpToVB
                 Dim result As (SolutionRoot As String, ProjectRelativePath As String) = host.GetSavePath(sourceDirectory, promptIfDirExists:=True)
                 Assert.Equal(String.Empty, result.SolutionRoot)
                 Assert.Single(prompts.Messages)
-                Assert.Contains("already exists", prompts.Messages(0), StringComparison.Ordinal)
+                Assert.Contains("already has files", prompts.Messages(0), StringComparison.Ordinal)
             Finally
                 CurrentPrompts = savedPrompts
+                CurrentSettings = savedSettings
                 If IO.Directory.Exists(tempDirectory) Then
                     IO.Directory.Delete(tempDirectory, recursive:=True)
                 End If

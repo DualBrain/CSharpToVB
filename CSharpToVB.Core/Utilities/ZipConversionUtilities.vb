@@ -183,19 +183,6 @@ Public Module ZipConversionUtilities
         End If
     End Sub
 
-    ''' <summary>
-    ''' Sends everything in a folder to the Recycle Bin, the folder itself stays.
-    ''' </summary>
-    Private Sub SendContentsToRecycleBin(folder As String)
-        For Each entry As String In Directory.EnumerateFileSystemEntries(folder).ToList()
-            If Directory.Exists(entry) Then
-                FileIO.FileSystem.DeleteDirectory(entry, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
-            Else
-                FileIO.FileSystem.DeleteFile(entry, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
-            End If
-        Next
-    End Sub
-
     Friend Sub DeleteStage(stage As String)
         Try
             Directory.Delete(stage, recursive:=True)
@@ -205,20 +192,18 @@ Public Module ZipConversionUtilities
     End Sub
 
     ''' <summary>
-    ''' Puts the converted tree in the target folder, after moving what was there to the Recycle Bin when that was asked for.
+    ''' Puts the converted tree in the target folder, after dealing with what was there as the settings say when that was asked for.
     ''' </summary>
     ''' <returns>The number of files in the target folder that came from the conversion.</returns>
     Friend Async Function CopyToTargetAsync(mainForm As IConversionHost, convertedRoot As String, targetFolder As String, clearTarget As Boolean) As Task(Of Integer)
         mainForm.StatusText = $"Copying the result to {targetFolder}"
         If clearTarget Then
             ' only now that the conversion is done: if it had failed or been canceled the folder is as it was
-            mainForm.StatusText = $"Moving the old contents of {targetFolder} to the Recycle Bin"
-            Try
-                SendContentsToRecycleBin(targetFolder)
-                mainForm.Session.Summary.TargetCleared = True
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is OperationCanceledException
-                mainForm.Session.ConversionProblems.Add(New ConversionProblem(targetFolder, "The old contents could not all be moved to the Recycle Bin, the new files were still copied:", DescribeException(ex)))
-            End Try
+            mainForm.StatusText = $"Dealing with the old contents of {targetFolder}"
+            If Not Await Task.Run(Function() ApplyExistingTargetAction(mainForm, targetFolder, alreadyAsked:=True)).ConfigureAwait(True) Then
+                mainForm.Session.ConversionProblems.Add(New ConversionProblem(targetFolder, "The old contents were left where they are, so the converted files were not copied:", {"The target folder is as it was."}))
+                Return 0
+            End If
         End If
         Return Await Task.Run(Function() CopyTree(convertedRoot, targetFolder, overwrite:=True, mainForm.Session.ConversionProblems)).ConfigureAwait(True)
     End Function

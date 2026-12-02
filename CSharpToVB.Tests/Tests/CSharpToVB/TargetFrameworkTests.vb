@@ -167,6 +167,7 @@ Namespace Tests.CSharpToVB
         Public Property OptionCompareIncludeInCode As Boolean = False Implements IConversionSettings.OptionCompareIncludeInCode
         Public Property WrapOverflow As Boolean = False Implements IConversionSettings.WrapOverflow
         Public Property OpenTargetWith As String = "Explorer" Implements IConversionSettings.OpenTargetWith
+        Public Property ExistingTargetAction As String = "Default" Implements IConversionSettings.ExistingTargetAction
         Public Property FrameworkUpgrade As String = "Upgrade" Implements IConversionSettings.FrameworkUpgrade
         Public Property FrameworkUpgradeTarget As String = "net9.0" Implements IConversionSettings.FrameworkUpgradeTarget
         Public Property NetFrameworkUpgrade As String = "Keep" Implements IConversionSettings.NetFrameworkUpgrade

@@ -889,14 +889,15 @@ Partial Public Class Form1
             End With
         End Using
         Dim clearTarget As Boolean = False
+        Me.Session.TargetActionOverride = Nothing
         If Directory.Exists(targetFolder) AndAlso Directory.EnumerateFileSystemEntries(targetFolder).Any() Then
-            Const replaceAll As String = "Replace what is there: its contents go to the Recycle Bin once the conversion is done"
-            Const keepOthers As String = "Keep what is there: only files with the same name are replaced"
-            Dim choice As String = ThemedChoice($"{targetFolder} already has files in it.", "Convert C# to Visual Basic", {replaceAll, keepOthers})
-            If choice Is Nothing Then
+            ' what to do with the old contents is decided now, as the preferences say or by asking, and done once the conversion is over
+            Dim action As ExistingTargetAction? = ExistingTargetUtilities.DecideAction(targetFolder)
+            If action Is Nothing Then
                 Return Nothing
             End If
-            clearTarget = choice = replaceAll
+            Me.Session.TargetActionOverride = action
+            clearTarget = action.Value <> ExistingTargetAction.Overwrite
         End If
         Directory.CreateDirectory(targetFolder)
         Return (targetFolder, clearTarget)

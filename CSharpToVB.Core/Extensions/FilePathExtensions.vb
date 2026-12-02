@@ -71,6 +71,9 @@ Public Module FilePathExtensions
                 If subDirectoryName.Length > 1 AndAlso subDirectoryName(0) = "."c Then
                     Continue For
                 End If
+                If IsBackupName(subDirectoryName) Then
+                    Continue For
+                End If
                 ' the same folders the conversion leaves out (it ignores the case of the name)
                 If skipBinAndObjFolders AndAlso (subDirectoryName.Equals("bin", StringComparison.OrdinalIgnoreCase) OrElse
                     subDirectoryName.Equals("obj", StringComparison.OrdinalIgnoreCase) OrElse
@@ -137,17 +140,8 @@ Public Module FilePathExtensions
             CurrentPrompts.Ask($"A file exists at {solutionRoot}, where the converted project is to be saved. The conversion can't go on.", "Fatal Error", PromptButtons.Ok, PromptIcon.Error)
             Return (String.Empty, String.Empty)
         End If
-        If promptIfDirExists AndAlso Directory.Exists(solutionRoot) Then
-            Select Case CurrentPrompts.Ask($"The converted project will be save to {solutionRoot} a directory which already exists. To use it And overwrite existing files select Yes. Selecting No will delete existing content, Selecting Cancel will stop conversion. , ", "Target Directory Save Options", PromptButtons.YesNoCancel, PromptIcon.Question)
-                Case PromptAnswer.Cancel
-                    Return (String.Empty, String.Empty)
-                Case PromptAnswer.No
-                    If PromptAnswer.Yes = CurrentPrompts.Ask($"Are you sure you want to delete {solutionRoot}?", "Warning Deleting Directory", PromptButtons.YesNo, PromptIcon.Error) Then
-                        Directory.Delete(solutionRoot, recursive:=True)
-                        Directory.CreateDirectory(solutionRoot)
-                    End If
-                Case PromptAnswer.Yes
-            End Select
+        If promptIfDirExists AndAlso Not ApplyExistingTargetAction(myForm, solutionRoot) Then
+            Return (String.Empty, String.Empty)
         End If
         Dim relativePath As String = String.Join(Path.DirectorySeparatorChar, pathFromSolutionRoot)
         CreateDirectoryIfNonexistent(Path.Combine(solutionRoot, relativePath))
