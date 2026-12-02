@@ -193,6 +193,26 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
             ''' so the call is made through a handle that reads the element, calls the method on it and stores it.
             ''' </summary>
             Friend Function TryCallOnRefElement(node As CSS.InvocationExpressionSyntax, vbCall As VBS.InvocationExpressionSyntax) As VBS.ExpressionSyntax
+                Dim method As IMethodSymbol = Nothing
+                Dim element As String = Me.RefElementCallElement(node, vbCall, False, method)
+                If element Is Nothing Then
+                    Return Nothing
+                End If
+                _refElementCallCount += 1
+                Dim targetName As String = If(_refElementCallCount = 1, "refTarget", $"refTarget{_refElementCallCount}")
+                Dim vbMember As VBS.MemberAccessExpressionSyntax = DirectCast(vbCall.Expression, VBS.MemberAccessExpressionSyntax)
+                Dim body As VBS.InvocationExpressionSyntax = vbCall.WithExpression(vbMember.WithExpression(Factory.IdentifierName(targetName)).WithoutTrivia)
+                Dim lambda As String = If(method.ReturnsVoid,
+                                          $"Run(Sub(ByRef {targetName}) {body.WithoutTrivia.NormalizeWhitespace()})",
+                                          $"Eval(Function(ByRef {targetName}) {body.WithoutTrivia.NormalizeWhitespace()})")
+                Return Factory.ParseExpression($"RefCompat.Make(Function() {element}, Sub(refValue) {element} = refValue).{lambda}").WithTriviaFrom(vbCall)
+            End Function
+
+            ''' <summary>
+            ''' The VB text of the element when the call changes a structure that a ref returning indexer gives. A lambda in a structure can't use the instance,
+            ''' so there (inStructure) only a call that is a whole statement is handled, with a copy of the element that is stored again.
+            ''' </summary>
+            Friend Function RefElementCallElement(node As CSS.InvocationExpressionSyntax, vbCall As VBS.InvocationExpressionSyntax, inStructure As Boolean, ByRef method As IMethodSymbol) As String
                 If vbCall Is Nothing OrElse Not Me.IsRewriterOn(RewriterOptions.RefElementCall) OrElse Not Me.IsRewriterOn(RewriterOptions.RefHandles) Then
                     Return Nothing
                 End If
@@ -201,7 +221,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If member Is Nothing OrElse vbMember Is Nothing OrElse Not member.IsKind(CS.SyntaxKind.SimpleMemberAccessExpression) Then
                     Return Nothing
                 End If
-                Dim method As IMethodSymbol = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
+                method = TryCast(_semanticModel.GetSymbolInfo(node).Symbol, IMethodSymbol)
                 If method Is Nothing OrElse method.IsStatic OrElse method.IsReadOnly OrElse method.MethodKind <> MethodKind.Ordinary OrElse method.ContainingType Is Nothing OrElse
                    method.ContainingType.TypeKind <> TypeKind.Struct OrElse method.ContainingType.IsReadOnly OrElse method.ContainingType.SpecialType <> SpecialType.None OrElse method.IsExtensionMethod Then
                     Return Nothing
@@ -223,7 +243,7 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                     Return Nothing
                 End If
                 ' a lambda in a structure can't use its instance members
-                If TypeOf node.FirstAncestorOrSelf(Of CSS.TypeDeclarationSyntax)() Is CSS.StructDeclarationSyntax AndAlso Not _semanticModel.GetEnclosingSymbol(node.SpanStart)?.IsStatic Then
+                If TypeOf node.FirstAncestorOrSelf(Of CSS.TypeDeclarationSyntax)() Is CSS.StructDeclarationSyntax AndAlso Not _semanticModel.GetEnclosingSymbol(node.SpanStart)?.IsStatic AndAlso Not inStructure Then
                     Return Nothing
                 End If
                 Dim indexer As IPropertySymbol = TryCast(_semanticModel.GetSymbolInfo(elementAccess).Symbol, IPropertySymbol)
@@ -235,15 +255,8 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                                                                   n.IsKind(CS.SyntaxKind.PostIncrementExpression) OrElse n.IsKind(CS.SyntaxKind.PostDecrementExpression) OrElse n.IsKind(CS.SyntaxKind.PreIncrementExpression) OrElse n.IsKind(CS.SyntaxKind.PreDecrementExpression)) Then
                     Return Nothing
                 End If
-                _refElementCallCount += 1
-                Dim targetName As String = If(_refElementCallCount = 1, "refTarget", $"refTarget{_refElementCallCount}")
                 ' the types are worked out by VB, a type nested in a generic type is hard to write
-                Dim element As String = vbMember.Expression.WithoutTrivia.NormalizeWhitespace().ToString
-                Dim body As VBS.InvocationExpressionSyntax = vbCall.WithExpression(vbMember.WithExpression(Factory.IdentifierName(targetName)).WithoutTrivia)
-                Dim lambda As String = If(method.ReturnsVoid,
-                                          $"Run(Sub(ByRef {targetName}) {body.WithoutTrivia.NormalizeWhitespace()})",
-                                          $"Eval(Function(ByRef {targetName}) {body.WithoutTrivia.NormalizeWhitespace()})")
-                Return Factory.ParseExpression($"RefCompat.Make(Function() {element}, Sub(refValue) {element} = refValue).{lambda}").WithTriviaFrom(vbCall)
+                Return DirectCast(vbCall.Expression, VBS.MemberAccessExpressionSyntax).Expression.WithoutTrivia.NormalizeWhitespace().ToString
             End Function
 
             Friend Function ValueTypeText(type As ITypeSymbol) As String

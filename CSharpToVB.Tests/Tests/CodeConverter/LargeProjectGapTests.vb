@@ -2207,6 +2207,62 @@ class Store {
         End Sub
 
         <Fact>
+        Public Shared Sub MethodThatChangesAStructureCalledThroughARefLocalOfARefIndexerIsCalledThroughAHandle()
+            Dim code As String = "using System;
+struct Item { int n; public int Next() { return n++; } }
+class Store {
+    Item[] items = new Item[4];
+    public int length = 4;
+    public ref Item this[int i] { get { return ref items[i]; } }
+    int Use() {
+        ref Item top = ref this[length - 1];
+        if (top.Next() > 3) return 1;
+        object o = top.Next();
+        var x = top.Next();
+        return x;
+    }
+}"
+            Dim converted As String = Convert(code)
+            Assert.DoesNotContain("Dim x = Me(length - 1).Next()", converted, StringComparison.Ordinal)
+            Assert.Contains("Dim x = RefCompat.Make(", converted, StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Shared Sub MethodThatChangesAStructureOfARefIndexerInAStructureWorksOnACopyThatIsStored()
+            Dim code As String = "using System;
+struct Item { int n; public int Next() { return n++; } }
+struct Walker {
+    Item[] items;
+    int length;
+    ref Item At(int i) { return ref items[i]; }
+    int Use() {
+        ref Item top = ref items[length - 1];
+        Item first = top.Next();
+        return first.Next();
+    }
+}"
+            Dim code2 As String = "using System;
+struct Item { int n; public int Next() { return n++; } }
+struct Store {
+    Item[] items;
+    int length;
+    public ref Item this[int i] { get { return ref items[i]; } }
+    int Use() {
+        ref Item top = ref this[length - 1];
+        int x = top.Next();
+        top.Next();
+        return x;
+    }
+}"
+            Dim converted As String = Convert(code2)
+            Assert.DoesNotContain("RefCompat.Make(", converted, StringComparison.Ordinal)
+            Assert.Contains("Dim refTemp = Me(length - 1)", converted, StringComparison.Ordinal)
+            Assert.Contains("Dim x As Integer = refTemp.[Next]()", converted, StringComparison.Ordinal)
+            Assert.Contains("Me(length - 1) = refTemp", converted, StringComparison.Ordinal)
+            Assert.DoesNotContain("Dim refTemp = Me(length - 1)", Convert(code2, RewriterOptions.RefElementCallInStructure), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
         Public Shared Sub RefElementCallOnAStructureNestedInAGenericClassNamesTheNestedType()
             Dim converted As String = Convert("using System;
 struct Arr<E> { E[] a; public ref E this[int i] { get { return ref a[i]; } } }

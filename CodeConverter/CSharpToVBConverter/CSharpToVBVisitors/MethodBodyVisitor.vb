@@ -1453,6 +1453,41 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 Return Nothing
             End Function
 
+            ''' <summary>
+            ''' In a structure a lambda can't use the instance, so a statement that is a call (or the declaration of a local that a call gives) that changes a structure
+            ''' of a ref indexer is written with a copy of the element that the call changes and that is stored again.
+            ''' </summary>
+            Private Function TryConvertRefElementCallInStructure(node As CSS.StatementSyntax, invocation As CSS.InvocationExpressionSyntax, declaredName As String, declaredType As ITypeSymbol) As List(Of StatementSyntax)
+                If Not _nodesVisitor.IsRewriterOn(RewriterOptions.RefElementCall) OrElse Not _nodesVisitor.IsRewriterOn(RewriterOptions.RefHandles) OrElse
+                   Not _nodesVisitor.IsRewriterOn(RewriterOptions.RefElementCallInStructure) Then
+                    Return Nothing
+                End If
+                If Not TypeOf invocation.FirstAncestorOrSelf(Of CSS.TypeDeclarationSyntax)() Is CSS.StructDeclarationSyntax OrElse _semanticModel.GetEnclosingSymbol(invocation.SpanStart)?.IsStatic Then
+                    Return Nothing
+                End If
+                Dim vbCall As InvocationExpressionSyntax = TryCast(invocation.Accept(_nodesVisitor), InvocationExpressionSyntax)
+                Dim method As IMethodSymbol = Nothing
+                Dim element As String = _nodesVisitor.RefElementCallElement(invocation, vbCall, True, method)
+                If element Is Nothing Then
+                    Return Nothing
+                End If
+                Dim callText As String = vbCall.WithoutTrivia.NormalizeWhitespace().ToString
+                Dim receiverEnd As Integer = element.Length
+                If Not callText.StartsWith(element, StringComparison.Ordinal) OrElse callText.Length <= receiverEnd OrElse callText(receiverEnd) <> "."c Then
+                    Return Nothing
+                End If
+                Dim tempName As String = _nodesVisitor.GetUniqueVariableNameInScope(node, "refTemp", _nodesVisitor._usedIdentifiers)
+                Dim callOnTemp As String = tempName & callText.Substring(receiverEnd)
+                Dim statementText As String = callOnTemp
+                If declaredName IsNot Nothing Then
+                    statementText = $"Dim {declaredName}{If(declaredType Is Nothing, "", " As " & _nodesVisitor.ValueTypeText(declaredType))} = {callOnTemp}"
+                End If
+                Return New List(Of StatementSyntax) From {
+                    Factory.ParseExecutableStatement($"Dim {tempName} = {element}{vbCrLf}").WithConvertedLeadingTriviaFrom(node).WithTrailingEol,
+                    Factory.ParseExecutableStatement($"{statementText}{vbCrLf}").WithTrailingEol,
+                    Factory.ParseExecutableStatement($"{element} = {tempName}{vbCrLf}").WithConvertedTrailingTriviaFrom(node).WithTrailingEol}
+            End Function
+
             Private Function TryConvertAssignmentThroughRefReceiver(node As CSS.ExpressionStatementSyntax) As List(Of StatementSyntax)
                 Dim target As CSS.ExpressionSyntax = Nothing
                 Dim assignment As CSS.AssignmentExpressionSyntax = TryCast(node.Expression, CSS.AssignmentExpressionSyntax)
@@ -1631,6 +1666,13 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                             Return ReplaceStatementsWithMarkedStatements(node, Factory.SingletonList(ifBlock.WithConvertedLeadingTriviaFrom(node).WithTrailingEol))
                         End If
                         Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Ref conditional", commentOutOriginalStatements:=True))
+                    End If
+                End If
+                Dim callInStructure As CSS.InvocationExpressionSyntax = TryCast(node.Expression, CSS.InvocationExpressionSyntax)
+                If callInStructure IsNot Nothing Then
+                    Dim viaCopy As List(Of StatementSyntax) = Me.TryConvertRefElementCallInStructure(node, callInStructure, Nothing, Nothing)
+                    If viaCopy IsNot Nothing Then
+                        Return ReplaceStatementsWithMarkedStatements(node, Factory.List(viaCopy))
                     End If
                 End If
                 ' segs[i].field = x where the indexer hands out a reference to a structure: VB can't assign to a field of the value of a property
@@ -2646,6 +2688,14 @@ Namespace CSharpToVBConverter.CSharpToVBVisitors
                 If TypeOf node.Declaration.Type Is CSS.RefTypeSyntax Then
                     ' A ref local is an alias, copying the value would silently change what later writes do
                     Return Factory.SingletonList(Of StatementSyntax)(FlagUnsupportedStatements(node, "Ref local", commentOutOriginalStatements:=True))
+                End If
+                If node.Declaration.Variables.Count = 1 AndAlso TypeOf node.Declaration.Variables(0).Initializer?.Value Is CSS.InvocationExpressionSyntax AndAlso node.Modifiers.Count = 0 Then
+                    Dim declarator As CSS.VariableDeclaratorSyntax = node.Declaration.Variables(0)
+                    Dim localType As ITypeSymbol = If(node.Declaration.Type.IsVar, Nothing, _semanticModel.GetTypeInfo(node.Declaration.Type).Type)
+                    Dim viaCopy As List(Of StatementSyntax) = Me.TryConvertRefElementCallInStructure(node, DirectCast(declarator.Initializer.Value, CSS.InvocationExpressionSyntax), MakeVbSafeName(declarator.Identifier.ValueText), localType)
+                    If viaCopy IsNot Nothing Then
+                        Return ReplaceStatementsWithMarkedStatements(node, Factory.List(viaCopy))
+                    End If
                 End If
                 Dim modifiers As List(Of SyntaxToken) = ConvertModifiers(node.Modifiers, _nodesVisitor.IsModule, TokenContext.Local).ToList
                 If modifiers.Count = 0 Then
