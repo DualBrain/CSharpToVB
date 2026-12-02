@@ -11,6 +11,7 @@ Imports ProgressReportLibrary
 ''' </summary>
 Public Class ProgressPanel
     Inherits Panel
+    Implements IProgressDisplay
 
     ' The panel is only shown when the work lasts longer than this, so that quick work does not make it flash.
     Private Const ShowDelayMilliseconds As Integer = 400
@@ -97,14 +98,14 @@ Public Class ProgressPanel
     ''' </summary>
     <System.ComponentModel.Browsable(False)>
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
-    Public ReadOnly Property IsBusy As Boolean
+    Public ReadOnly Property IsBusy As Boolean Implements IProgressDisplay.IsBusy
 
     ''' <summary>
     ''' The description of the last overall progress, for example "Processed 12 of 333 Files". It stays until the next <see cref="Begin"/>.
     ''' </summary>
     <System.ComponentModel.Browsable(False)>
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
-    Public ReadOnly Property ProgressText As String
+    Public ReadOnly Property ProgressText As String Implements IProgressDisplay.ProgressText
         Get
             Return _progressText
         End Get
@@ -115,7 +116,7 @@ Public Class ProgressPanel
     ''' </summary>
     <System.ComponentModel.Browsable(False)>
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
-    Public Property Title As String
+    Public Property Title As String Implements IProgressDisplay.Title
         Get
             Return _titleLabel.Text
         End Get
@@ -127,7 +128,7 @@ Public Class ProgressPanel
     ''' <summary>
     ''' Starts showing progress. The panel itself appears if the work is still going after a short delay.
     ''' </summary>
-    Public Sub Begin()
+    Public Sub Begin() Implements IProgressDisplay.Begin
         _IsBusy = True
         _fullStatus = ""
         _passText = ""
@@ -148,7 +149,7 @@ Public Class ProgressPanel
     ''' <summary>
     ''' Stops showing progress and hides the panel.
     ''' </summary>
-    Public Sub Finish()
+    Public Sub Finish() Implements IProgressDisplay.Finish
         _IsBusy = False
         _showTimer.Stop()
         _tickTimer.Stop()
@@ -164,12 +165,12 @@ Public Class ProgressPanel
     ''' Tells that the file is converted more than once, for example for each framework of a project: shows (pass 2 of 3)
     ''' after the name of the file. It goes away when the next file is shown.
     ''' </summary>
-    Public Sub SetPass(current As Integer, total As Integer)
+    Public Sub SetPass(current As Integer, total As Integer) Implements IProgressDisplay.SetPass
         _passText = If(total > 1, $"(pass {current} of {total})", "")
         Me.FitStatus()
     End Sub
 
-    Public Sub SetStatus(text As String)
+    Public Sub SetStatus(text As String) Implements IProgressDisplay.SetStatus
         _passText = ""
         _fullStatus = If(text, "")
         Me.FitStatus()
@@ -181,7 +182,7 @@ Public Class ProgressPanel
     ''' <param name="current">How much has been done.</param>
     ''' <param name="maximum">How much there is to do. When it is not more than zero, the progress is shown as indeterminate.</param>
     ''' <param name="description">Describes the amounts, for example "Processed 12 of 333 Files".</param>
-    Public Sub SetOverall(current As Long, maximum As Long, description As String)
+    Public Sub SetOverall(current As Long, maximum As Long, description As String) Implements IProgressDisplay.SetOverall
         _hasOverallProgress = True
         Me.ShowAmount(current, maximum, description)
     End Sub
@@ -190,7 +191,7 @@ Public Class ProgressPanel
     ''' Takes the progress of the conversion of one file. It only shows when there is no overall progress,
     ''' as with a snippet, because otherwise the overall progress is what matters.
     ''' </summary>
-    Public Sub ReportStep(report As ProgressReport)
+    Public Sub ReportStep(report As ProgressReport) Implements IProgressDisplay.ReportStep
         If Not _hasOverallProgress Then
             Me.ShowAmount(report.Current, report.Maximum, "")
         End If
@@ -213,7 +214,7 @@ Public Class ProgressPanel
     ''' <summary>
     ''' Shows progress as an animation, for work that has no known amount.
     ''' </summary>
-    Public Sub SetIndeterminate()
+    Public Sub SetIndeterminate() Implements IProgressDisplay.SetIndeterminate
         If _progressBar.Style <> ProgressBarStyle.Marquee Then
             _progressBar.Style = ProgressBarStyle.Marquee
         End If

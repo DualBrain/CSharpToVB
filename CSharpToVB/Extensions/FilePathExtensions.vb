@@ -102,7 +102,7 @@ Public Module FilePathExtensions
     ''' <returns></returns>
     ''' <param name="promptIfDirExists"></param>
     <Extension>
-    Friend Function GetSavePath(myForm As Form1, dirOrFileToBeTranslated As String, promptIfDirExists As Boolean) As (SolutionRoot As String, ProjectRelativePath As String)
+    Friend Function GetSavePath(myForm As IConversionHost, dirOrFileToBeTranslated As String, promptIfDirExists As Boolean) As (SolutionRoot As String, ProjectRelativePath As String)
         Debug.Assert(Directory.GetDirectoryRoot(dirOrFileToBeTranslated) <> dirOrFileToBeTranslated, $"{dirOrFileToBeTranslated} does Not exist")
         Dim sourceRoot As String = dirOrFileToBeTranslated
         Dim currentDirectory As String = sourceRoot
@@ -137,7 +137,7 @@ Public Module FilePathExtensions
             ThemedMsgBox($"A file exists at {solutionRoot} this Is a fatal error the program will exit",
                    MsgBoxStyle.OkOnly Or MsgBoxStyle.Critical Or MsgBoxStyle.MsgBoxSetForeground,
                    "Fatal Error")
-            myForm.Close()
+            myForm.CloseHost()
             End
         End If
         If promptIfDirExists AndAlso Directory.Exists(solutionRoot) Then

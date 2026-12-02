@@ -35,7 +35,7 @@ Public Module Compile
 
     '    Dim assemblyName As String = Path.GetRandomFileName()
     '    Dim preprocessorSymbols As ImmutableArray(Of String) = ImmutableArray(Of String).Empty
-    '    preprocessorSymbols = preprocessorSymbols.Add(My.Settings.Framework)
+    '    preprocessorSymbols = preprocessorSymbols.Add(CurrentSettings.Framework)
     '    Dim options As CSharp.CSharpParseOptions = CSharp.CSharpParseOptions.Default.WithPreprocessorSymbols(preprocessorSymbols).WithKind(SourceCodeKind.Script)
     '    Dim tree As SyntaxTree = CSharp.CSharpSyntaxTree.ParseText(stringToBeCompiled, options)
     '    Dim compilation As CSharp.CSharpCompilation = CSharp.CSharpCompilation.Create(assemblyName, syntaxTrees:={tree}, SharedReferences.CSharpReferences("", New List(Of MetadataReference)))
@@ -81,10 +81,10 @@ Public Module Compile
         Dim assemblyName As String = Path.GetRandomFileName()
 
         Dim compilationOptions As New VisualBasicCompilationOptions(outputKind:=OutputKind.DynamicallyLinkedLibrary,
-                                                                    optionExplicit:=My.Settings.OptionExplicit = "On",
-                                                                    optionInfer:=My.Settings.OptionInfer = "On",
-                                                                    optionStrict:=If(My.Settings.OptionStrict = "On", OptionStrict.On, OptionStrict.Off),
-                                                                    optionCompareText:=My.Settings.OptionCompare = "Text",
+                                                                    optionExplicit:=CurrentSettings.OptionExplicit = "On",
+                                                                    optionInfer:=CurrentSettings.OptionInfer = "On",
+                                                                    optionStrict:=If(CurrentSettings.OptionStrict = "On", OptionStrict.On, OptionStrict.Off),
+                                                                    optionCompareText:=CurrentSettings.OptionCompare = "Text",
                                                                     parseOptions:=parseOptions)
         Dim compilation As VisualBasicCompilation =
             VisualBasicCompilation.Create(assemblyName,

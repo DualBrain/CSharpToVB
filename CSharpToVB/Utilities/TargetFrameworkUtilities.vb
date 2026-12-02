@@ -340,12 +340,12 @@ Friend Module TargetFrameworkUtilities
     ''' </summary>
     Friend Function UpgradeFrameworksPerSettings(frameworks As String) As String
         Dim newest As String = Nothing
-        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
-            newest = If(String.IsNullOrWhiteSpace(My.Settings.FrameworkUpgradeTarget), "net10.0", My.Settings.FrameworkUpgradeTarget)
+        If CurrentSettings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+            newest = If(String.IsNullOrWhiteSpace(CurrentSettings.FrameworkUpgradeTarget), "net10.0", CurrentSettings.FrameworkUpgradeTarget)
         End If
         Dim netFramework As String = Nothing
-        If My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
-            netFramework = If(String.IsNullOrWhiteSpace(My.Settings.NetFrameworkUpgradeTarget), "net48", My.Settings.NetFrameworkUpgradeTarget)
+        If CurrentSettings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+            netFramework = If(String.IsNullOrWhiteSpace(CurrentSettings.NetFrameworkUpgradeTarget), "net48", CurrentSettings.NetFrameworkUpgradeTarget)
         End If
         Return UpgradeFrameworkList(frameworks, newest, netFramework)
     End Function

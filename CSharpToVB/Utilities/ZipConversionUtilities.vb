@@ -208,21 +208,19 @@ Public Module ZipConversionUtilities
     ''' Puts the converted tree in the target folder, after moving what was there to the Recycle Bin when that was asked for.
     ''' </summary>
     ''' <returns>The number of files in the target folder that came from the conversion.</returns>
-    Friend Async Function CopyToTargetAsync(mainForm As Form1, convertedRoot As String, targetFolder As String, clearTarget As Boolean) As Task(Of Integer)
-        mainForm.StatusStripCurrentFileName.Text = $"Copying the result to {targetFolder}"
-        Application.DoEvents()
+    Friend Async Function CopyToTargetAsync(mainForm As IConversionHost, convertedRoot As String, targetFolder As String, clearTarget As Boolean) As Task(Of Integer)
+        mainForm.StatusText = $"Copying the result to {targetFolder}"
         If clearTarget Then
             ' only now that the conversion is done: if it had failed or been canceled the folder is as it was
-            mainForm.StatusStripCurrentFileName.Text = $"Moving the old contents of {targetFolder} to the Recycle Bin"
-            Application.DoEvents()
+            mainForm.StatusText = $"Moving the old contents of {targetFolder} to the Recycle Bin"
             Try
                 SendContentsToRecycleBin(targetFolder)
-                mainForm.Summary.TargetCleared = True
+                mainForm.Session.Summary.TargetCleared = True
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is OperationCanceledException
-                mainForm.ConversionProblems.Add(New ConversionProblem(targetFolder, "The old contents could not all be moved to the Recycle Bin, the new files were still copied:", DescribeException(ex)))
+                mainForm.Session.ConversionProblems.Add(New ConversionProblem(targetFolder, "The old contents could not all be moved to the Recycle Bin, the new files were still copied:", DescribeException(ex)))
             End Try
         End If
-        Return Await Task.Run(Function() CopyTree(convertedRoot, targetFolder, overwrite:=True, mainForm.ConversionProblems)).ConfigureAwait(True)
+        Return Await Task.Run(Function() CopyTree(convertedRoot, targetFolder, overwrite:=True, mainForm.Session.ConversionProblems)).ConfigureAwait(True)
     End Function
 
     ''' <summary>
@@ -232,7 +230,7 @@ Public Module ZipConversionUtilities
     ''' <param name="preparedStage">The temporary folder of files that are already in place, as when they were downloaded, instead of the zip being extracted.</param>
     ''' <param name="preparedRoot">The folder of the code in <paramref name="preparedStage"/>.</param>
     ''' <param name="sourceName">What the user is told the source is called, the name of the zip file when it is not given.</param>
-    Friend Async Function ConvertZipAsync(mainForm As Form1, zipPath As String, targetFolder As String, Optional clearTarget As Boolean = False,
+    Friend Async Function ConvertZipAsync(mainForm As IConversionHost, zipPath As String, targetFolder As String, Optional clearTarget As Boolean = False,
                                           Optional preparedStage As String = Nothing, Optional preparedRoot As String = Nothing, Optional sourceName As String = Nothing,
                                           Optional downloadedFrom As String = Nothing, Optional downloadedFileCount As Integer = 0) As Task(Of ZipConversionOutcome)
         Dim keepStage As Boolean = False
@@ -242,23 +240,22 @@ Public Module ZipConversionUtilities
             Directory.CreateDirectory(stage)
             Dim sourceRoot As String = preparedRoot
             If sourceRoot Is Nothing Then
-                mainForm.StatusStripCurrentFileName.Text = $"Extracting {displayName}"
-                Application.DoEvents()
+                mainForm.StatusText = $"Extracting {displayName}"
                 sourceRoot = Await Task.Run(Function() ExtractZip(zipPath, stage)).ConfigureAwait(True)
             End If
-            mainForm.ConversionProblems.Clear()
-            mainForm.WorkList.Clear()
-            mainForm.SkippedCount = 0
-            mainForm.Summary.Reset()
-            mainForm.Summary.DownloadedFrom = downloadedFrom
-            mainForm.Summary.DownloadedFileCount = downloadedFileCount
-            mainForm.ReportRoot = sourceRoot
-            mainForm.ProgressPathRoot = sourceRoot
-            mainForm.ProgressProjectCount = Math.Max(1, SourceFilesOf(sourceRoot, "*.csproj").Count)
-            mainForm.ProgressProjectNumber = 0
-            mainForm.ProgressTitleBase = $"Converting {displayName}"
-            mainForm.ProgressPanel1.Title = $"{mainForm.ProgressTitleBase}: {mainForm.ProgressProjectCount} projects..."
-            mainForm.FrameworkChoice = Nothing
+            mainForm.Session.ConversionProblems.Clear()
+            mainForm.Session.WorkList.Clear()
+            mainForm.Session.SkippedCount = 0
+            mainForm.Session.Summary.Reset()
+            mainForm.Session.Summary.DownloadedFrom = downloadedFrom
+            mainForm.Session.Summary.DownloadedFileCount = downloadedFileCount
+            mainForm.Session.ReportRoot = sourceRoot
+            mainForm.Session.ProgressPathRoot = sourceRoot
+            mainForm.Session.ProgressProjectCount = Math.Max(1, SourceFilesOf(sourceRoot, "*.csproj").Count)
+            mainForm.Session.ProgressProjectNumber = 0
+            mainForm.Session.ProgressTitleBase = $"Converting {displayName}"
+            mainForm.Progress.Title = $"{mainForm.Session.ProgressTitleBase}: {mainForm.Session.ProgressProjectCount} projects..."
+            mainForm.Session.FrameworkChoice = Nothing
             ' the converted tree is next to the source and is named like it with _vb added, the conversion of projects depends on it
             Dim convertedRoot As String = sourceRoot.TrimEnd(System.IO.Path.DirectorySeparatorChar) & "_vb"
             Directory.CreateDirectory(convertedRoot)
@@ -278,10 +275,10 @@ Public Module ZipConversionUtilities
                 Else
                     failed.Add(System.IO.Path.GetRelativePath(sourceRoot, solution))
                 End If
-                If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                     Return New ZipConversionOutcome(False, "Conversion canceled, nothing was copied to the target folder.", serious:=False, targetFolder:=Nothing)
                 End If
-                MoveConverted(savedIn, sourceRoot, solutionDirectory, convertedRoot, mainForm.ConversionProblems)
+                MoveConverted(savedIn, sourceRoot, solutionDirectory, convertedRoot, mainForm.Session.ConversionProblems)
             Next
 
             ' projects that no solution has: they have no converted project file yet
@@ -297,10 +294,10 @@ Public Module ZipConversionUtilities
                 Else
                     failed.Add(System.IO.Path.GetRelativePath(sourceRoot, project))
                 End If
-                If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                     Return New ZipConversionOutcome(False, "Conversion canceled, nothing was copied to the target folder.", serious:=False, targetFolder:=Nothing)
                 End If
-                MoveConverted(savedIn, sourceRoot, projectDirectory, convertedRoot, mainForm.ConversionProblems)
+                MoveConverted(savedIn, sourceRoot, projectDirectory, convertedRoot, mainForm.Session.ConversionProblems)
             Next
 
             ' C# files that no project took: there are no references to go by, so they are converted on their own
@@ -313,7 +310,7 @@ Public Module ZipConversionUtilities
                 ' a generated file that a project lists (the designer of the resources, of the settings) is part of what the project compiles
                 Dim projectFileText As String = String.Join(vbLf, SourceFilesOf(sourceRoot, "*.csproj").Select(Function(f As String) IO.File.ReadAllText(f)))
                 ' the files of a folder that no project took are compiled together (as csc does with a list of files), so a type in another file is found
-                Dim looseParse As New Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Latest, Microsoft.CodeAnalysis.DocumentationMode.Parse, Microsoft.CodeAnalysis.SourceCodeKind.Regular, {My.Settings.Framework})
+                Dim looseParse As New Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Latest, Microsoft.CodeAnalysis.DocumentationMode.Parse, Microsoft.CodeAnalysis.SourceCodeKind.Regular, {CurrentSettings.Framework})
                 Dim looseGroups As New Dictionary(Of String, List(Of Microsoft.CodeAnalysis.SyntaxTree))(StringComparer.OrdinalIgnoreCase)
                 Dim groupLooseFiles As Boolean = CurrentRewriters().IsEnabled(RewriterOptions.LooseFilesTogether)
                 Dim looseTreesOf As Func(Of String, List(Of Microsoft.CodeAnalysis.SyntaxTree)) =
@@ -338,40 +335,40 @@ Public Module ZipConversionUtilities
                         Return trees
                     End Function
                 For Each file As String In leftOver
-                    If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                    If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                         Exit For
                     End If
                     looseFiles += 1
-                    mainForm.ProgressPanel1.SetStatus(ProgressPath(mainForm, file))
-                    mainForm.ProgressPanel1.SetOverall(looseFiles, leftOver.Count, $"Processed {looseFiles:N0} of {leftOver.Count:N0} files...")
+                    mainForm.Progress.SetStatus(ProgressPath(mainForm, file))
+                    mainForm.Progress.SetOverall(looseFiles, leftOver.Count, $"Processed {looseFiles:N0} of {leftOver.Count:N0} files...")
                     Dim targetDirectory As String = System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, System.IO.Path.GetDirectoryName(file)))
                     Directory.CreateDirectory(targetDirectory)
                     If Not Await ProcessFileAsync(mainForm, file, targetDirectory, "cs",
-                                                  New List(Of String) From {My.Settings.Framework},
-                                                  New List(Of KeyValuePair(Of String, Object)) From {KeyValuePair.Create(Of String, Object)(My.Settings.Framework, True)},
+                                                  New List(Of String) From {CurrentSettings.Framework},
+                                                  New List(Of KeyValuePair(Of String, Object)) From {KeyValuePair.Create(Of String, Object)(CurrentSettings.Framework, True)},
                                                   references,
-                                                  My.Settings.SkipAutoGenerated AndAlso Not IsListedByAProject(file, projectFileText),
+                                                  CurrentSettings.SkipAutoGenerated AndAlso Not IsListedByAProject(file, projectFileText),
                                                   False,
-                                                  mainForm._cancellationTokenSource.Token,
+                                                  mainForm.Session.CancellationTokenSource.Token,
                                                   peerTrees:=If(groupLooseFiles, looseTreesOf(file), Nothing)).ConfigureAwait(True) Then
                         Exit For
                     End If
                 Next
                 SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=False)
-                If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                     Return New ZipConversionOutcome(False, "Conversion canceled, nothing was copied to the target folder.", serious:=False, targetFolder:=Nothing)
                 End If
             End If
 
-            Dim other As Integer = CopyRemainingFiles(sourceRoot, convertedRoot, mainForm.ConversionProblems, mainForm.Summary)
+            Dim other As Integer = CopyRemainingFiles(sourceRoot, convertedRoot, mainForm.Session.ConversionProblems, mainForm.Session.Summary)
             ' a script that gives the files to csc is the project that the loose files never had
             If CurrentRewriters().IsEnabled(RewriterOptions.LooseFilesProject) Then
-                For Each projectPath As String In WriteProjectsForCscBuilds(sourceRoot, convertedRoot, My.Settings.Framework)
-                    mainForm.Summary.GeneratedProjects.Add(System.IO.Path.GetRelativePath(convertedRoot, projectPath))
+                For Each projectPath As String In WriteProjectsForCscBuilds(sourceRoot, convertedRoot, CurrentSettings.Framework)
+                    mainForm.Session.Summary.GeneratedProjects.Add(System.IO.Path.GetRelativePath(convertedRoot, projectPath))
                 Next
             End If
             For Each notCompleted As String In failed
-                mainForm.ConversionProblems.Add(New ConversionProblem(System.IO.Path.Combine(sourceRoot, notCompleted), "This solution or project was not converted completely, see the other entries and the messages shown while it ran.", Array.Empty(Of String)))
+                mainForm.Session.ConversionProblems.Add(New ConversionProblem(System.IO.Path.Combine(sourceRoot, notCompleted), "This solution or project was not converted completely, see the other entries and the messages shown while it ran.", Array.Empty(Of String)))
             Next
             If failed.Count > 0 Then
                 ' what could be converted waits: the report offers to copy it anyway, and the target folder is as it was until then
@@ -383,37 +380,37 @@ Public Module ZipConversionUtilities
             Dim total As Integer = Await CopyToTargetAsync(mainForm, convertedRoot, targetFolder, clearTarget).ConfigureAwait(True)
             Dim resultFiles As String() = Directory.GetFiles(convertedRoot, "*", SearchOption.AllDirectories)
             ' a .vb file that was in the source already is copied, it is not a converted C# file, the same goes for a .vbproj
-            Dim vbFiles As Integer = mainForm.Summary.FilesConverted
+            Dim vbFiles As Integer = mainForm.Session.Summary.FilesConverted
             ' a file the conversion says it wrote that is not in the result is told, not left as a count that does not add up
-            Dim notInResult As List(Of String) = mainForm.Summary.ConvertedFiles.
+            Dim notInResult As List(Of String) = mainForm.Session.Summary.ConvertedFiles.
                 Where(Function(source As String) source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) AndAlso
                                                  Not File.Exists(System.IO.Path.ChangeExtension(System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, source)), ".vb"))).
                 OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
             If notInResult.Count > 0 Then
-                mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{notInResult.Count} converted {If(notInResult.Count = 1, "file is", "files are")} not in the result where expected:", notInResult))
+                mainForm.Session.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{notInResult.Count} converted {If(notInResult.Count = 1, "file is", "files are")} not in the result where expected:", notInResult))
             End If
-            Dim outsideTree As List(Of String) = mainForm.Summary.ConvertedFiles.Where(Function(source As String) Not source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) AndAlso Not IsGeneratedPath(source)).OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
+            Dim outsideTree As List(Of String) = mainForm.Session.Summary.ConvertedFiles.Where(Function(source As String) Not source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) AndAlso Not IsGeneratedPath(source)).OrderBy(Function(source As String) source, StringComparer.OrdinalIgnoreCase).ToList()
             If outsideTree.Count > 0 Then
-                mainForm.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{outsideTree.Count} converted {If(outsideTree.Count = 1, "file is", "files are")} outside the source folder:", outsideTree))
+                mainForm.Session.ConversionProblems.Add(New ConversionProblem(sourceRoot, $"{outsideTree.Count} converted {If(outsideTree.Count = 1, "file is", "files are")} outside the source folder:", outsideTree))
             End If
-            Dim vbProjects As Integer = mainForm.Summary.Projects.Count
+            Dim vbProjects As Integer = mainForm.Session.Summary.Projects.Count
             Dim solutionFiles As Integer = resultFiles.Count(Function(f As String) System.IO.Path.GetExtension(f).Equals(".sln", StringComparison.OrdinalIgnoreCase) OrElse System.IO.Path.GetExtension(f).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
-            Dim madeProjects As Integer = mainForm.Summary.GeneratedProjects.Count
+            Dim madeProjects As Integer = mainForm.Session.Summary.GeneratedProjects.Count
             Dim madeNote As String = If(madeProjects > 0, $", with {madeProjects:N0} project {If(madeProjects = 1, "file", "files")} made for the C# files", "")
             Dim message As String = $"{total:N0} files are in {targetFolder}: {vbFiles:N0} C# files were converted to Visual Basic, in {vbProjects:N0} {If(vbProjects = 1, "project", "projects")} ({solutionFiles:N0} {If(solutionFiles = 1, "solution", "solutions")}), and {total - vbFiles - vbProjects - solutionFiles - madeProjects:N0} other files were copied as they are{madeNote}."
-            Return New ZipConversionOutcome(mainForm.ConversionProblems.Count = 0, message, serious:=False, targetFolder:=targetFolder)
+            Return New ZipConversionOutcome(mainForm.Session.ConversionProblems.Count = 0, message, serious:=False, targetFolder:=targetFolder)
         Catch ex As InvalidDataException
             Return New ZipConversionOutcome(False, $"{displayName} is not a valid zip file.", serious:=True, targetFolder:=Nothing)
         Catch ex As IOException
-            mainForm.ConversionProblems.Add(New ConversionProblem(zipPath, "The conversion stopped:", DescribeException(ex)))
+            mainForm.Session.ConversionProblems.Add(New ConversionProblem(zipPath, "The conversion stopped:", DescribeException(ex)))
             Return New ZipConversionOutcome(False, $"The zip file could not be converted: {ex.Message}", serious:=True, targetFolder:=Nothing)
         Finally
             If Not keepStage Then
                 DeleteStage(stage)
             End If
-            mainForm.ProgressPathRoot = Nothing
-            mainForm.ProgressTitleBase = Nothing
-            mainForm.StatusStripCurrentFileName.Text = ""
+            mainForm.Session.ProgressPathRoot = Nothing
+            mainForm.Session.ProgressTitleBase = Nothing
+            mainForm.StatusText = ""
         End Try
     End Function
 

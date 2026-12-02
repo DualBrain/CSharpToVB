@@ -10,30 +10,18 @@ Imports Microsoft.CodeAnalysis
 Imports Microsoft.VisualBasic.FileIO
 
 Partial Public Class Form1
+    Implements IConversionHost
     Private Shared _loading As Boolean = True
-    Friend _cancellationTokenSource As New CancellationTokenSource
     Friend _doNotFailOnError As Boolean
     ''' <summary>The files of the conversion of many files that have a problem, for the report at its end.</summary>
-    Friend ReadOnly ConversionProblems As New List(Of ConversionProblem)
     ''' <summary>The TODO comments the converter left in the converted files: what is left to do by hand.</summary>
-    Friend ReadOnly WorkList As New List(Of ConversionProblem)
     ''' <summary>The number of files the conversion of many files left alone: on the ignore list, empty, or skipped by the converter (auto-generated).</summary>
-    Friend SkippedCount As Integer
     ''' <summary>What the conversion of many files did, for the summary of the report.</summary>
-    Friend ReadOnly Summary As New ConversionSummary
     ''' <summary>The folder the paths of the report are shown relative to.</summary>
-    Friend ReportRoot As String
     ''' <summary>The framework picked for the projects that target several, kept for the rest of the conversion.</summary>
-    Friend FrameworkChoice As String
     ''' <summary>When set, the paths in the progress panel are shown relative to it (the zip conversion works in a temporary folder).</summary>
-    Friend ProgressPathRoot As String
     ' the title of the progress panel while a zip is converted, and where it is in its projects
-    Friend ProgressTitleBase As String
-    Friend ProgressProjectNumber As Integer
-    Friend ProgressProjectCount As Integer
     Friend _inColorize As Boolean
-    Friend _requestToConvert As ConvertRequest
-    Friend _resultOfConversion As ConversionResult
     Public Const ProjectGitHubUrl As String = "https://github.com/dualbrain/CSharpToVB/"
     Public CurrentThemeDictionary As Dictionary(Of String, ColorDescriptor)
 
@@ -296,6 +284,7 @@ Partial Public Class Form1
     End Function
 
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles Me.Load
+        UiThread.Initialize()
         Dim placementRestored As Boolean = Me.RestoreWindowPlacement()
 #If DEBUG Then
         Me.AddShowSplashMenuItem()
@@ -662,13 +651,13 @@ Partial Public Class Form1
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
             Me.ProgressPanel1.Title = "Converting folder"
 
-            If Await ProcessFilesAsync(Me,
-                                       sourceFolderName,
-                                       solutionSavePath,
-                                       sourceLanguageExtension:="cs",
-                                       stats,
-                                       cancelToken:=_cancellationTokenSource.Token
-                                      ).ConfigureAwait(True) Then
+            If Await Task.Run(Function() ProcessFilesAsync(Me,
+                                                           sourceFolderName,
+                                                           solutionSavePath,
+                                                           sourceLanguageExtension:="cs",
+                                                           stats,
+                                                           cancelToken:=_cancellationTokenSource.Token
+                                                          )).ConfigureAwait(True) Then
                 stats._elapsedTimer.Stop()
                 If _cancellationTokenSource.Token.IsCancellationRequested Then
                     prompt = $"Conversion canceled, {stats.FilesProcessed} files completed successfully."
@@ -815,7 +804,7 @@ Partial Public Class Form1
             Dim stats As New ProcessingStats(lastFileNameWithPath)
             SetButtonStopCursorAndCancelToken(Me, stopButtonVisible:=True)
             Me.ProgressPanel1.Title = "Converting folder"
-            If Await ProcessFilesAsync(Me, folderName, targetSavePath, "cs", stats, _cancellationTokenSource.Token).ConfigureAwait(True) Then
+            If Await Task.Run(Function() ProcessFilesAsync(Me, folderName, targetSavePath, "cs", stats, _cancellationTokenSource.Token)).ConfigureAwait(True) Then
                 ThemedMsgBox($"Conversion completed.",
                        MsgBoxStyle.OkOnly Or MsgBoxStyle.Information Or MsgBoxStyle.MsgBoxSetForeground)
             End If
@@ -874,7 +863,7 @@ Partial Public Class Form1
         If target Is Nothing Then
             Exit Function
         End If
-        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, zipPath, target.Value.TargetFolder, target.Value.ClearTarget).ConfigureAwait(True)
+        Dim outcome As ZipConversionOutcome = Await Task.Run(Function() ConvertZipAsync(Me, zipPath, target.Value.TargetFolder, target.Value.ClearTarget)).ConfigureAwait(True)
         Await Me.ShowZipOutcomeAsync(outcome, target.Value.TargetFolder)
     End Function
 
@@ -1003,7 +992,7 @@ Partial Public Class Form1
             DeleteStage(stage)
             Exit Function
         End If
-        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, zipPath, target.Value.TargetFolder, target.Value.ClearTarget, downloadedFrom:=location.Link).ConfigureAwait(True)
+        Dim outcome As ZipConversionOutcome = Await Task.Run(Function() ConvertZipAsync(Me, zipPath, target.Value.TargetFolder, target.Value.ClearTarget, downloadedFrom:=location.Link)).ConfigureAwait(True)
         DeleteStage(stage)
         Await Me.ShowZipOutcomeAsync(outcome, target.Value.TargetFolder).ConfigureAwait(True)
     End Function
@@ -1060,9 +1049,9 @@ Partial Public Class Form1
             DeleteStage(stage)
             Exit Function
         End If
-        Dim outcome As ZipConversionOutcome = Await ConvertZipAsync(Me, downloadFolder, target.Value.TargetFolder, target.Value.ClearTarget,
+        Dim outcome As ZipConversionOutcome = Await Task.Run(Function() ConvertZipAsync(Me, downloadFolder, target.Value.TargetFolder, target.Value.ClearTarget,
                                                                     preparedStage:=stage, preparedRoot:=downloadFolder, sourceName:=location.DisplayName,
-                                                                    downloadedFrom:=location.Link, downloadedFileCount:=result.FileCount).ConfigureAwait(True)
+                                                                    downloadedFrom:=location.Link, downloadedFileCount:=result.FileCount)).ConfigureAwait(True)
         Await Me.ShowZipOutcomeAsync(outcome, target.Value.TargetFolder).ConfigureAwait(True)
     End Function
 

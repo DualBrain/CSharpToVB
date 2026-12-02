@@ -130,16 +130,16 @@ Friend Module ConversionReport
     ''' <summary>
     ''' A path as the progress panel shows it: relative to the folder of a zip's contents, otherwise as it is.
     ''' </summary>
-    Friend Function ProgressPath(mainForm As Form1, path As String) As String
-        If Not String.IsNullOrEmpty(mainForm.ProgressPathRoot) AndAlso path.StartsWith(mainForm.ProgressPathRoot, StringComparison.OrdinalIgnoreCase) Then
-            Return System.IO.Path.GetRelativePath(mainForm.ProgressPathRoot, path)
+    Friend Function ProgressPath(mainForm As IConversionHost, path As String) As String
+        If Not String.IsNullOrEmpty(mainForm.Session.ProgressPathRoot) AndAlso path.StartsWith(mainForm.Session.ProgressPathRoot, StringComparison.OrdinalIgnoreCase) Then
+            Return System.IO.Path.GetRelativePath(mainForm.Session.ProgressPathRoot, path)
         End If
         Return path
     End Function
 
-    Private Function RelativePath(mainForm As Form1, path As String) As String
-        If Not String.IsNullOrEmpty(mainForm.ReportRoot) AndAlso path.StartsWith(mainForm.ReportRoot, StringComparison.OrdinalIgnoreCase) Then
-            Return System.IO.Path.GetRelativePath(mainForm.ReportRoot, path)
+    Private Function RelativePath(mainForm As IConversionHost, path As String) As String
+        If Not String.IsNullOrEmpty(mainForm.Session.ReportRoot) AndAlso path.StartsWith(mainForm.Session.ReportRoot, StringComparison.OrdinalIgnoreCase) Then
+            Return System.IO.Path.GetRelativePath(mainForm.Session.ReportRoot, path)
         End If
         Return path
     End Function
@@ -148,12 +148,12 @@ Friend Module ConversionReport
     ''' The text of the report, in Markdown so that it can be pasted into an issue or a document: what to do next, what
     ''' was done, what was not converted, the errors and the work list by kind, then the details of each file.
     ''' </summary>
-    Friend Function BuildReport(mainForm As Form1, headline As String, Optional actions As ReportActions = Nothing) As String
+    Friend Function BuildReport(mainForm As IConversionHost, headline As String, Optional actions As ReportActions = Nothing) As String
         Dim builder As New StringBuilder
         builder.AppendLine("# C# to Visual Basic conversion")
         builder.AppendLine()
-        If mainForm.Summary.DownloadedFrom IsNot Nothing Then
-            builder.AppendLine(mainForm.Summary.DownloadedFrom)
+        If mainForm.Session.Summary.DownloadedFrom IsNot Nothing Then
+            builder.AppendLine(mainForm.Session.Summary.DownloadedFrom)
             builder.AppendLine()
         End If
         builder.AppendLine(headline)
@@ -183,12 +183,12 @@ Friend Module ConversionReport
         Return text.Replace("|", "\|", StringComparison.Ordinal).Replace(vbCr, " ", StringComparison.Ordinal).Replace(vbLf, " ", StringComparison.Ordinal)
     End Function
 
-    Private Function WorkPlaceCount(mainForm As Form1) As Integer
-        Return mainForm.WorkList.Sum(Function(entry As ConversionProblem) entry.Details.Count)
+    Private Function WorkPlaceCount(mainForm As IConversionHost) As Integer
+        Return mainForm.Session.WorkList.Sum(Function(entry As ConversionProblem) entry.Details.Count)
     End Function
 
-    Private Function BranchPlaceCount(mainForm As Form1) As Integer
-        Return mainForm.WorkList.Sum(Function(entry As ConversionProblem) entry.Details.Where(Function(item As String) item.Contains(UnconvertedBranchMarker, StringComparison.Ordinal)).Count())
+    Private Function BranchPlaceCount(mainForm As IConversionHost) As Integer
+        Return mainForm.Session.WorkList.Sum(Function(entry As ConversionProblem) entry.Details.Where(Function(item As String) item.Contains(UnconvertedBranchMarker, StringComparison.Ordinal)).Count())
     End Function
 
     ''' <summary>
@@ -223,12 +223,12 @@ Friend Module ConversionReport
         Return If(text.Length > 90, text.Substring(0, 90) & "...", text)
     End Function
 
-    Private Sub AppendNextSteps(builder As StringBuilder, mainForm As Form1, headline As String, actions As ReportActions)
+    Private Sub AppendNextSteps(builder As StringBuilder, mainForm As IConversionHost, headline As String, actions As ReportActions)
         Dim steps As New List(Of String)
-        Dim problems As List(Of ConversionProblem) = mainForm.ConversionProblems
+        Dim problems As List(Of ConversionProblem) = mainForm.Session.ConversionProblems
         Dim notConverted As Integer = problems.Where(Function(p As ConversionProblem) p.Summary.StartsWith("Not converted", StringComparison.Ordinal)).Count()
         Dim compileFiles As Integer = problems.Where(Function(p As ConversionProblem) p.Summary.StartsWith("Converted, but", StringComparison.Ordinal)).Count()
-        Dim compileErrors As Integer = mainForm.Summary.CompileErrors.Values.Sum(Function(kind As CompileErrorKind) kind.Count)
+        Dim compileErrors As Integer = mainForm.Session.Summary.CompileErrors.Values.Sum(Function(kind As CompileErrorKind) kind.Count)
         Dim places As Integer = WorkPlaceCount(mainForm)
         Dim branches As Integer = BranchPlaceCount(mainForm)
         Dim severity As ReportSeverity = If(actions Is Nothing, ReportSeverity.Success, actions.Severity)
@@ -258,8 +258,8 @@ Friend Module ConversionReport
             Dim branchText As String = If(branches > 0, $", {branches:N0} of them {If(branches = 1, "an #if branch that is", "#if branches that are")} still C#", "")
             steps.Add($"**Go through the work list:** {places:N0} {Plural(places, "place", "places")} where the converter left a TODO{branchText}.")
         End If
-        If mainForm.SkippedCount > 0 Then
-            steps.Add($"**Check the skipped files:** {mainForm.SkippedCount:N0} {Plural(mainForm.SkippedCount, "file was", "files were")} left alone (on the ignore list, empty, or generated code). Convert {Plural(mainForm.SkippedCount, "it", "them")} by hand if that matters.")
+        If mainForm.Session.SkippedCount > 0 Then
+            steps.Add($"**Check the skipped files:** {mainForm.Session.SkippedCount:N0} {Plural(mainForm.Session.SkippedCount, "file was", "files were")} left alone (on the ignore list, empty, or generated code). Convert {Plural(mainForm.Session.SkippedCount, "it", "them")} by hand if that matters.")
         End If
         builder.AppendLine()
         builder.AppendLine("## Next steps")
@@ -269,8 +269,8 @@ Friend Module ConversionReport
         Next
     End Sub
 
-    Private Sub AppendTotals(builder As StringBuilder, mainForm As Form1, actions As ReportActions)
-        Dim summary As ConversionSummary = mainForm.Summary
+    Private Sub AppendTotals(builder As StringBuilder, mainForm As IConversionHost, actions As ReportActions)
+        Dim summary As ConversionSummary = mainForm.Session.Summary
         builder.AppendLine()
         builder.AppendLine("## Summary")
         builder.AppendLine()
@@ -296,8 +296,8 @@ Friend Module ConversionReport
         If summary.BuildOutputSkipped > 0 Then
             builder.AppendLine($"- **Left out:** {summary.BuildOutputSkipped:N0} {Plural(summary.BuildOutputSkipped, "file", "files")} in `bin` and `obj` folders (build output) and in folders that start with a dot, such as `.git` and `.vscode` (settings of tools)")
         End If
-        If mainForm.SkippedCount > 0 Then
-            builder.AppendLine($"- **Skipped:** {mainForm.SkippedCount:N0} {Plural(mainForm.SkippedCount, "file", "files")} (on the ignore list, empty, or generated code that is left alone)")
+        If mainForm.Session.SkippedCount > 0 Then
+            builder.AppendLine($"- **Skipped:** {mainForm.Session.SkippedCount:N0} {Plural(mainForm.Session.SkippedCount, "file", "files")} (on the ignore list, empty, or generated code that is left alone)")
         End If
         If summary.MultiPassFiles > 0 Then
             builder.AppendLine($"- **Converted more than once:** {summary.MultiPassFiles:N0} {Plural(summary.MultiPassFiles, "file", "files")}, to cover every `#if` branch of the frameworks of the project")
@@ -315,12 +315,12 @@ Friend Module ConversionReport
         Dim clearedText As String = If(summary.TargetCleared, " What was in the target folder before was moved to the Recycle Bin.", "")
         builder.AppendLine($"- **Your C# files** were not changed.{clearedText}")
         If summary.Projects.Count = 0 Then
-            builder.AppendLine($"- **Framework symbol** for the `#if` directives: `{My.Settings.Framework}`")
+            builder.AppendLine($"- **Framework symbol** for the `#if` directives: `{CurrentSettings.Framework}`")
         End If
     End Sub
 
-    Private Sub AppendFrameworks(builder As StringBuilder, mainForm As Form1)
-        If mainForm.Summary.Projects.Count = 0 Then
+    Private Sub AppendFrameworks(builder As StringBuilder, mainForm As IConversionHost)
+        If mainForm.Session.Summary.Projects.Count = 0 Then
             Return
         End If
         builder.AppendLine()
@@ -330,15 +330,15 @@ Friend Module ConversionReport
         builder.AppendLine()
         builder.AppendLine("| Project | Converted as | Chosen because | Other frameworks | Project file target |")
         builder.AppendLine("|---|---|---|---|---|")
-        For Each project As ProjectNote In mainForm.Summary.Projects
+        For Each project As ProjectNote In mainForm.Session.Summary.Projects
             builder.AppendLine($"| {Cell(project.Name)} | `{Cell(project.Framework)}` | {Cell(project.Choice)} | {Cell(If(project.Others.Count = 0, "none", String.Join(", ", project.Others)))} | {Cell(If(project.UpgradedTo, "as it was"))} |")
         Next
     End Sub
 
-    Private Sub AppendNotConverted(builder As StringBuilder, mainForm As Form1)
-        Dim summary As ConversionSummary = mainForm.Summary
+    Private Sub AppendNotConverted(builder As StringBuilder, mainForm As IConversionHost)
+        Dim summary As ConversionSummary = mainForm.Session.Summary
         Dim branches As Integer = BranchPlaceCount(mainForm)
-        Dim branchFiles As Integer = mainForm.WorkList.Where(Function(entry As ConversionProblem) entry.Details.Any(Function(item As String) item.Contains(UnconvertedBranchMarker, StringComparison.Ordinal))).Count()
+        Dim branchFiles As Integer = mainForm.Session.WorkList.Where(Function(entry As ConversionProblem) entry.Details.Any(Function(item As String) item.Contains(UnconvertedBranchMarker, StringComparison.Ordinal))).Count()
         Dim copiedTotal As Integer = summary.CopiedAsIs.Values.Sum()
         If branches = 0 AndAlso copiedTotal = 0 Then
             Return
@@ -360,8 +360,8 @@ Friend Module ConversionReport
         End If
     End Sub
 
-    Private Sub AppendCompileErrorKinds(builder As StringBuilder, mainForm As Form1)
-        Dim kinds As List(Of CompileErrorKind) = mainForm.Summary.CompileErrors.Values.OrderByDescending(Function(kind As CompileErrorKind) kind.Count).ThenBy(Function(kind As CompileErrorKind) kind.Id, StringComparer.Ordinal).ToList()
+    Private Sub AppendCompileErrorKinds(builder As StringBuilder, mainForm As IConversionHost)
+        Dim kinds As List(Of CompileErrorKind) = mainForm.Session.Summary.CompileErrors.Values.OrderByDescending(Function(kind As CompileErrorKind) kind.Count).ThenBy(Function(kind As CompileErrorKind) kind.Id, StringComparer.Ordinal).ToList()
         If kinds.Count = 0 Then
             Return
         End If
@@ -381,13 +381,13 @@ Friend Module ConversionReport
         End If
     End Sub
 
-    Private Sub AppendWorkKinds(builder As StringBuilder, mainForm As Form1)
-        If mainForm.WorkList.Count = 0 Then
+    Private Sub AppendWorkKinds(builder As StringBuilder, mainForm As IConversionHost)
+        If mainForm.Session.WorkList.Count = 0 Then
             Return
         End If
         Dim counts As New Dictionary(Of String, Integer)
         Dim files As New Dictionary(Of String, HashSet(Of String))
-        For Each entry As ConversionProblem In mainForm.WorkList
+        For Each entry As ConversionProblem In mainForm.Session.WorkList
             For Each item As String In entry.Details
                 Dim kind As String = WorkItemKind(item)
                 counts(kind) = If(counts.ContainsKey(kind), counts(kind), 0) + 1
@@ -411,47 +411,47 @@ Friend Module ConversionReport
         End If
     End Sub
 
-    Private Sub AppendProblemDetails(builder As StringBuilder, mainForm As Form1)
-        If mainForm.ConversionProblems.Count = 0 Then
+    Private Sub AppendProblemDetails(builder As StringBuilder, mainForm As IConversionHost)
+        If mainForm.Session.ConversionProblems.Count = 0 Then
             Return
         End If
         builder.AppendLine()
         builder.AppendLine("## Files with problems")
         builder.AppendLine()
-        builder.AppendLine($"{mainForm.ConversionProblems.Count:N0} {Plural(mainForm.ConversionProblems.Count, "file has a problem", "files have problems")}.")
-        For Each entry As IndexClass(Of ConversionProblem) In mainForm.ConversionProblems.WithIndex
+        builder.AppendLine($"{mainForm.Session.ConversionProblems.Count:N0} {Plural(mainForm.Session.ConversionProblems.Count, "file has a problem", "files have problems")}.")
+        For Each entry As IndexClass(Of ConversionProblem) In mainForm.Session.ConversionProblems.WithIndex
             AppendEntry(builder, mainForm, $"{entry.Index + 1}.", entry.Value)
         Next
     End Sub
 
-    Private Sub AppendWorkListDetails(builder As StringBuilder, mainForm As Form1)
-        If mainForm.WorkList.Count = 0 Then
+    Private Sub AppendWorkListDetails(builder As StringBuilder, mainForm As IConversionHost)
+        If mainForm.Session.WorkList.Count = 0 Then
             Return
         End If
         Dim places As Integer = WorkPlaceCount(mainForm)
         builder.AppendLine()
         builder.AppendLine("## Work list")
         builder.AppendLine()
-        builder.AppendLine($"{places:N0} {Plural(places, "place", "places")} in {mainForm.WorkList.Count:N0} {Plural(mainForm.WorkList.Count, "file", "files")} where the converter left a TODO. The line numbers are those of the Visual Basic file.")
-        For Each entry As IndexClass(Of ConversionProblem) In mainForm.WorkList.WithIndex
+        builder.AppendLine($"{places:N0} {Plural(places, "place", "places")} in {mainForm.Session.WorkList.Count:N0} {Plural(mainForm.Session.WorkList.Count, "file", "files")} where the converter left a TODO. The line numbers are those of the Visual Basic file.")
+        For Each entry As IndexClass(Of ConversionProblem) In mainForm.Session.WorkList.WithIndex
             AppendEntry(builder, mainForm, $"W{entry.Index + 1}.", entry.Value)
         Next
     End Sub
 
-    Private Sub AppendAuthorTodos(builder As StringBuilder, mainForm As Form1)
-        If mainForm.Summary.AuthorTodos.Count = 0 Then
+    Private Sub AppendAuthorTodos(builder As StringBuilder, mainForm As IConversionHost)
+        If mainForm.Session.Summary.AuthorTodos.Count = 0 Then
             Return
         End If
         builder.AppendLine()
         builder.AppendLine("## TODO comments from your code")
         builder.AppendLine()
         builder.AppendLine("These are in the C# and were carried over as comments. The line numbers are those of the Visual Basic file.")
-        For Each entry As IndexClass(Of ConversionProblem) In mainForm.Summary.AuthorTodos.WithIndex
+        For Each entry As IndexClass(Of ConversionProblem) In mainForm.Session.Summary.AuthorTodos.WithIndex
             AppendEntry(builder, mainForm, $"T{entry.Index + 1}.", entry.Value)
         Next
     End Sub
 
-    Private Sub AppendEntry(builder As StringBuilder, mainForm As Form1, number As String, entry As ConversionProblem)
+    Private Sub AppendEntry(builder As StringBuilder, mainForm As IConversionHost, number As String, entry As ConversionProblem)
         builder.AppendLine()
         builder.AppendLine($"### {number} `{RelativePath(mainForm, entry.Path)}`")
         builder.AppendLine()
@@ -477,7 +477,7 @@ Friend Module ConversionReport
             Dim stopped As Boolean = headline.StartsWith("Conversion stopped", StringComparison.OrdinalIgnoreCase)
             Dim canceled As Boolean = headline.StartsWith("Conversion canceled", StringComparison.OrdinalIgnoreCase)
             actions = New ReportActions With {
-                .Severity = If(failed OrElse stopped, ReportSeverity.Serious, If(canceled OrElse mainForm.ConversionProblems.Count > 0, ReportSeverity.Warning, ReportSeverity.Success)),
+                .Severity = If(failed OrElse stopped, ReportSeverity.Serious, If(canceled OrElse mainForm.Session.ConversionProblems.Count > 0, ReportSeverity.Warning, ReportSeverity.Success)),
                 .TargetFolder = If(Not String.IsNullOrEmpty(targetFolder) AndAlso Directory.Exists(targetFolder) AndAlso Not stopped AndAlso Not canceled, targetFolder, Nothing)}
         End If
         Using dialog As New ReportDialog("Convert C# to Visual Basic", BuildReport(mainForm, headline, actions), actions)
@@ -494,7 +494,7 @@ Friend Module TargetFolderLauncher
 
     ''' <summary>What the converted folder is opened with, as the preferences say: File Explorer, Visual Studio, Visual Studio Code or a terminal.</summary>
     Friend Function OpenTargetName() As String
-        Select Case My.Settings.OpenTargetWith
+        Select Case CurrentSettings.OpenTargetWith
             Case "VisualStudio"
                 Return "Visual Studio"
             Case "VSCode"
@@ -512,7 +512,7 @@ Friend Module TargetFolderLauncher
     ''' </summary>
     Friend Sub OpenTargetFolder(folder As String)
         Dim started As Boolean = True
-        Select Case My.Settings.OpenTargetWith
+        Select Case CurrentSettings.OpenTargetWith
             Case "VisualStudio"
                 started = LaunchVisualStudio(folder)
             Case "VSCode"
@@ -522,7 +522,7 @@ Friend Module TargetFolderLauncher
         End Select
         If Not started Then
             ThemedMsgBox($"{OpenTargetName()} could not be started, the folder is shown in File Explorer instead. The choice is in the Preferences.", MsgBoxStyle.Information, "Open the converted folder")
-        ElseIf My.Settings.OpenTargetWith = "VisualStudio" OrElse My.Settings.OpenTargetWith = "VSCode" OrElse My.Settings.OpenTargetWith = "Terminal" Then
+        ElseIf CurrentSettings.OpenTargetWith = "VisualStudio" OrElse CurrentSettings.OpenTargetWith = "VSCode" OrElse CurrentSettings.OpenTargetWith = "Terminal" Then
             Return
         End If
         Process.Start("explorer.exe", $"/root,{folder}")
@@ -642,7 +642,7 @@ End Module
 ''' <summary>
 ''' How serious the result of a conversion is, for the icon at the bottom of the report.
 ''' </summary>
-Friend Enum ReportSeverity
+Public Enum ReportSeverity
     ''' <summary>Everything was converted, what is left is the work list.</summary>
     Success
     ''' <summary>Something has a problem, the result was still copied.</summary>
@@ -654,7 +654,7 @@ End Enum
 ''' <summary>
 ''' The choices that come with a report: what it offers (set before it is shown) and what was chosen (set when it is closed).
 ''' </summary>
-Friend NotInheritable Class ReportActions
+Public NotInheritable Class ReportActions
 
     ''' <summary>The icon of the report.</summary>
     Friend Property Severity As ReportSeverity
@@ -770,7 +770,7 @@ Friend NotInheritable Class ReportDialog
             End If
             If Not String.IsNullOrEmpty(actions.TargetFolder) Then
                 _openFolder = New CheckBox With {.Text = $"Open the target folder in {OpenTargetName()}", .AutoSize = True, .Margin = New Padding(0)}
-                If My.Settings.OpenTargetWith = "VisualStudio" Then
+                If CurrentSettings.OpenTargetWith = "VisualStudio" Then
                     ' Visual Studio opens a solution or a project, so it is only offered when the result has one (what is still to be copied is not there yet)
                     _openFolder.Text = "Open the converted project in Visual Studio"
                     _openUnavailable = Not actions.CanExportAnyway AndAlso FindVisualStudioTarget(actions.TargetFolder) Is Nothing
@@ -977,7 +977,7 @@ Friend NotInheritable Class ConversionSummary
         Dim others As List(Of String) = all.Where(Function(f As String) Not f.Equals(framework, StringComparison.OrdinalIgnoreCase)).ToList()
         Dim choice As String = "the only framework"
         If others.Count > 0 Then
-            If My.Settings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
+            If CurrentSettings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
                 choice = "chosen by you"
             ElseIf framework.Equals(PreferredFramework(all), StringComparison.OrdinalIgnoreCase) AndAlso framework.StartsWith("net", StringComparison.OrdinalIgnoreCase) AndAlso Not framework.StartsWith("netstandard", StringComparison.OrdinalIgnoreCase) AndAlso Not framework.StartsWith("netcoreapp", StringComparison.OrdinalIgnoreCase) AndAlso framework.Contains("."c) Then
                 choice = "the newest .NET it targets"
@@ -986,7 +986,7 @@ Friend NotInheritable Class ConversionSummary
             End If
         End If
         Dim upgraded As String = Nothing
-        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+        If CurrentSettings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse CurrentSettings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
             Dim before As String = String.Join(";", all)
             Dim after As String = UpgradeFrameworksPerSettings(before)
             If Not String.IsNullOrWhiteSpace(projectFile) AndAlso IO.File.Exists(projectFile) Then

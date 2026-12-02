@@ -40,7 +40,7 @@ Public Module ProcessProjectUtilities
     ''' </summary>
     ''' <param name="projectFile">The project, so that the question says what it is about.</param>
     <Extension>
-    Friend Function GetFrameworks(mainForm As Form1, targetFrameworks As List(Of String), Optional projectFile As String = Nothing) As List(Of String)
+    Friend Function GetFrameworks(mainForm As IConversionHost, targetFrameworks As List(Of String), Optional projectFile As String = Nothing) As List(Of String)
         ' The analyzer can report an empty entry (the outer build of a multi-targeted project); it can't be chosen.
         ' The order is the one of the project file, the author's.
         targetFrameworks = targetFrameworks.Where(Function(f As String) Not String.IsNullOrWhiteSpace(f)).Distinct().ToList()
@@ -50,11 +50,11 @@ Public Module ProcessProjectUtilities
             Case 1
                 Return New List(Of String)({targetFrameworks(0)})
             Case Else
-                If Not My.Settings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
+                If Not CurrentSettings.FrameworkSelection.Equals("Manual", StringComparison.OrdinalIgnoreCase) Then
                     ' automatic: the newest .NET it targets is the primary, or the first one listed when it has none
                     Return New List(Of String)({PreferredFramework(targetFrameworks)})
                 End If
-                Dim remembered As String = targetFrameworks.FirstOrDefault(Function(f As String) f.Equals(mainForm.FrameworkChoice, StringComparison.OrdinalIgnoreCase))
+                Dim remembered As String = targetFrameworks.FirstOrDefault(Function(f As String) f.Equals(mainForm.Session.FrameworkChoice, StringComparison.OrdinalIgnoreCase))
                 If remembered IsNot Nothing Then
                     Return New List(Of String)({remembered})
                 End If
@@ -68,7 +68,7 @@ Public Module ProcessProjectUtilities
                     "Select the primary framework",
                     ordered)
                 If chosen IsNot Nothing Then
-                    mainForm.FrameworkChoice = chosen
+                    mainForm.Session.FrameworkChoice = chosen
                 End If
                 Return If(chosen Is Nothing, New List(Of String), New List(Of String)({chosen}))
         End Select
@@ -110,8 +110,7 @@ Public Module ProcessProjectUtilities
     ''' <param name="solutionRoot"></param>
     ''' <param name="cancelToken"></param>
     ''' <returns>Error String to be Displayed and list of products processed</returns>
-    Friend Async Function ProcessProjectAsync(mainForm As Form1, taskProjectAnalyzer As IProjectAnalyzer, solutionRoot As String, processedProjects As Integer, totalProjects As Integer, cancelToken As CancellationTokenSource) As Task(Of (ErrorPrompt As String, ProjectsToBeAdded As List(Of String)))
-        Application.DoEvents()
+    Friend Async Function ProcessProjectAsync(mainForm As IConversionHost, taskProjectAnalyzer As IProjectAnalyzer, solutionRoot As String, processedProjects As Integer, totalProjects As Integer, cancelToken As CancellationTokenSource) As Task(Of (ErrorPrompt As String, ProjectsToBeAdded As List(Of String)))
         mainForm.UpdateProgressLabels("Getting Analyzer Results")
         Dim taskResults As Task(Of IAnalyzerResults) = GetResultsAsync(CType(taskProjectAnalyzer, ProjectAnalyzer))
         While Not taskResults.IsCompleted
@@ -145,15 +144,14 @@ Public Module ProcessProjectUtilities
             For Each framework As IndexClass(Of String) In frameworkList.WithIndex
                 Dim currentProject As Project = workspace.CurrentSolution.Projects(0)
                 Dim statusPrefix As String = $"{processedProjects} of {totalProjects} projects, {framework.Value}"
-                If mainForm.ProgressTitleBase Is Nothing Then mainForm.StatusStripCurrentFileName.Text = statusPrefix
+                If mainForm.Session.ProgressTitleBase Is Nothing Then mainForm.StatusText = statusPrefix
                 If framework.IsFirst Then
-                    mainForm.Summary.AddProject(currentProject.Name, framework.Value, results.TargetFrameworks.ToList(), LegacyProjectTarget(currentProject.FilePath), currentProject.FilePath)
+                    mainForm.Session.Summary.AddProject(currentProject.Name, framework.Value, results.TargetFrameworks.ToList(), LegacyProjectTarget(currentProject.FilePath), currentProject.FilePath)
                 End If
-                If mainForm.ProgressTitleBase IsNot Nothing AndAlso framework.IsFirst Then
-                    mainForm.ProgressProjectNumber += 1
-                    mainForm.ProgressPanel1.Title = $"{mainForm.ProgressTitleBase}: project {Math.Min(mainForm.ProgressProjectNumber, mainForm.ProgressProjectCount)} of {mainForm.ProgressProjectCount}..."
+                If mainForm.Session.ProgressTitleBase IsNot Nothing AndAlso framework.IsFirst Then
+                    mainForm.Session.ProgressProjectNumber += 1
+                    mainForm.Progress.Title = $"{mainForm.Session.ProgressTitleBase}: project {Math.Min(mainForm.Session.ProgressProjectNumber, mainForm.Session.ProgressProjectCount)} of {mainForm.Session.ProgressProjectCount}..."
                 End If
-                Application.DoEvents()
                 Dim csReferences As MetadataReference() = CSharpMetaDataReferences(results(framework.Value).References, results(framework.Value).ProjectReferences).ToArray
                 Dim taskConvertOneProject As Task(Of Boolean) =
                         ProcessProjectCoreAsync(mainForm,
@@ -192,8 +190,8 @@ Public Module ProcessProjectUtilities
     ''' <param name="framework"></param>
     ''' <returns>False if failed</returns>
     ''' <param name="references"></param>
-    Friend Async Function ProcessProjectCoreAsync(mainForm As Form1, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String, Optional otherFrameworks As List(Of String) = Nothing, Optional analyzerPaths As IEnumerable(Of String) = Nothing) As Task(Of Boolean)
-        If mainForm._cancellationTokenSource.IsCancellationRequested Then
+    Friend Async Function ProcessProjectCoreAsync(mainForm As IConversionHost, currentProject As Project, solutionRoot As String, framework As String, references As MetadataReference(), statusPrefix As String, Optional otherFrameworks As List(Of String) = Nothing, Optional analyzerPaths As IEnumerable(Of String) = Nothing) As Task(Of Boolean)
+        If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
             Return False
         End If
         Dim filesProcessed As Integer = 0
@@ -232,7 +230,7 @@ Public Module ProcessProjectUtilities
         Dim generatedFiles As New List(Of (File As SourceGeneratorUtilities.GeneratedFile, Path As String))
         If projectDirectory IsNot Nothing AndAlso peerTrees.Count > 0 AndAlso analyzerPaths IsNot Nothing AndAlso CurrentRewriters().IsEnabled(RewriterOptions.SourceGenerators) Then
             Dim parseOptions As New Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(Microsoft.CodeAnalysis.CSharp.LanguageVersion.Latest, DocumentationMode.Parse, SourceCodeKind.Regular, csPreprocessorSymbols)
-            Dim generated As List(Of SourceGeneratorUtilities.GeneratedFile) = RunSourceGenerators(analyzerPaths, peerTrees, references, parseOptions, sourceRoot, mainForm._cancellationTokenSource.Token)
+            Dim generated As List(Of SourceGeneratorUtilities.GeneratedFile) = RunSourceGenerators(analyzerPaths, peerTrees, references, parseOptions, sourceRoot, mainForm.Session.CancellationTokenSource.Token)
             If generated.Count > 0 Then
                 Dim generatedFolder As String = Path.Combine(GeneratedRoot, Guid.NewGuid().ToString("N"), Path.GetFileNameWithoutExtension(currentProject.FilePath))
                 Directory.CreateDirectory(generatedFolder)
@@ -242,8 +240,8 @@ Public Module ProcessProjectUtilities
                     peerTrees.Add(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(generatedFile.Source, parseOptions, generatedPath))
                     generatedFiles.Add((generatedFile, generatedPath))
                     Dim already As Integer = 0
-                    mainForm.Summary.GeneratedByGenerator.TryGetValue(generatedFile.Generator, already)
-                    mainForm.Summary.GeneratedByGenerator(generatedFile.Generator) = already + 1
+                    mainForm.Session.Summary.GeneratedByGenerator.TryGetValue(generatedFile.Generator, already)
+                    mainForm.Session.Summary.GeneratedByGenerator(generatedFile.Generator) = already + 1
                 Next
             End If
         End If
@@ -255,23 +253,22 @@ Public Module ProcessProjectUtilities
         End If
 
         For Each currentDocument As Document In currentProject.Documents
-            If mainForm._cancellationTokenSource.IsCancellationRequested Then
+            If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                 Return False
             End If
             If isBuildOutput(currentDocument) Then
-                mainForm.Summary.BuildOutputSkipped += 1
+                mainForm.Session.Summary.BuildOutputSkipped += 1
                 Continue For
             End If
             If isOutsideSource(currentDocument) Then
-                mainForm.Summary.OutsideSkipped += 1
+                mainForm.Session.Summary.OutsideSkipped += 1
                 Continue For
             End If
             Dim targetFileWithPath As String = DestinationFilePath(currentDocument.FilePath, solutionRoot)
             filesProcessed += 1
-            If mainForm.ProgressTitleBase Is Nothing Then mainForm.StatusStripCurrentFileName.Text = $"{statusPrefix}, file {filesProcessed} of {totalFilesToProcess}: {currentDocument.Name}"
-            mainForm.ProgressPanel1.SetStatus(ProgressPath(mainForm, currentDocument.FilePath))
-            mainForm.ProgressPanel1.SetOverall(filesProcessed, totalFilesToProcess, $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} files...")
-            Application.DoEvents()
+            If mainForm.Session.ProgressTitleBase Is Nothing Then mainForm.StatusText = $"{statusPrefix}, file {filesProcessed} of {totalFilesToProcess}: {currentDocument.Name}"
+            mainForm.Progress.SetStatus(ProgressPath(mainForm, currentDocument.FilePath))
+            mainForm.Progress.SetOverall(filesProcessed, totalFilesToProcess, $"Processed {filesProcessed:N0} of {totalFilesToProcess:N0} files...")
             If Not Await ProcessFileAsync(mainForm,
                                           currentDocument.FilePath,
                                           targetFileWithPath,
@@ -281,15 +278,15 @@ Public Module ProcessProjectUtilities
                                           references,
                                           skipAutoGenerated:=False,
                                           isProjectConversion:=True,
-                                          cancelToken:=mainForm._cancellationTokenSource.Token,
+                                          cancelToken:=mainForm.Session.CancellationTokenSource.Token,
                                           alternateSymbolSets:=alternateSymbolSets,
                                           peerTrees:=peerTrees).ConfigureAwait(True) _
-                                                    OrElse mainForm._requestToConvert.CancelToken.IsCancellationRequested Then
+                                                    OrElse mainForm.Session.RequestToConvert.CancelToken.IsCancellationRequested Then
                 Return False
             End If
         Next
         For Each generatedFile As (File As SourceGeneratorUtilities.GeneratedFile, Path As String) In generatedFiles
-            If mainForm._cancellationTokenSource.IsCancellationRequested Then
+            If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                 Return False
             End If
             Dim generatedTarget As String = DestinationFilePath(Path.Combine(projectDirectory, "Generated", Path.GetFileName(generatedFile.Path)), solutionRoot)
@@ -302,10 +299,10 @@ Public Module ProcessProjectUtilities
                                           references,
                                           skipAutoGenerated:=False,
                                           isProjectConversion:=True,
-                                          cancelToken:=mainForm._cancellationTokenSource.Token,
+                                          cancelToken:=mainForm.Session.CancellationTokenSource.Token,
                                           alternateSymbolSets:=alternateSymbolSets,
                                           peerTrees:=peerTrees).ConfigureAwait(True) _
-                                                    OrElse mainForm._requestToConvert.CancelToken.IsCancellationRequested Then
+                                                    OrElse mainForm.Session.RequestToConvert.CancelToken.IsCancellationRequested Then
                 Return False
             End If
             ' what was generated for this framework is only for it: the other frameworks of the project do not have the types it uses
@@ -333,15 +330,16 @@ Public Module ProcessProjectUtilities
         File.WriteAllText(vbFile, $"#If {condition} Then{vbCrLf}{text}{vbCrLf}#End If{vbCrLf}", New System.Text.UTF8Encoding(True))
     End Sub
 
-    Friend Async Sub ProcessProjectOrSolutionAsync(mainForm As Form1, fileName As String)
-        mainForm._cancellationTokenSource = New CancellationTokenSource
+    Friend Async Sub ProcessProjectOrSolutionAsync(mainForm As IConversionHost, fileName As String)
+        mainForm.Session.CancellationTokenSource = New CancellationTokenSource
         Dim saveSolutionRoot As String = mainForm.GetSavePath(fileName, promptIfDirExists:=True).SolutionRoot
         If String.IsNullOrWhiteSpace(saveSolutionRoot) Then
             mainForm.UpdateProgress("")
             ThemedMsgBox($"Can't find {saveSolutionRoot}, exiting solution conversion")
             Exit Sub
         End If
-        Await ConvertProjectOrSolutionAsync(mainForm, fileName, saveSolutionRoot, quiet:=False).ConfigureAwait(True)
+        ' the conversion works on another thread, the window stays alive
+        Await Task.Run(Function() ConvertProjectOrSolutionAsync(mainForm, fileName, saveSolutionRoot, quiet:=False)).ConfigureAwait(True)
     End Sub
 
     ''' <summary>
@@ -352,40 +350,38 @@ Public Module ProcessProjectUtilities
     ''' True when several conversions are run one after the other: nothing is announced when it is done and Explorer isn't opened.
     ''' </param>
     ''' <returns>True when everything was converted.</returns>
-    Friend Async Function ConvertProjectOrSolutionAsync(mainForm As Form1, fileName As String, saveSolutionRoot As String, quiet As Boolean) As Task(Of Boolean)
+    Friend Async Function ConvertProjectOrSolutionAsync(mainForm As IConversionHost, fileName As String, saveSolutionRoot As String, quiet As Boolean) As Task(Of Boolean)
         Dim succeeded As Boolean = False
         If quiet Then
-            mainForm._cancellationTokenSource = New CancellationTokenSource
+            mainForm.Session.CancellationTokenSource = New CancellationTokenSource
         Else
-            mainForm.ConversionProblems.Clear()
-            mainForm.WorkList.Clear()
-            mainForm.SkippedCount = 0
-            mainForm.Summary.Reset()
-            mainForm.ReportRoot = Path.GetDirectoryName(fileName)
-            mainForm.ProgressPathRoot = Nothing
-            mainForm.FrameworkChoice = Nothing
+            mainForm.Session.ConversionProblems.Clear()
+            mainForm.Session.WorkList.Clear()
+            mainForm.Session.SkippedCount = 0
+            mainForm.Session.Summary.Reset()
+            mainForm.Session.ReportRoot = Path.GetDirectoryName(fileName)
+            mainForm.Session.ProgressPathRoot = Nothing
+            mainForm.Session.FrameworkChoice = Nothing
         End If
         SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
         If Not quiet Then
-            mainForm.ProgressPanel1.Title = "Converting project or solution"
+            mainForm.Progress.Title = "Converting project or solution"
         End If
-        mainForm.ErrorListListBox.Items.Clear()
-        mainForm.FileListListBox.Items.Clear()
-        mainForm.ConversionInput.Clear()
-        mainForm.ConversionOutput.Clear()
+        mainForm.ClearFileLists()
+        mainForm.ClearBuffers()
         mainForm.UpdateProgressLabels($"Getting Analyzer Manger for {ProgressPath(mainForm, fileName)}")
         ' Allow user to read
         If Not quiet Then
-            Await Task.Delay(5000, mainForm._cancellationTokenSource.Token).ConfigureAwait(True)
-            mainForm.Summary.RestartClock()
+            Await Task.Delay(5000, mainForm.Session.CancellationTokenSource.Token).ConfigureAwait(True)
+            mainForm.Session.Summary.RestartClock()
         End If
         Try
             Dim taskAnalyzerManager As Task(Of AnalyzerManager) = GetManagerAsync(fileName)
             While Not taskAnalyzerManager.IsCompleted
-                If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                     Exit Try
                 End If
-                Await Task.Delay(100, mainForm._cancellationTokenSource.Token).ConfigureAwait(True)
+                Await Task.Delay(100, mainForm.Session.CancellationTokenSource.Token).ConfigureAwait(True)
             End While
             ' awaited so that a failure, a project the solution lists that is not there, is the exception itself and not one wrapped in an AggregateException
             Dim solutionAnalyzerManager As AnalyzerManager = Await taskAnalyzerManager.ConfigureAwait(True)
@@ -393,10 +389,8 @@ Public Module ProcessProjectUtilities
 
             Dim prompt As String = "Conversion stopped."
             If IsSolutionFile(fileName) Then
-                mainForm.MenuFileLastSolution.Enabled = True
-                My.Settings.LastSolution = fileName
-                mainForm.MenuFileLastSolution.Text = $"Last Solution - {fileName}"
-                My.Settings.Save()
+                mainForm.ShowLastSolution(fileName)
+                CurrentSettings.RememberLastSolution(fileName)
                 Dim totalProjects As Integer = solutionAnalyzerManager.Projects.Count
                 Dim processedProjects As Integer = 0
                 Dim results As (resultsString As String, projectsToBeAdded As List(Of String)) = ("", New List(Of String))
@@ -408,20 +402,17 @@ Public Module ProcessProjectUtilities
                     End If
                     processedProjects += 1
 
-                    mainForm.MenuFileLastProject.Text = $"Last Project - {projectFile}"
-                    mainForm.MenuFileLastProject.Enabled = True
-                    My.Settings.LastProject = projectFile
-                    My.Settings.Save()
-                    Application.DoEvents()
+                    mainForm.ShowLastProject(projectFile)
+                    CurrentSettings.RememberLastProject(projectFile)
                     results = Await ProcessProjectAsync(
                         mainForm,
                         taskProjectAnalyzer:=proj.Value,
                         saveSolutionRoot,
                         processedProjects,
                         totalProjects,
-                        mainForm._cancellationTokenSource).ConfigureAwait(True)
+                        mainForm.Session.CancellationTokenSource).ConfigureAwait(True)
                     If results.resultsString.Length = 0 Then
-                        If mainForm._cancellationTokenSource.Token.IsCancellationRequested Then
+                        If mainForm.Session.CancellationTokenSource.Token.IsCancellationRequested Then
                             prompt = $"Conversion canceled, files in {processedProjects} of {totalProjects} projects completed successfully."
                             Exit For
                         Else
@@ -440,37 +431,35 @@ Public Module ProcessProjectUtilities
                 End If
                 succeeded = prompt.StartsWith("Conversion completed", StringComparison.Ordinal)
                 If prompt.Length > 0 AndAlso Not quiet Then
-                    ShowConversionResult(mainForm, prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase) OrElse prompt.Contains("canceled because", StringComparison.OrdinalIgnoreCase), targetFolder:=saveSolutionRoot)
+                    mainForm.ShowResult(prompt, failed:=prompt.Contains("terminated", StringComparison.OrdinalIgnoreCase) OrElse prompt.Contains("canceled because", StringComparison.OrdinalIgnoreCase), targetFolder:=saveSolutionRoot)
                 End If
             Else
                 ' Single project
                 mainForm.UpdateProgressLabels($"Getting Project Analyzer for {ProgressPath(mainForm, fileName)}")
                 Dim taskProjectAnalyzer As Task(Of IProjectAnalyzer) = GetProjectAnalyzerAsync(fileName, solutionAnalyzerManager)
                 While Not taskProjectAnalyzer.IsCompleted
-                    If mainForm._cancellationTokenSource.IsCancellationRequested Then
+                    If mainForm.Session.CancellationTokenSource.IsCancellationRequested Then
                         Return False
                     End If
                     Await Task.Delay(100).ConfigureAwait(True)
                 End While
                 mainForm.UpdateProgressLabels("")
-                mainForm.MenuFileLastProject.Text = $"Last Project - {fileName}"
-                mainForm.MenuFileLastProject.Enabled = True
-                My.Settings.LastProject = fileName
-                My.Settings.Save()
+                mainForm.ShowLastProject(fileName)
+                CurrentSettings.RememberLastProject(fileName)
                 prompt = (Await ProcessProjectAsync(mainForm, taskProjectAnalyzer.Result,
                     saveSolutionRoot,
                     processedProjects:=1,
                     totalProjects:=1,
-                    mainForm._cancellationTokenSource).ConfigureAwait(True)).ErrorPrompt
+                    mainForm.Session.CancellationTokenSource).ConfigureAwait(True)).ErrorPrompt
 
                 Dim conversionComplete As Boolean = prompt.Length = 0
 
                 If conversionComplete Then
-                    prompt = $"{If(mainForm._cancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.ProgressPanel1.ProgressText.ToLower(CultureInfo.CurrentCulture)} completed successfully."
+                    prompt = $"{If(mainForm.Session.CancellationTokenSource.Token.IsCancellationRequested, "Conversion canceled", "Conversion completed")}, {mainForm.Progress.ProgressText.ToLower(CultureInfo.CurrentCulture)} completed successfully."
                 End If
-                succeeded = conversionComplete AndAlso Not mainForm._cancellationTokenSource.Token.IsCancellationRequested
+                succeeded = conversionComplete AndAlso Not mainForm.Session.CancellationTokenSource.Token.IsCancellationRequested
                 If Not quiet Then
-                    ShowConversionResult(mainForm, prompt, failed:=Not conversionComplete, targetFolder:=If(conversionComplete, DestinationFilePath(fileName, saveSolutionRoot), Nothing))
+                    mainForm.ShowResult(prompt, failed:=Not conversionComplete, targetFolder:=If(conversionComplete, DestinationFilePath(fileName, saveSolutionRoot), Nothing))
                 End If
             End If
         Catch ex As ObjectDisposedException
@@ -483,14 +472,8 @@ Public Module ProcessProjectUtilities
     End Function
 
     <Extension>
-    Friend Sub UpdateProgressLabels(mainForm As Form1, progressStr As String)
-        If mainForm.InvokeRequired Then
-            mainForm.Invoke(Sub()
-                                mainForm.UpdateProgress(progressStr)
-                            End Sub)
-        Else
-            mainForm.UpdateProgress(progressStr)
-        End If
+    Friend Sub UpdateProgressLabels(mainForm As IConversionHost, progressStr As String)
+        mainForm.RunOnUi(Sub() mainForm.UpdateProgress(progressStr))
     End Sub
 
 End Module

@@ -572,7 +572,7 @@ Public Module ConvertProjectFileUtilities
                 xmlDoc.DocumentElement.AppendChild(definitionGroup)
             End If
         End If
-        If My.Settings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse My.Settings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
+        If CurrentSettings.FrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) OrElse CurrentSettings.NetFrameworkUpgrade.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) Then
             For Each frameworkNode As XmlNode In xmlDoc.SelectNodes("//TargetFramework | //TargetFrameworks")
                 If Not frameworkNode.InnerText.Contains("$", StringComparison.Ordinal) Then
                     Dim after As String = UpgradeFrameworksForProject(xmlDoc, frameworkNode.InnerText)

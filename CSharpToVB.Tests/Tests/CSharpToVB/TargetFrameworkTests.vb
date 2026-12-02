@@ -64,10 +64,7 @@ Namespace Tests.CSharpToVB
 
         <Fact>
         Public Shared Sub ProjectFileIsUpgradedAsThePreferencesSay()
-            Dim savedUpgrade As String = CSharpToVBApp.My.MySettings.Default.FrameworkUpgrade
-            Dim savedTarget As String = CSharpToVBApp.My.MySettings.Default.FrameworkUpgradeTarget
-            Dim savedFramework As String = CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgrade
-            Dim savedFrameworkTarget As String = CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgradeTarget
+            Dim savedSettings As IConversionSettings = CurrentSettings
             Dim tempDirectory As String = IO.Path.GetTempPath() & "Upgrade" & Guid.NewGuid().ToString()
             Dim sourceDirectory As String = IO.Path.Combine(tempDirectory, "Source")
             Dim destinationDirectory As String = IO.Path.Combine(tempDirectory, "Source_vb")
@@ -78,10 +75,8 @@ Namespace Tests.CSharpToVB
                 IO.File.WriteAllText(IO.Path.Combine(sourceDirectory, "Classic.csproj"), "<Project Sdk=""Microsoft.NET.Sdk""><PropertyGroup><TargetFramework>net472</TargetFramework></PropertyGroup></Project>")
                 IO.File.WriteAllText(IO.Path.Combine(sourceDirectory, "Wpf.csproj"), "<Project Sdk=""Microsoft.NET.Sdk""><PropertyGroup><TargetFramework>netcoreapp3.1</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include=""Eto.Platform.Wpf"" Version=""2.5.2"" /></ItemGroup></Project>")
                 IO.File.WriteAllText(IO.Path.Combine(sourceDirectory, "New.csproj"), "<Project Sdk=""Microsoft.NET.Sdk""><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>")
-                CSharpToVBApp.My.MySettings.Default.FrameworkUpgrade = "Upgrade"
-                CSharpToVBApp.My.MySettings.Default.FrameworkUpgradeTarget = "net8.0"
-                CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgrade = "Upgrade"
-                CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgradeTarget = "net48"
+                Dim preferences As New FixedConversionSettings With {.FrameworkUpgrade = "Upgrade", .FrameworkUpgradeTarget = "net8.0", .NetFrameworkUpgrade = "Upgrade", .NetFrameworkUpgradeTarget = "net48"}
+                CurrentSettings = preferences
                 For Each name As String In {"Old", "Classic", "New", "Wpf"}
                     CSharpToVBApp.ConvertProjectFile(IO.Path.Combine(sourceDirectory, name & ".csproj"), destinationDirectory, isProjectConversion:=True)
                 Next
@@ -89,15 +84,12 @@ Namespace Tests.CSharpToVB
                 Assert.Contains("<TargetFramework>net48</TargetFramework>", IO.File.ReadAllText(IO.Path.Combine(destinationDirectory, "Classic.vbproj")), StringComparison.Ordinal)
                 Assert.Contains("<TargetFramework>net8.0-windows</TargetFramework>", IO.File.ReadAllText(IO.Path.Combine(destinationDirectory, "Wpf.vbproj")), StringComparison.Ordinal)
                 Assert.Contains("<TargetFramework>net11.0</TargetFramework>", IO.File.ReadAllText(IO.Path.Combine(destinationDirectory, "New.vbproj")), StringComparison.Ordinal)
-                CSharpToVBApp.My.MySettings.Default.FrameworkUpgrade = "Keep"
-                CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgrade = "Keep"
+                preferences.FrameworkUpgrade = "Keep"
+                preferences.NetFrameworkUpgrade = "Keep"
                 CSharpToVBApp.ConvertProjectFile(IO.Path.Combine(sourceDirectory, "Old.csproj"), destinationDirectory, isProjectConversion:=True)
                 Assert.Contains("<TargetFramework>netcoreapp3.1</TargetFramework>", IO.File.ReadAllText(IO.Path.Combine(destinationDirectory, "Old.vbproj")), StringComparison.Ordinal)
             Finally
-                CSharpToVBApp.My.MySettings.Default.FrameworkUpgrade = savedUpgrade
-                CSharpToVBApp.My.MySettings.Default.FrameworkUpgradeTarget = savedTarget
-                CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgrade = savedFramework
-                CSharpToVBApp.My.MySettings.Default.NetFrameworkUpgradeTarget = savedFrameworkTarget
+                CurrentSettings = savedSettings
                 If IO.Directory.Exists(tempDirectory) Then
                     IO.Directory.Delete(tempDirectory, recursive:=True)
                 End If
@@ -128,6 +120,66 @@ Namespace Tests.CSharpToVB
             Assert.Equal("6.0.0", VersionUtilities.DisplayVersion(New Version(6, 0, 0, 0)))
             Assert.Equal("6.1.2", VersionUtilities.DisplayVersion(New Version(6, 1, 2, 0)))
             Assert.Equal("6.1.0", VersionUtilities.DisplayVersion(New Version(6, 1)))
+        End Sub
+
+
+        <Fact>
+        Public Shared Sub ConversionTakesItsSettingsFromTheFrontEnd()
+            Dim tempDirectory As String = IO.Path.GetTempPath() & "Front" & Guid.NewGuid().ToString()
+            Dim sourceDirectory As String = IO.Path.Combine(tempDirectory, "Source")
+            Dim destinationDirectory As String = IO.Path.Combine(tempDirectory, "Source_vb")
+            Dim saved As IConversionSettings = CurrentSettings
+            Try
+                IO.Directory.CreateDirectory(sourceDirectory)
+                IO.Directory.CreateDirectory(destinationDirectory)
+                IO.File.WriteAllText(IO.Path.Combine(sourceDirectory, "Old.csproj"), "<Project Sdk=""Microsoft.NET.Sdk""><PropertyGroup><TargetFramework>netcoreapp3.1</TargetFramework></PropertyGroup></Project>")
+                CurrentSettings = New FixedConversionSettings
+                CSharpToVBApp.ConvertProjectFile(IO.Path.Combine(sourceDirectory, "Old.csproj"), destinationDirectory, isProjectConversion:=True)
+                Assert.Contains("<TargetFramework>net9.0</TargetFramework>", IO.File.ReadAllText(IO.Path.Combine(destinationDirectory, "Old.vbproj")), StringComparison.Ordinal)
+            Finally
+                CurrentSettings = saved
+                If IO.Directory.Exists(tempDirectory) Then
+                    IO.Directory.Delete(tempDirectory, recursive:=True)
+                End If
+            End Try
+        End Sub
+    End Class
+
+    ''' <summary>Settings that do not come from the user settings of the app, as a front end without a window would give them.</summary>
+    Friend NotInheritable Class FixedConversionSettings
+        Implements IConversionSettings
+
+        Public Property Framework As String = "NET" Implements IConversionSettings.Framework
+        Public Property FrameworkSelection As String = "Auto" Implements IConversionSettings.FrameworkSelection
+        Public Property SkipAutoGenerated As Boolean = False Implements IConversionSettings.SkipAutoGenerated
+        Public Property SkipBinAndObjFolders As Boolean = False Implements IConversionSettings.SkipBinAndObjFolders
+        Public Property SkipTestResourceFiles As Boolean = False Implements IConversionSettings.SkipTestResourceFiles
+        Public Property DisabledRewriters As String = "" Implements IConversionSettings.DisabledRewriters
+        Public Property PauseConvertOnSuccess As Boolean = False Implements IConversionSettings.PauseConvertOnSuccess
+        Public Property ConversionDelay As Integer = 0 Implements IConversionSettings.ConversionDelay
+        Public Property OptionExplicit As String = "On" Implements IConversionSettings.OptionExplicit
+        Public Property OptionExplicitIncludeInCode As Boolean = False Implements IConversionSettings.OptionExplicitIncludeInCode
+        Public Property OptionInfer As String = "On" Implements IConversionSettings.OptionInfer
+        Public Property OptionInferIncludeInCode As Boolean = False Implements IConversionSettings.OptionInferIncludeInCode
+        Public Property OptionStrict As String = "On" Implements IConversionSettings.OptionStrict
+        Public Property OptionStrictIncludeInCode As Boolean = False Implements IConversionSettings.OptionStrictIncludeInCode
+        Public Property OptionCompare As String = "Binary" Implements IConversionSettings.OptionCompare
+        Public Property OptionCompareIncludeInCode As Boolean = False Implements IConversionSettings.OptionCompareIncludeInCode
+        Public Property WrapOverflow As Boolean = False Implements IConversionSettings.WrapOverflow
+        Public Property OpenTargetWith As String = "Explorer" Implements IConversionSettings.OpenTargetWith
+        Public Property FrameworkUpgrade As String = "Upgrade" Implements IConversionSettings.FrameworkUpgrade
+        Public Property FrameworkUpgradeTarget As String = "net9.0" Implements IConversionSettings.FrameworkUpgradeTarget
+        Public Property NetFrameworkUpgrade As String = "Keep" Implements IConversionSettings.NetFrameworkUpgrade
+        Public Property NetFrameworkUpgradeTarget As String = "net48" Implements IConversionSettings.NetFrameworkUpgradeTarget
+
+        Public Function IsIgnored(path As String) As Boolean Implements IConversionSettings.IsIgnored
+            Return False
+        End Function
+
+        Public Sub RememberLastSolution(path As String) Implements IConversionSettings.RememberLastSolution
+        End Sub
+
+        Public Sub RememberLastProject(path As String) Implements IConversionSettings.RememberLastProject
         End Sub
 
     End Class
