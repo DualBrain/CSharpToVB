@@ -1,4 +1,4 @@
-﻿' Licensed to the .NET Foundation under one or more agreements.
+' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -6,6 +6,27 @@ Imports System.IO
 Imports System.Xml
 
 Public Module ConvertProjectFileUtilities
+
+    ' where the converted files of a solution are put is, as a rule, the folder of the source with _vb added; a front end that is told another folder says here
+    ' which source it is the result of
+    Private ReadOnly s_sourceRootsOfTargets As New System.Collections.Concurrent.ConcurrentDictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+
+    ''' <summary>Says that the converted files of the source folder <paramref name="sourceRoot"/> are put in <paramref name="targetRoot"/>, which is not named like it.</summary>
+    Public Sub RegisterSourceRoot(targetRoot As String, sourceRoot As String)
+        s_sourceRootsOfTargets(Path.GetFullPath(targetRoot).TrimEnd(Path.DirectorySeparatorChar)) = Path.GetFullPath(sourceRoot).TrimEnd(Path.DirectorySeparatorChar)
+    End Sub
+
+    ''' <summary>The folder of the source that the converted files of <paramref name="solutionRoot"/> are the result of; Nothing when that is not known.</summary>
+    Friend Function SourceRootOf(solutionRoot As String) As String
+        If String.IsNullOrWhiteSpace(solutionRoot) Then
+            Return Nothing
+        End If
+        Dim registered As String = Nothing
+        If s_sourceRootsOfTargets.TryGetValue(Path.GetFullPath(solutionRoot).TrimEnd(Path.DirectorySeparatorChar), registered) Then
+            Return registered
+        End If
+        Return If(solutionRoot.EndsWith("_vb", StringComparison.OrdinalIgnoreCase), solutionRoot.Substring(0, solutionRoot.Length - 3), Nothing)
+    End Function
 
     Private ReadOnly s_compileChildNodeIgnoreList As New List(Of String)(
                 {"AutoGen", "DesignTime", "DesignTimeSharedInput",
@@ -194,7 +215,7 @@ Public Module ConvertProjectFileUtilities
         If sourceDocumentFileNameWithPath.Contains($".{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) Then
             Stop
         End If
-        Dim basePath As String = solutionRoot.Substring(0, solutionRoot.Length - 3)
+        Dim basePath As String = If(SourceRootOf(solutionRoot), solutionRoot.Substring(0, solutionRoot.Length - 3))
         Dim subPathFromProject As String = Path.GetDirectoryName(sourceDocumentFileNameWithPath).Replace(basePath, "", StringComparison.OrdinalIgnoreCase).Trim(Path.DirectorySeparatorChar)
         Dim pathToSaveDirectory As String = Path.Combine(solutionRoot, subPathFromProject)
         If Not Directory.Exists(pathToSaveDirectory) Then
@@ -229,7 +250,10 @@ Public Module ConvertProjectFileUtilities
             root = xmlDoc.FirstChild
             isDocument = False
         End If
-        If root.Attributes.Count = 0 OrElse Not root.Attributes(0).Value.StartsWith("Microsoft.NET.Sdk", StringComparison.OrdinalIgnoreCase) Then
+        ' any SDK will do: Microsoft.NET.Sdk and its Web, Razor and WindowsDesktop kin, and the ones of MSBuild SDKs such as Microsoft.Build.NoTargets, which have
+        ' no code but a project file all the same
+        Dim sdk As String = If(root.Attributes("Sdk")?.Value, If(root.Attributes.Count > 0, root.Attributes(0).Value, ""))
+        If root.Attributes.Count = 0 OrElse String.IsNullOrWhiteSpace(sdk) Then
             CurrentPrompts.Ask($"Project {sourceFilePath} is not an SDK project, the project file will not be converted!", "Project Conversion Issue", PromptButtons.Ok, PromptIcon.Information)
             Return ""
         End If

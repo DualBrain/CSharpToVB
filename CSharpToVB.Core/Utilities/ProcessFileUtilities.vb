@@ -128,7 +128,7 @@ Friend Module ProcessFileUtilities
                                                                                      mainForm.Session.RequestToConvert,
                                                                                      FrameworkSymbols(CurrentSettings.Framework),
                                                                                      FrameworkVbSymbols(CurrentSettings.Framework),
-                                                                                     CSharpReferences(Assembly.Load("System.Windows.Forms").Location,
+                                                                                     CSharpReferences(WindowsFormsLocation(),
                                                                                      optionalReference:=Nothing).ToArray
                                                                                     ).ConfigureAwait(True)
         If mainForm.Session.RequestToConvert.CancelToken.IsCancellationRequested Then
@@ -344,6 +344,7 @@ Friend Module ProcessFileUtilities
                 .Session.WorkList.Clear()
                 .Session.SkippedCount = 0
                 .Session.Summary.Reset()
+                .Session.Summary.SourcePath = sourceDirectory
                 .Session.ReportRoot = sourceDirectory
                 .ClearFileLists()
                 mainForm.UpdateProgress("Getting Files List to Process")

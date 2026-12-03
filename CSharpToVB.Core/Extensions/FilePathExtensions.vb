@@ -104,6 +104,20 @@ Public Module FilePathExtensions
     ''' <param name="dirOrFileToBeTranslated"></param>
     ''' <returns></returns>
     ''' <param name="promptIfDirExists"></param>
+    ''' <summary>The folder of the source that is saved in a folder next to it with _vb added: the solution folder, or the folder of the file when there is none.</summary>
+    Friend Function FindSolutionSourceFolder(dirOrFileToBeTranslated As String) As String
+        Dim start As String = If(File.Exists(dirOrFileToBeTranslated), Directory.GetParent(dirOrFileToBeTranslated).FullName, dirOrFileToBeTranslated)
+        Dim currentDirectory As String = start
+        Dim systemRootDirectory As String = Directory.GetDirectoryRoot(currentDirectory)
+        While systemRootDirectory <> currentDirectory
+            If Directory.GetFiles(currentDirectory, "*.sln").Any OrElse Directory.GetFiles(currentDirectory, "*.slnx").Any Then
+                Return currentDirectory
+            End If
+            currentDirectory = Directory.GetParent(currentDirectory).FullName
+        End While
+        Return start
+    End Function
+
     <Extension>
     Friend Function GetSavePath(myForm As IConversionHost, dirOrFileToBeTranslated As String, promptIfDirExists As Boolean) As (SolutionRoot As String, ProjectRelativePath As String)
         Debug.Assert(Directory.GetDirectoryRoot(dirOrFileToBeTranslated) <> dirOrFileToBeTranslated, $"{dirOrFileToBeTranslated} does Not exist")

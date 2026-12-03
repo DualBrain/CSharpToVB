@@ -89,7 +89,7 @@ Public Module Compile
         Dim compilation As VisualBasicCompilation =
             VisualBasicCompilation.Create(assemblyName,
                                           {syntaxTree},
-                                          VisualBasicReferences(Assembly.Load("System.Windows.Forms").Location),
+                                          VisualBasicReferences(WindowsFormsLocation()),
                                           compilationOptions
                                           )
         Dim compileResult As EmitResult = Nothing

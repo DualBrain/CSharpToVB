@@ -106,6 +106,32 @@ Public Module SharedReferences
         End Using
     End Function
 
+    ''' <summary>
+    ''' Where System.Windows.Forms is, for the references of the code that is converted. A program that is not a Windows Forms program does not have it
+    ''' loaded, so the Windows desktop runtime that sits next to the .NET runtime is looked in; an empty string when there is none.
+    ''' </summary>
+    Public Function WindowsFormsLocation() As String
+        Try
+            Return Assembly.Load("System.Windows.Forms").Location
+        Catch ex As Exception When TypeOf ex Is FileNotFoundException OrElse TypeOf ex Is FileLoadException OrElse TypeOf ex Is BadImageFormatException
+            Try
+                Dim sharedFolder As String = Directory.GetParent(Directory.GetParent(s_frameworkDirectory).FullName).FullName
+                Dim desktop As String = Path.Combine(sharedFolder, "Microsoft.WindowsDesktop.App")
+                If Directory.Exists(desktop) Then
+                    For Each versionFolder As String In Directory.GetDirectories(desktop).OrderByDescending(Function(d As String) d, StringComparer.OrdinalIgnoreCase)
+                        Dim candidate As String = Path.Combine(versionFolder, "System.Windows.Forms.dll")
+                        If File.Exists(candidate) Then
+                            Return candidate
+                        End If
+                    Next
+                End If
+            Catch ex2 As Exception When TypeOf ex2 Is IOException OrElse TypeOf ex2 Is UnauthorizedAccessException
+                ' none to be found
+            End Try
+            Return ""
+        End Try
+    End Function
+
     Public Function CSharpReferences(windowsFormsLocation As String, optionalReference As IReadOnlyList(Of MetadataReference)) As List(Of MetadataReference)
 
         If windowsFormsLocation Is Nothing Then

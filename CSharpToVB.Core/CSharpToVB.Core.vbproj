@@ -38,6 +38,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic" Version="5.12.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces" Version="5.12.0" />
     <PackageReference Include="NuGet.Frameworks" Version="8.0.0" />
+    <!-- Buildalyzer brings in 9.0.0 of these, which have known vulnerabilities; the patched 9.0 versions are used instead -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="9.0.23" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CodeConverter\CodeConverter.vbproj" />
@@ -51,5 +54,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="CSharpToVBApp" />
     <InternalsVisibleTo Include="CSharpToVB.Tests" />
+    <InternalsVisibleTo Include="cs2vb" />
   </ItemGroup>
 </Project>

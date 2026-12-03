@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>CSharpToVB.Tui.Program</StartupObject>
+    <RootNamespace></RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>cs2vb</ToolCommandName>
+    <PackageId>cs2vb</PackageId>
+    <PackageTags>csharp;vb;converter;roslyn;tui;cli</PackageTags>
+    <AssemblyName>cs2vb</AssemblyName>
+    <MyType>Empty</MyType>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <Authors>Paul M Cohen</Authors>
+    <Company>Travel By Paul</Company>
+    <Product>CSharp To VB Converter (terminal)</Product>
+    <Description>Converts C# to Visual Basic in the terminal: folders, zips, projects and solutions, with the look of the QuickBASIC editor.</Description>
+    <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
+    <Version>6.0.0</Version>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);41999;42016;42017;42018;42019;42020;42021;42022;42032;42036</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- no "My" application model: it needs Windows Forms packages, and the program does not use it -->
+  <ItemGroup>
+    <Import Include="System" />
+    <Import Include="System.Collections.Generic" />
+    <Import Include="System.IO" />
+    <Import Include="System.Linq" />
+    <Import Include="System.Threading" />
+    <Import Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CSharpToVB.Core\CSharpToVB.Core.vbproj" />
+    <ProjectReference Include="..\CSharpToVB.ConsoleGUI\CSharpToVB.ConsoleGUI.vbproj" />
+    <ProjectReference Include="..\ProgressReportLibrary\ProgressReportLibrary.vbproj" />
+  </ItemGroup>
+
+  <!-- the tool package carries the Windows app too (framework dependent, as csharptovb.exe in a gui folder), which the gui option of cs2vb starts;
+       it is only built when packing, and only does anything on Windows -->
+  <Target Name="BundleGui" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(PackAsTool)' == 'true'">
+    <PropertyGroup>
+      <GuiPublishDir>$(MSBuildProjectDirectory)\obj\gui</GuiPublishDir>
+    </PropertyGroup>
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\CSharpToVB\CSharpToVB.vbproj&quot; -c $(Configuration) --self-contained false -o &quot;$(GuiPublishDir)&quot; --nologo -v q" />
+    <Copy SourceFiles="$(GuiPublishDir)\CSharpToVBApp.exe" DestinationFiles="$(GuiPublishDir)\csharptovb.exe" />
+    <Delete Files="$(GuiPublishDir)\CSharpToVBApp.exe" />
+    <ItemGroup>
+      <GuiFile Include="$(GuiPublishDir)\**\*" />
+      <None Include="@(GuiFile)" Pack="true" PackagePath="tools/$(TargetFramework)/any/gui/%(RecursiveDir)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -79,6 +79,25 @@ Namespace Tests.ProjectFile
         End Sub
 
         <Fact>
+        Public Shared Sub ProjectOfAnotherMsBuildSdkIsWrittenAsAProject()
+            ' a template pack is a project of the NoTargets SDK: it has no code, and it is still an SDK project
+            Dim tempDirectory As String = Path.Combine(Path.GetTempPath(), "NoTargets" & Guid.NewGuid().ToString("N"))
+            Dim sourceDirectory As String = Path.Combine(tempDirectory, "Source")
+            Dim destinationDirectory As String = Path.Combine(tempDirectory, "Source_vb")
+            Try
+                Directory.CreateDirectory(sourceDirectory)
+                Directory.CreateDirectory(destinationDirectory)
+                File.WriteAllText(Path.Combine(sourceDirectory, "Templates.csproj"), "<Project Sdk=""Microsoft.Build.NoTargets""><PropertyGroup><TargetFramework>net10.0</TargetFramework><PackageType>Template</PackageType></PropertyGroup><ItemGroup><Content Include=""templates/**/*"" /><Compile Remove=""**/*"" /></ItemGroup></Project>")
+                ConvertProjectFile(Path.Combine(sourceDirectory, "Templates.csproj"), destinationDirectory, isProjectConversion:=True)
+                Dim text As String = File.ReadAllText(Path.Combine(destinationDirectory, "Templates.vbproj"))
+                Assert.Contains("Microsoft.Build.NoTargets", text, StringComparison.Ordinal)
+                Assert.Contains("<PackageType>Template</PackageType>", text, StringComparison.Ordinal)
+            Finally
+                Directory.Delete(tempDirectory, recursive:=True)
+            End Try
+        End Sub
+
+        <Fact>
         Public Shared Sub WpfProjectWithAppXamlGetsItAsApplicationDefinition()
             Dim tempDirectory As String = Path.Combine(Path.GetTempPath(), "WpfApp" & Guid.NewGuid().ToString("N"))
             Dim sourceDirectory As String = Path.Combine(tempDirectory, "Source")

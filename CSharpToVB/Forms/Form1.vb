@@ -302,7 +302,7 @@ Partial Public Class Form1
             My.Settings.IgnoreFileList = New Specialized.StringCollection
         End If
 
-        ConversionResult.IndentationSize = My.Settings.IndentationSize
+        ConversionResult.IndentationSize = If(CliOptions.Startup?.IndentationSize, My.Settings.IndentationSize)
         Me.UpdateLastFileMenu()
         Me.TSFindFindWhatComboBox.TsFindWhatMruUpdateUi()
 
@@ -1185,6 +1185,16 @@ Partial Public Class Form1
             End If
             Exit Sub
         End If
+        Await Me.OpenItemAsync(item)
+    End Sub
+
+    ''' <summary>Opens what a path or link names, as dropping it on the window does: a file of C# is loaded and converted, a folder, zip, project or solution is converted.</summary>
+    Private Async Function OpenItemAsync(item As String) As Task
+        Dim location As RemoteLocation = Nothing
+        If RemoteSources.TryParse(item, location) Then
+            Await Me.DownloadAndConvertAsync(location).ConfigureAwait(True)
+            Exit Function
+        End If
         If Directory.Exists(item) Then
             Await Me.ConvertFolderAsync(item)
         ElseIf item.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
@@ -1197,6 +1207,27 @@ Partial Public Class Form1
             End If
         Else
             ProcessProjectOrSolutionAsync(Me, item)
+        End If
+    End Function
+
+    ''' <summary>The input that the command line gave, opened as if it were dropped; the options that are not about an input were taken at startup.</summary>
+    Friend Sub TakeInput(options As CliOptions)
+        If options.Input Is Nothing OrElse options.Input = "-" Then
+            Me.Activate()
+            Return
+        End If
+        CliOptions.Startup = options
+        If Me.WindowState = FormWindowState.Minimized Then Me.WindowState = FormWindowState.Normal
+        Me.Activate()
+        Dim location As RemoteLocation = Nothing
+        Dim item As String = If(RemoteSources.TryParse(options.Input, location), options.Input, Path.GetFullPath(options.Input))
+        Me.BeginInvoke(Async Sub() Await Me.OpenItemAsync(item))
+    End Sub
+
+    Private Sub Form1_Shown(sender As Object, e As EventArgs) Handles Me.Shown
+        Dim input As String = CliOptions.Startup?.Input
+        If input IsNot Nothing AndAlso input <> "-" Then
+            Me.TakeInput(CliOptions.Startup)
         End If
     End Sub
 

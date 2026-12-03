@@ -57,9 +57,10 @@ Public Module RangeSupport
                 End If
                 i += 1
             Catch ex As ObjectDisposedException
-                End
-            Catch ex As Exception
-                Stop
+                Exit While
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                ' what cannot be classified is left as it is
+                Exit While
             End Try
         End While
         Return newSpans
@@ -357,7 +358,8 @@ Public Module RangeSupport
         Return _references
     End Function
 
-    Public Function GetClassifiedRanges(sourceCode As String, language As String) As IEnumerable(Of Range)
+    ''' <param name="format">Whether the C# is formatted first (the text of the ranges is then the formatted code); a front end that keeps the text as it is passes False.</param>
+    Public Function GetClassifiedRanges(sourceCode As String, language As String, Optional format As Boolean = True) As IEnumerable(Of Range)
         Using workspace As New AdhocWorkspace()
             Dim solution As Solution = workspace.CurrentSolution
             Dim document As Document
@@ -370,7 +372,7 @@ Public Module RangeSupport
             End If
 
             ' converted Visual Basic is already formatted, formatting it again would undo its indentation
-            If language = LanguageNames.CSharp Then
+            If format AndAlso language = LanguageNames.CSharp Then
                 document = Formatter.FormatAsync(document).Result
             End If
             Dim text As SourceText = document.GetTextAsync().Result

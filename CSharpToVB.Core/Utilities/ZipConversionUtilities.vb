@@ -233,6 +233,9 @@ Public Module ZipConversionUtilities
             mainForm.Session.SkippedCount = 0
             mainForm.Session.Summary.Reset()
             mainForm.Session.Summary.DownloadedFrom = downloadedFrom
+            If downloadedFrom Is Nothing Then
+                mainForm.Session.Summary.SourcePath = zipPath
+            End If
             mainForm.Session.Summary.DownloadedFileCount = downloadedFileCount
             mainForm.Session.ReportRoot = sourceRoot
             mainForm.Session.ProgressPathRoot = sourceRoot
@@ -291,7 +294,7 @@ Public Module ZipConversionUtilities
                 Where(Function(f As String) Not IO.File.Exists(System.IO.Path.Combine(convertedRoot, System.IO.Path.GetRelativePath(sourceRoot, System.IO.Path.ChangeExtension(f, ".vb"))))).ToList()
             If leftOver.Count > 0 Then
                 SetButtonStopCursorAndCancelToken(mainForm, stopButtonVisible:=True)
-                Dim references As Microsoft.CodeAnalysis.MetadataReference() = CSharpReferences(Assembly.Load("System.Windows.Forms").Location, optionalReference:=Nothing).ToArray
+                Dim references As Microsoft.CodeAnalysis.MetadataReference() = CSharpReferences(WindowsFormsLocation(), optionalReference:=Nothing).ToArray
                 ' a generated file that a project lists (the designer of the resources, of the settings) is part of what the project compiles
                 Dim projectFileText As String = String.Join(vbLf, SourceFilesOf(sourceRoot, "*.csproj").Select(Function(f As String) IO.File.ReadAllText(f)))
                 ' the files of a folder that no project took are compiled together (as csc does with a list of files), so a type in another file is found

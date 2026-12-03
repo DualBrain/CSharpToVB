@@ -22,6 +22,14 @@ Namespace My
 
         Private Sub MyApplication_Startup(sender As Object, e As StartupEventArgs) Handles Me.Startup
             ' the conversion of folders, zips, projects and solutions takes its settings and its questions from the app
+            ' the command line: the options that are the settings of a conversion apply to this run only, and an input is opened once the window is up
+            Dim options As CliOptions = CliOptions.Parse(e.CommandLine.ToArray())
+            If options.Error IsNot Nothing Then
+                MessageBox.Show(options.Error, "Convert C# to Visual Basic", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
+                e.Cancel = True
+                Return
+            End If
+            CliOptions.Startup = options
             ConversionContext.DefaultSettings = New AppConversionSettings
             ConversionContext.DefaultPrompts = New AppConversionPrompts
         End Sub
@@ -35,7 +43,15 @@ Namespace My
         End Sub
 
         Private Sub MyApplication_StartupNextInstance(sender As Object, e As StartupNextInstanceEventArgs) Handles Me.StartupNextInstance
-            Stop
+            ' a second start brings the window forward, and opens the input it was given
+            Dim options As CliOptions = CliOptions.Parse(e.CommandLine.ToArray())
+            If options.Error IsNot Nothing Then
+                MessageBox.Show(options.Error, "Convert C# to Visual Basic", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
+                Return
+            End If
+            If TypeOf Me.MainForm Is Form1 Then
+                DirectCast(Me.MainForm, Form1).TakeInput(options)
+            End If
         End Sub
 
         Private Sub MyApplication_UnhandledException(sender As Object, e As UnhandledExceptionEventArgs) Handles Me.UnhandledException

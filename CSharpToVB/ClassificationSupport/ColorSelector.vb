@@ -50,7 +50,6 @@ Partial Public Module ColorSelector
     End Function
 
     ''' <summary>The classification names of Visual Basic code start with this, so that their colours can differ from those of C#.</summary>
-    Friend Const VisualBasicPrefix As String = "vb: "
 
     Friend Function GetColorFromName(name As String) As ColorDescriptor
         If String.IsNullOrWhiteSpace(name) Then

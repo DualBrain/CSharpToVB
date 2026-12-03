@@ -1,4 +1,4 @@
-﻿' Licensed to the .NET Foundation under one or more agreements.
+' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -151,6 +151,9 @@ Public Module ProcessProjectUtilities
                 If mainForm.Session.ProgressTitleBase IsNot Nothing AndAlso framework.IsFirst Then
                     mainForm.Session.ProgressProjectNumber += 1
                     mainForm.Progress.Title = $"{mainForm.Session.ProgressTitleBase}: project {Math.Min(mainForm.Session.ProgressProjectNumber, mainForm.Session.ProgressProjectCount)} of {mainForm.Session.ProgressProjectCount}..."
+                ElseIf mainForm.Session.ProgressTitleBase Is Nothing AndAlso framework.IsFirst Then
+                    ' a project or solution that is converted where it is says the same as a zip does
+                    mainForm.Progress.Title = $"Converting project or solution: project {Math.Min(processedProjects, totalProjects)} of {totalProjects}..."
                 End If
                 Dim csReferences As MetadataReference() = CSharpMetaDataReferences(results(framework.Value).References, results(framework.Value).ProjectReferences).ToArray
                 Dim taskConvertOneProject As Task(Of Boolean) =
@@ -199,7 +202,7 @@ Public Module ProcessProjectUtilities
         Dim projectDirectory As String = If(String.IsNullOrEmpty(currentProject.FilePath), Nothing, Path.GetDirectoryName(currentProject.FilePath))
         Dim isBuildOutput As Func(Of Document, Boolean) = Function(document As Document) projectDirectory IsNot Nothing AndAlso Not String.IsNullOrEmpty(document.FilePath) AndAlso IsInBuildFolder(projectDirectory, document.FilePath)
         ' a file a package adds to the compilation (from the NuGet cache, say) is not part of the source
-        Dim sourceRoot As String = If(solutionRoot IsNot Nothing AndAlso solutionRoot.EndsWith("_vb", StringComparison.OrdinalIgnoreCase), solutionRoot.Substring(0, solutionRoot.Length - 3), Nothing)
+        Dim sourceRoot As String = SourceRootOf(solutionRoot)
         Dim isOutsideSource As Func(Of Document, Boolean) = Function(document As Document) sourceRoot IsNot Nothing AndAlso Not String.IsNullOrEmpty(document.FilePath) AndAlso Not Path.GetFullPath(document.FilePath).StartsWith(Path.GetFullPath(sourceRoot).TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
         Dim totalFilesToProcess As Integer = currentProject.Documents.Where(Function(document As Document) Not isBuildOutput(document) AndAlso Not isOutsideSource(document)).Count()
         ' the symbols the SDK defines for the framework: NET6_0, NET6_0_OR_GREATER, NETCOREAPP3_1_OR_GREATER ...
@@ -359,6 +362,7 @@ Public Module ProcessProjectUtilities
             mainForm.Session.WorkList.Clear()
             mainForm.Session.SkippedCount = 0
             mainForm.Session.Summary.Reset()
+            mainForm.Session.Summary.SourcePath = fileName
             mainForm.Session.ReportRoot = Path.GetDirectoryName(fileName)
             mainForm.Session.ProgressPathRoot = Nothing
             mainForm.Session.FrameworkChoice = Nothing

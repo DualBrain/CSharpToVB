@@ -1,4 +1,4 @@
-﻿' Licensed to the .NET Foundation under one or more agreements.
+' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -40,6 +40,14 @@ Public NotInheritable Class PlainConversionSettings
     Public Property OptionCompare As String = "Binary" Implements IConversionSettings.OptionCompare
 
     Public Property OptionCompareIncludeInCode As Boolean = False Implements IConversionSettings.OptionCompareIncludeInCode
+
+    ''' <summary>The number of spaces of one level of indentation in the converted Visual Basic.</summary>
+    Public Property IndentationSize As Integer = 4
+
+    ''' <summary>Whether the editors show the numbers of the lines (a window of the terminal front end; the Windows Forms app has its own settings).</summary>
+    Public Property ShowSourceLineNumbers As Boolean = False
+
+    Public Property ShowDestinationLineNumbers As Boolean = False
 
     Public Property WrapOverflow As Boolean = False Implements IConversionSettings.WrapOverflow
 

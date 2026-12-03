@@ -309,6 +309,9 @@ Friend Module ConversionReport
             builder.AppendLine($"- **Project made for you:** {String.Join(", ", summary.GeneratedProjects.Select(Function(p As String) $"`{p}`"))}, from the csc command of the script that built the C# files")
         End If
         builder.AppendLine($"- **Time:** {summary.Elapsed:hh\:mm\:ss}")
+        If Not String.IsNullOrEmpty(summary.SourcePath) Then
+            builder.AppendLine($"- **Source:** `{summary.SourcePath}`")
+        End If
         If actions IsNot Nothing AndAlso Not String.IsNullOrEmpty(actions.TargetFolder) Then
             builder.AppendLine($"- **Result:** `{actions.TargetFolder}`")
         End If
@@ -545,6 +548,9 @@ Friend NotInheritable Class ConversionSummary
     ''' <summary>The link the files were downloaded from, Nothing when they came from the computer.</summary>
     Friend DownloadedFrom As String
 
+    ''' <summary>What was converted: the zip, folder, project or solution on the computer. Nothing for files that were downloaded (<see cref="DownloadedFrom"/> says).</summary>
+    Friend SourcePath As String
+
     ''' <summary>The number of files that were downloaded from <see cref="DownloadedFrom"/>.</summary>
     Friend DownloadedFileCount As Integer
 
@@ -586,6 +592,7 @@ Friend NotInheritable Class ConversionSummary
         _clock = Stopwatch.StartNew()
         Me.FilesConverted = 0
         Me.DownloadedFrom = Nothing
+        Me.SourcePath = Nothing
         Me.DownloadedFileCount = 0
         Me.WrittenFiles.Clear()
         Me.ConvertedFiles.Clear()
