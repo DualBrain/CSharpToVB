@@ -254,14 +254,14 @@ Namespace CSharpToVB.Tui
                 candidates = Directory.GetFiles(folder, "*.csproj")
             End If
             If candidates.Length = 1 Then
-                Return Await ConvertProjectAsync(candidates(0)).ConfigureAwait(False)
+                Return Await ConvertProjectAsync(candidates(0), folder).ConfigureAwait(False)
             ElseIf candidates.Length > 1 Then
                 Dim chosen As String = _host.Choose("More than one project or solution was found, select the one to convert", "Convert C# to Visual Basic", candidates.Select(AddressOf Path.GetFileName).ToList())
                 If chosen Is Nothing Then
                     Console.Error.WriteLine("Name the project or solution to convert instead of its folder.")
                     Return BadCommandLine
                 End If
-                Return Await ConvertProjectAsync(Path.Combine(folder, chosen)).ConfigureAwait(False)
+                Return Await ConvertProjectAsync(Path.Combine(folder, chosen), folder).ConfigureAwait(False)
             End If
             ' the converted files are put next to the folder, in a folder named like it with _vb added
             Dim parent As String = Path.GetDirectoryName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
@@ -291,8 +291,20 @@ Namespace CSharpToVB.Tui
             Return Finished()
         End Function
 
-        Private Async Function ConvertProjectAsync(projectOrSolution As String) As Task(Of Integer)
-            Dim root As String = TargetFor(projectOrSolution)
+        ' fromFolder: the folder the project or solution was found in, when a folder was named; the converted files then go next to it, in a folder named like it with _vb added
+        Private Async Function ConvertProjectAsync(projectOrSolution As String, Optional fromFolder As String = Nothing) As Task(Of Integer)
+            Dim root As String
+            If fromFolder IsNot Nothing Then
+                Dim trimmed As String = fromFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                Dim parent As String = Path.GetDirectoryName(trimmed)
+                If _options.Output Is Nothing AndAlso String.IsNullOrEmpty(parent) Then
+                    Console.Error.WriteLine($"{fromFolder} has no folder above it to put the converted files in, say where with -o.")
+                    Return BadCommandLine
+                End If
+                root = TargetFor(projectOrSolution, If(_options.Output Is Nothing, Path.Combine(parent, Path.GetFileName(trimmed) & "_vb"), Nothing), sourceRoot:=trimmed)
+            Else
+                root = TargetFor(projectOrSolution)
+            End If
             If root Is Nothing Then
                 Return Failed
             End If
@@ -326,7 +338,7 @@ Namespace CSharpToVB.Tui
         End Function
 
         ''' <summary>The folder of the converted files: the one that was asked for, or next to the source as the windows do it; what is in it already is dealt with as --existing says.</summary>
-        Private Function TargetFor(source As String, Optional chosen As String = Nothing) As String
+        Private Function TargetFor(source As String, Optional chosen As String = Nothing, Optional sourceRoot As String = Nothing) As String
             If _options.Output IsNot Nothing OrElse chosen IsNot Nothing Then
                 Dim target As String = Path.GetFullPath(If(_options.Output, chosen))
                 If File.Exists(target) Then
@@ -341,11 +353,12 @@ Namespace CSharpToVB.Tui
                 End If
                 Directory.CreateDirectory(target)
                 ' the converted files are put where it was said, and the conversion is told which source they are the result of
-                RegisterSourceRoot(target, FindSolutionSourceFolder(source))
+                RegisterSourceRoot(target, If(sourceRoot, FindSolutionSourceFolder(source)))
                 Return target
             End If
             Dim saved As (SolutionRoot As String, ProjectRelativePath As String) = GetSavePath(_host, source, promptIfDirExists:=True)
             If String.IsNullOrWhiteSpace(saved.SolutionRoot) Then
+                Console.Error.WriteLine("Nothing was converted: the folder for the converted files has files in it, or can't be used. Say where to put them with -o, and what to do with what is there with --existing (overwrite, recycle, backup, backup-replace, zip or delete).")
                 Return Nothing
             End If
             Return If(File.Exists(source), saved.SolutionRoot, Path.Combine(saved.SolutionRoot, saved.ProjectRelativePath))
@@ -360,8 +373,13 @@ Namespace CSharpToVB.Tui
                 If _options.Quiet Then
                     Console.Out.WriteLine(_host.Headline)
                 Else
-                    Console.Out.WriteLine(_host.Report)
+                    ' the file of --report keeps the Markdown, the terminal gets plain text
+                    Console.Out.Write(ConsoleReport.ToText(_host.Report))
                 End If
+            End If
+            If _host.Report Is Nothing Then
+                ' something ended the conversion without a result: say what is known, so that it does not end in silence
+                Console.Error.WriteLine(If(_host.Failure, "The conversion ended without a result."))
             End If
             If _host.Report Is Nothing OrElse _host.ResultFailed Then
                 Return Failed
