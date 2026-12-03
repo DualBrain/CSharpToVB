@@ -39,7 +39,13 @@ jobs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: gh release create "${{ github.ref_name }}" release/* artifacts/*.nupkg --title "${{ github.ref_name }}" --generate-notes
+      run: |
+        # a release made on the web page already exists with the tag: the files are added to it
+        if gh release view "${{ github.ref_name }}" > /dev/null 2>&1; then
+          gh release upload "${{ github.ref_name }}" release/* artifacts/*.nupkg --clobber
+        else
+          gh release create "${{ github.ref_name }}" release/* artifacts/*.nupkg --title "${{ github.ref_name }}" --generate-notes
+        fi
     - name: Sign in to nuget.org
       id: login
       uses: NuGet/login@v1
