@@ -5,8 +5,6 @@
 Imports System.Text
 Imports System.Text.RegularExpressions
 
-Namespace CSharpToVB.Tui
-
     ''' <summary>Turns the Markdown of a report into plain text for a terminal: headings underlined, no emphasis marks, tables with aligned columns.</summary>
     Friend NotInheritable Class ConsoleReport
 
@@ -94,4 +92,3 @@ Namespace CSharpToVB.Tui
 
     End Class
 
-End Namespace

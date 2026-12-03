@@ -18,14 +18,14 @@
     <AssemblyTitle>C# To Visual Basic Converter</AssemblyTitle>
     <ApplicationManifest>My Project\app.manifest</ApplicationManifest>
     <NeutralLanguage>en-US</NeutralLanguage>
-    <Authors>Paul M Cohen</Authors>
-    <Company>Travel By Paul</Company>
+    <Authors>Cory Smith</Authors>
+    <Company>AddressOf.com</Company>
     <RepositoryUrl>https://github.com/dualbrain/CSharpToVB</RepositoryUrl>
     <Description>Convert C# to Visual Basic, it can convert snippets, individual files, folders, projects, and solutions.</Description>
     <RepositoryType>git</RepositoryType>
     <ApplicationIcon>Icons\CStoVB.ico</ApplicationIcon>
     <Product>CSharp To VB Converter</Product>
-    <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
+    <Copyright>Copyright (c) .NET Foundation and Contributors. Copyright (c) Cory Smith</Copyright>
     <PackageId>CSharp To VB Converter</PackageId>
     <AssemblyVersion>6.0.0.0</AssemblyVersion>
     <FileVersion>6.0.0.0</FileVersion>

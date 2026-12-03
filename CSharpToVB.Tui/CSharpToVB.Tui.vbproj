@@ -8,15 +8,21 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>cs2vb</ToolCommandName>
     <PackageId>cs2vb</PackageId>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>License.txt</PackageLicenseFile>
+    <PackageIcon>AppIcon.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/DualBrain/CSharpToVB</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/DualBrain/CSharpToVB</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>csharp;vb;converter;roslyn;tui;cli</PackageTags>
     <AssemblyName>cs2vb</AssemblyName>
     <MyType>Empty</MyType>
     <NeutralLanguage>en-US</NeutralLanguage>
-    <Authors>Paul M Cohen</Authors>
-    <Company>Travel By Paul</Company>
+    <Authors>Cory Smith</Authors>
+    <Company>AddressOf.com</Company>
     <Product>CSharp To VB Converter (terminal)</Product>
     <Description>Converts C# to Visual Basic in the terminal: folders, zips, projects and solutions, with the look of the QuickBASIC editor.</Description>
-    <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
+    <Copyright>Copyright (c) .NET Foundation and Contributors. Copyright (c) Cory Smith</Copyright>
     <Version>6.0.0</Version>
     <OptionExplicit>On</OptionExplicit>
     <OptionCompare>Binary</OptionCompare>
@@ -34,6 +40,12 @@
     <Import Include="System.Linq" />
     <Import Include="System.Threading" />
     <Import Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\License.txt" Pack="true" PackagePath="\" />
+    <None Include="..\CSharpToVB\Images\AppIcon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>

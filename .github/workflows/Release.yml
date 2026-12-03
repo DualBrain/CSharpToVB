@@ -1,0 +1,50 @@
+# Pushing a tag such as v6.0.0 builds the tool package and the self-contained programs, puts them in a GitHub release and
+# publishes the package to nuget.org. It signs in with nuget.org Trusted Publishing (no API key is stored): the nuget.org
+# account needs a policy for this repository and this workflow file (Release.yml), and the repository needs a variable named
+# NUGET_USER holding the nuget.org profile name (not the email address).
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+    - name: Test
+      run: dotnet test -c Release
+    - name: Pack the tool (the Windows app is in it)
+      shell: bash
+      run: dotnet pack CSharpToVB.Tui -c Release -p:Version="${GITHUB_REF_NAME#v}" -o artifacts
+    - name: Publish the self-contained programs
+      shell: bash
+      run: |
+        mkdir -p release
+        for rid in win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64; do
+          dotnet publish CSharpToVB.Tui -c Release -r $rid --self-contained -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -o publish/$rid
+          if [ "$rid" = "win-x64" ]; then cp publish/$rid/cs2vb.exe release/cs2vb-$rid.exe; else cp publish/$rid/cs2vb release/cs2vb-$rid; fi
+        done
+        dotnet publish CSharpToVB -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -o publish/gui
+        cp publish/gui/CSharpToVBApp.exe release/csharptovb-win-x64.exe
+    - name: Make the release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create "${{ github.ref_name }}" release/* artifacts/*.nupkg --title "${{ github.ref_name }}" --generate-notes
+    - name: Sign in to nuget.org
+      id: login
+      uses: NuGet/login@v1
+      with:
+        user: ${{ vars.NUGET_USER }}
+    - name: Publish the package
+      shell: bash
+      run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
