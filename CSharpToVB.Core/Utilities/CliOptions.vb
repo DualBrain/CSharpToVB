@@ -40,7 +40,7 @@ Imports CSharpToVBApp
         Friend Property [Error] As String
 
         Friend Const Usage As String = "Usage:
-  cs2vb                                opens the converter in the terminal
+  cs2vb                                opens the Windows window on Windows (the terminal where it is not there, and elsewhere)
   cs2vb <input> [options]              converts the input and ends, with no windows
   cs2vb --tui [input]                  opens the converter in the terminal (and converts the input there)
   cs2vb --gui [input] [options]         opens the converter in its Windows window (Windows only), with the input opened

@@ -13,6 +13,7 @@ Needs the .NET 10 runtime. The Windows window (`--gui`) is Windows only and need
 ## Use
 
 ```
+cs2vb                                 open the Windows window (on Windows; the terminal window elsewhere)
 cs2vb .                               convert the current folder into ..\<folder>_vb
 cs2vb MyApp.sln                       convert a solution (or a .csproj)
 cs2vb Program.cs                      print the Visual Basic of a file

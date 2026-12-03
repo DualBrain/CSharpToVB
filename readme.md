@@ -34,6 +34,7 @@ Self-contained programs (no .NET needed) of `cs2vb` for Windows, Linux and macOS
 ## Use
 
 ```
+cs2vb                                 open the Windows application (on Windows; the terminal window elsewhere)
 cs2vb .                               convert the current folder into ..\<folder>_vb
 cs2vb MyApp.sln                       convert a solution (or a .csproj)
 cs2vb Program.cs                      print the Visual Basic of a file

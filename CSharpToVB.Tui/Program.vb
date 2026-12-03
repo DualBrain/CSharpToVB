@@ -29,6 +29,10 @@ Namespace CSharpToVB.Tui
             If options.Gui Then
                 Return LaunchGui(options, args)
             End If
+            ' started with nothing, from a terminal, on Windows: the window of the application is what is wanted (the terminal where it is not there, or elsewhere)
+            If args.Length = 0 AndAlso OperatingSystem.IsWindows() AndAlso Not Console.IsInputRedirected AndAlso Not Console.IsOutputRedirected AndAlso FindGui() IsNot Nothing Then
+                Return LaunchGui(options, args)
+            End If
             ' with an input, or options, or when nothing is a terminal, the converter does what it is told and ends (--tui opens the windows instead)
             If Not options.Tui AndAlso (options.WantsCli OrElse options.Input IsNot Nothing OrElse Console.IsInputRedirected OrElse Console.IsOutputRedirected) Then
                 Return New CliRunner(options).RunAsync().GetAwaiter().GetResult()
@@ -77,18 +81,28 @@ Namespace CSharpToVB.Tui
             Return 0
         End Function
 
+        ' the folder of the program itself: a single file program unpacks what it holds to a folder of its own, which is not where it was put
+        Private Function GuiFolder() As String
+            Return If(Path.GetDirectoryName(Environment.ProcessPath), AppContext.BaseDirectory)
+        End Function
+
+        ''' <summary>The Windows app, or Nothing when it is not with this program.</summary>
+        Private Function FindGui() As String
+            ' a dotnet tool is started through a small launcher in the tools folder, and the files of the tool (the window too) are in a folder of its own,
+            ' which is where the program was loaded from; a single file program has them next to it
+            Dim folders As String() = {GuiFolder(), AppContext.BaseDirectory}
+            Return folders.SelectMany(Function(folder As String) {Path.Combine(folder, "csharptovb.exe"), Path.Combine(folder, "gui", "csharptovb.exe")}).FirstOrDefault(Function(path As String) File.Exists(path))
+        End Function
+
         ''' <summary>Starts the Windows Forms app (csharptovb.exe), which is looked for next to this program (or in a folder named gui there), and leaves it running.</summary>
         Private Function LaunchGui(options As CliOptions, args As String()) As Integer
             If Not OperatingSystem.IsWindows() Then
                 Console.Error.WriteLine("The window is for Windows only, --tui opens the converter in the terminal.")
                 Return 1
             End If
-            ' the folder of the program itself: a single file program unpacks what it holds to a folder of its own, which is not where it was put
-            Dim here As String = If(Path.GetDirectoryName(Environment.ProcessPath), AppContext.BaseDirectory)
-            Dim candidates As String() = {Path.Combine(here, "csharptovb.exe"), Path.Combine(here, "gui", "csharptovb.exe")}
-            Dim exe As String = candidates.FirstOrDefault(Function(path As String) File.Exists(path))
+            Dim exe As String = FindGui()
             If exe Is Nothing Then
-                Console.Error.WriteLine($"The Windows app (csharptovb.exe) was not found in {here}. Use --tui for the terminal.")
+                Console.Error.WriteLine($"The Windows app (csharptovb.exe) was not found in {GuiFolder()}. Use --tui for the terminal.")
                 Return 1
             End If
             Dim start As New Diagnostics.ProcessStartInfo(exe) With {.UseShellExecute = True, .WorkingDirectory = Path.GetDirectoryName(exe)}
